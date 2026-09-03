@@ -4,8 +4,11 @@ import pytest
 
 from lm_eval.api.metrics import (
     _bootstrap_internal_no_mp,
+    boundary_ci,
     exact_match_hf_evaluate,
     mean,
+    mean_stderr,
+    wilson_score_interval,
 )
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
@@ -353,3 +356,63 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
 
     assert kept["exact_match"] == 0.0
     assert ignored["exact_match"] == 1.0
+
+
+class TestBoundaryInterval:
+    """`mean_stderr` degenerates to 0.0 when every score sits on 0 or on 1.
+
+    Regression coverage for the case where a null (or saturated) result is
+    published as `0.0 +- 0.0000` at any sample size, hiding how much evidence
+    backs it.
+    """
+
+    def test_wilson_interval_matches_closed_form_for_a_null_result(self):
+        lower, upper = wilson_score_interval(successes=0, n=25)
+
+        assert lower == 0.0
+        assert upper == pytest.approx(0.13319, abs=1e-5)
+
+    def test_wilson_interval_narrows_as_the_sample_grows(self):
+        _, upper_small = wilson_score_interval(successes=0, n=25)
+        _, upper_large = wilson_score_interval(successes=0, n=5000)
+
+        assert upper_large < upper_small
+        assert upper_large == pytest.approx(0.00077, abs=1e-5)
+
+    def test_wilson_interval_is_symmetric_at_the_upper_boundary(self):
+        _, null_upper = wilson_score_interval(successes=0, n=25)
+        saturated_lower, saturated_upper = wilson_score_interval(successes=25, n=25)
+
+        assert saturated_upper == 1.0
+        assert saturated_lower == pytest.approx(1.0 - null_upper)
+
+    def test_wilson_interval_rejects_an_empty_sample(self):
+        with pytest.raises(ValueError):
+            wilson_score_interval(successes=0, n=0)
+
+    def test_boundary_ci_reports_an_interval_for_an_all_zero_vector(self):
+        items = [0.0] * 25
+
+        assert mean_stderr(items) == 0.0
+        assert boundary_ci(items) == pytest.approx((0.0, 0.13319), abs=1e-5)
+
+    def test_boundary_ci_reports_an_interval_for_an_all_one_vector(self):
+        items = [1.0] * 25
+
+        assert mean_stderr(items) == 0.0
+        assert boundary_ci(items) == pytest.approx((0.86681, 1.0), abs=1e-5)
+
+    def test_boundary_ci_ignores_a_vector_with_both_outcomes(self):
+        assert boundary_ci([1.0, 0.0, 1.0, 0.0]) is None
+
+    def test_boundary_ci_ignores_a_constant_vector_off_the_boundary(self):
+        # Zero variance, but not a degenerate proportion: 0.5 carries no
+        # binomial reading, so no interval is claimed for it.
+        assert boundary_ci([0.5] * 25) is None
+
+    def test_boundary_ci_ignores_non_numeric_items(self):
+        # Metrics such as bleu aggregate (reference, prediction) pairs.
+        assert boundary_ci([("ref", "pred"), ("ref", "pred")]) is None
+
+    def test_boundary_ci_ignores_an_empty_vector(self):
+        assert boundary_ci([]) is None
