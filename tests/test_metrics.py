@@ -1,4 +1,4 @@
-import unittest.mock as mock
+from unittest import mock
 
 import pytest
 
@@ -341,7 +341,7 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
     # forms now behave the same way. Without the flag they stay distinct, so
     # numeric-answer tasks should leave ignore_punctuation off.
     pairs = [("１．５", "１５"), ("1.5", "15"), ("1，000", "1000")]
-    predictions, references = zip(*pairs)
+    predictions, references = zip(*pairs, strict=True)
 
     kept = exact_match_hf_evaluate(
         predictions=list(predictions),
