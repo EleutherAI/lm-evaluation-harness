@@ -194,7 +194,9 @@ class Group:
             {"alias": str, "acc,none": float, "acc_stderr,none": float, "sample_len": int, ...}
         """
         from lm_eval.api.metrics import (
+            BOUNDARY_CI_SUFFIX,
             aggregate_subtask_metrics,
+            pooled_boundary_ci,
             pooled_sample_stderr,
             unweighted_mean_stderr,
         )
@@ -287,6 +289,29 @@ class Group:
                             group_metrics[stderr_key] = unweighted_mean_stderr(stderrs)
                     else:
                         group_metrics[stderr_key] = "N/A"
+
+                    # Every leaf on the same boundary means the group's own score
+                    # vector is degenerate too, so its stderr is 0.0 at any size for
+                    # the same reason the leaves' were. The group pools their
+                    # evidence, so this is where the bound is tightest and where
+                    # publishing nothing beside "0.0" costs the most.
+                    #
+                    # Qualification is inherited rather than re-derived: a leaf only
+                    # carries the interval key when its own vector was degenerate and
+                    # mean-aggregated, so requiring the key on every leaf keeps a
+                    # median (or a group cell that merely happens to read 0.0) from
+                    # picking up a bound it did not earn.
+                    if (
+                        all(
+                            f"{agg_config.metric}{BOUNDARY_CI_SUFFIX},{filter_name}"
+                            in task_metrics[task_name]
+                            for task_name in tasks_with_metric
+                        )
+                        and (interval := pooled_boundary_ci(values, sizes)) is not None
+                    ):
+                        group_metrics[
+                            f"{agg_config.metric}{BOUNDARY_CI_SUFFIX},{filter_name}"
+                        ] = interval
 
         if sample_count:
             group_metrics["sample_count"] = sample_count

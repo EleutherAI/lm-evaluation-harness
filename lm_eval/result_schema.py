@@ -116,7 +116,9 @@ class _TaskMetrics(TypedDict, Generic[T], extra_items=T):
     A ``"<metric>_boundary_ci95,<filter>"`` key holds a ``(lower, upper)`` Wilson
     interval and is present only when that metric scored 0 (or 1) on every
     document, where the standard error is 0.0 by construction. Readers must treat
-    it as optional.
+    it as optional. A group carries the key under the same rule, computed over the
+    summed sample size, when every one of its leaf tasks carries it on the same
+    side.
     """
 
     name: str

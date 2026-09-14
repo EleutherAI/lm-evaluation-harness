@@ -444,6 +444,31 @@ def boundary_ci(items: Sequence[T], z: float = Z_95) -> tuple[float, float] | No
     return wilson_score_interval(successes, len(items), z)
 
 
+def pooled_boundary_ci(
+    values: Sequence[float], sizes: Sequence[int], z: float = Z_95
+) -> tuple[float, float] | None:
+    """Wilson interval for several boundary score vectors taken together.
+
+    `values` are subtask means and `sizes` the number of documents behind each. When
+    every subtask sits on the same boundary, their concatenation is itself a
+    degenerate vector of `sum(sizes)` items, so the interval is the one for that
+    summed sample size: the pooled evidence is exactly what makes the bound tighter
+    than any single subtask's.
+
+    Returns None for every other combination, including subtasks on opposite
+    boundaries, whose concatenation is not degenerate at all.
+    """
+    if not values or len(values) != len(sizes) or any(size <= 0 for size in sizes):
+        return None
+
+    observed = set(values)
+    if observed not in ({0.0}, {1.0}):
+        return None
+
+    total = sum(sizes)
+    return wilson_score_interval(next(iter(observed)) * total, total, z)
+
+
 @register_metric(
     metric="bypass",
     higher_is_better=True,
