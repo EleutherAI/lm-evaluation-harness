@@ -1,6 +1,10 @@
 import unittest.mock as mock
 
-from lm_eval.api.metrics import _bootstrap_internal_no_mp, mean
+import numpy as np
+import pytest
+
+from lm_eval.api.metrics import _bootstrap_internal_no_mp, ece, mean
+from lm_eval.api.registry import get_aggregation
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
 
@@ -151,6 +155,109 @@ def test_acc_mutual_info_without_metric():
     assert "acc" in result_dict
     assert "acc_mutual_info" not in result_dict
     assert result_dict["acc"] == 1.0
+
+
+# Items are (gold, probability vector) pairs, as fed to the aggregation by
+# Task.process_results for multiple-choice tasks.
+ECE_ITEMS = [
+    (0, [0.9, 0.05, 0.05]),  # conf 0.9, pred 0, correct
+    (1, [0.9, 0.05, 0.05]),  # conf 0.9, pred 0, incorrect
+    (2, [0.1, 0.2, 0.7]),  # conf 0.7, pred 2, correct
+    (0, [0.4, 0.35, 0.25]),  # conf 0.4, pred 0, correct
+]
+
+
+def test_ece_hand_computed():
+    """ECE over ECE_ITEMS with the default 10 equal-width bins, by hand:
+
+    - bin [0.9, 1.0]: items 1-2, acc 1/2, mean conf 0.9
+      -> (2/4) * |0.5 - 0.9| = 0.2
+    - bin [0.7, 0.8): item 3, acc 1, conf 0.7 -> (1/4) * 0.3 = 0.075
+    - bin [0.4, 0.5): item 4, acc 1, conf 0.4 -> (1/4) * 0.6 = 0.15
+    ECE = 0.2 + 0.075 + 0.15 = 0.425
+
+    """
+    assert ece(ECE_ITEMS) == pytest.approx(0.425)
+
+
+def test_ece_configurable_bins():
+    """Same items with n_bins=2, by hand:
+
+    - bin [0.5, 1.0]: items 1-3, acc 2/3, mean conf 2.5/3
+      -> (3/4) * |2/3 - 5/6| = (3/4) * (1/6) = 0.125
+    - bin [0.0, 0.5): item 4, acc 1, conf 0.4 -> (1/4) * 0.6 = 0.15
+    ECE = 0.125 + 0.15 = 0.275
+
+    """
+    assert ece(ECE_ITEMS, n_bins=2) == pytest.approx(0.275)
+
+
+def test_ece_perfect_calibration():
+    # Two items at confidence 0.5, one correct and one incorrect:
+    # bin accuracy (0.5) equals bin mean confidence (0.5), so ECE is 0.
+    items = [(0, [0.5, 0.5]), (1, [0.5, 0.5])]
+    assert ece(items) == pytest.approx(0.0)
+
+
+def test_ece_single_choice():
+    # A single-choice item has confidence 1.0 and is trivially correct,
+    # so its bin gap is |1 - 1| = 0.
+    assert ece([(0, [1.0])]) == pytest.approx(0.0)
+
+
+def test_ece_invalid_gold_excluded():
+    # Gold -100 is the out-of-range sentinel from process_results; the
+    # item is excluded, leaving one item with acc 1 at conf 0.9.
+    items = [(-100, [0.9, 0.1]), (0, [0.9, 0.1])]
+    assert ece(items) == pytest.approx(0.1)
+    # No valid items at all -> NaN, not a fabricated 0.
+    assert np.isnan(ece([(-100, [0.9, 0.1])]))
+    assert np.isnan(ece([]))
+
+
+def test_ece_multiple_gold():
+    # Predicted class 2 is among the acceptable golds {0, 2}: correct,
+    # at confidence 0.7, so ECE = |1 - 0.7| = 0.3.
+    assert ece([([0, 2], [0.1, 0.2, 0.7])]) == pytest.approx(0.3)
+
+
+def test_ece_registered_aggregation_matches():
+    # The registered "ece" aggregation is the function tested above.
+    assert get_aggregation("ece")(ECE_ITEMS) == pytest.approx(0.425)
+
+
+def test_ece_process_results_wiring():
+    """A multiple-choice task requesting `ece` receives (gold, prob_norm)
+    from process_results, where prob_norm is the softmax over the raw
+    per-choice loglikelihoods, and the aggregation consumes it.
+    """
+
+    task = MockConfigurableTask()
+    task._config = TaskConfig(
+        task="test_ece",
+        output_type="multiple_choice",
+        metric_list=[{"metric": "acc"}, {"metric": "ece"}],
+        doc_to_choice=["A", "B", "C"],
+        doc_to_target=1,
+        target_delimiter=" ",
+    )
+    task._metric_fn_list = {"acc": None, "ece": None}
+
+    # Choice B (index 1, the gold) has the highest loglikelihood.
+    results = [(-2.0, False), (-1.0, True), (-3.0, False)]
+    result_dict = task.process_results({}, results)
+
+    assert "ece" in result_dict
+    gold, prob_norm = result_dict["ece"]
+    assert gold == 1
+    expected_probs = np.exp([-2.0, -1.0, -3.0])
+    expected_probs = expected_probs / expected_probs.sum()
+    assert np.allclose(prob_norm, expected_probs)
+
+    # Single item: correct (argmax is the gold) at confidence
+    # max(prob_norm) ~= 0.6652, so ECE = 1 - 0.6652 ~= 0.3348.
+    value = get_aggregation("ece")([result_dict["ece"]])
+    assert value == pytest.approx(1.0 - expected_probs.max())
 
 
 def test_bootstrap_internal_no_mp():

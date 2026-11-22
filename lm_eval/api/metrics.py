@@ -173,6 +173,88 @@ def brier_score_fn(items):  # This is a passthrough function
     return items
 
 
+@register_aggregation("ece")
+def ece(items, n_bins: int = 10):
+    """Expected Calibration Error (ECE) for multiple-choice tasks.
+
+    Top-label ECE as in Guo et al. (2017), "On Calibration of Modern
+    Neural Networks": each item contributes its predicted class
+    (argmax of the probability vector) and its confidence (the largest
+    probability). Items are partitioned into `n_bins` equal-width bins
+    over confidence -- bin ``m`` holds confidences in
+    ``[m / n_bins, (m + 1) / n_bins)``, with a confidence of exactly 1.0
+    assigned to the final bin -- and ECE is the per-bin gap between
+    accuracy and mean confidence, weighted by bin size:
+
+        ECE = sum_m (|B_m| / N) * |acc(B_m) - conf(B_m)|
+
+    Items are ``(gold, predictions)`` pairs, the same shape consumed by
+    the ``brier_score`` aggregation. In ``Task.process_results`` the
+    predictions are the softmax over the raw per-choice loglikelihoods
+    (``utils.softmax(lls)``), *not* length-normalized: the argmax of the
+    vector is the prediction scored by ``acc``, not the one scored by
+    ``acc_norm``, so ECE measures the calibration of the probabilities
+    behind the ``acc`` prediction.
+
+    `gold` may be a list of acceptable indices (multi-target tasks), in
+    which case an item is correct when the predicted class is among
+    them. Items whose scalar gold is not a valid class index (e.g. the
+    -100 out-of-range sentinel emitted by ``process_results``) are
+    excluded; if no valid items remain, returns NaN.
+
+    Lower is better
+    """
+    if len(items) == 0:
+        return float("nan")
+    gold, predictions = list(zip(*items, strict=True))
+    predictions = np.asarray(predictions, dtype=float)
+    if predictions.ndim != 2:
+        return float("nan")
+
+    num_classes = predictions.shape[1]
+    confidences = predictions.max(axis=1)
+    preds = predictions.argmax(axis=1)
+
+    correct = np.zeros(len(items), dtype=float)
+    valid = np.zeros(len(items), dtype=bool)
+    for i, g in enumerate(gold):
+        if isinstance(g, (list, tuple)):
+            correct[i] = 1.0 if preds[i] in g else 0.0
+            valid[i] = True
+        elif 0 <= g < num_classes:
+            correct[i] = 1.0 if preds[i] == g else 0.0
+            valid[i] = True
+
+    if not valid.any():
+        return float("nan")
+
+    confidences = confidences[valid]
+    correct = correct[valid]
+    n_items = len(confidences)
+
+    bin_index = np.minimum((confidences * n_bins).astype(int), n_bins - 1)
+    error = 0.0
+    for m in range(n_bins):
+        in_bin = bin_index == m
+        bin_size = int(in_bin.sum())
+        if bin_size == 0:
+            continue
+        bin_acc = correct[in_bin].mean()
+        bin_conf = confidences[in_bin].mean()
+        error += (bin_size / n_items) * abs(bin_acc - bin_conf)
+    return float(error)
+
+
+@register_metric(
+    metric="ece",
+    higher_is_better=False,
+    output_type=["multiple_choice"],
+    aggregation="ece",
+)
+def ece_fn(items):  # This is a passthrough function
+    return items
+
+
 @register_metric(
     metric="acc",
     higher_is_better=True,
