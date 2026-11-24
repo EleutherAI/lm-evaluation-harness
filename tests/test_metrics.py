@@ -221,6 +221,73 @@ def test_ece_multiple_gold():
     assert ece([([0, 2], [0.1, 0.2, 0.7])]) == pytest.approx(0.3)
 
 
+def test_ece_list_gold_without_valid_index_excluded():
+    # A list gold holding no valid class index is excluded, exactly as
+    # a scalar gold outside the classes is: alone it returns NaN, and
+    # beside a valid item it changes nothing.
+    assert np.isnan(ece([([-100], [0.9, 0.1])]))
+    assert np.isnan(ece([([-100, -100], [0.8, 0.1, 0.1])]))
+    assert np.isnan(ece([([], [0.7, 0.2, 0.1])]))
+    assert np.isnan(ece([([-1], [0.1, 0.2, 0.7])]))
+    assert np.isnan(ece([([-1, 2.5], [0.1, 0.2, 0.7])]))
+    items = [([-100], [0.9, 0.1]), (0, [0.9, 0.1])]
+    assert ece(items) == pytest.approx(0.1)
+
+
+def test_ece_list_gold_invalid_elements_disregarded():
+    # Invalid elements of a list gold are disregarded and the valid
+    # elements decide correctness. Prediction 1 is not among the valid
+    # golds {0} at confidence 0.66, so ECE is 0.66; prediction 2 is
+    # among the valid golds {2} at confidence 0.7, so ECE is 0.3.
+    assert ece([([0, -100], [0.2, 0.66, 0.14])]) == pytest.approx(0.66)
+    assert ece([([2, -5], [0.1, 0.2, 0.7])]) == pytest.approx(0.3)
+
+
+def test_ece_process_results_list_gold_sentinel():
+    """Items emitted by process_results for list targets whose elements
+    fall outside the choices carry the -100 sentinel inside the gold
+    list; the aggregation excludes a list holding no valid index and
+    judges a mixed list by its valid elements alone.
+    """
+
+    class ListTargetTask(MockConfigurableTask):
+        def __init__(self, target):
+            super().__init__()
+            self._config = TaskConfig(
+                task="test_ece_list_sentinel",
+                output_type="multiple_choice",
+                metric_list=[{"metric": "acc"}],
+                doc_to_choice=["A", "B"],
+                doc_to_target=0,
+                target_delimiter=" ",
+            )
+            self._metric_fn_list = {"acc": None, "ece": None}
+            self.multiple_target = 1
+            self._target = target
+
+        def doc_to_choice(self, doc):
+            return ["A", "B"]
+
+        def doc_to_target(self, doc):
+            return self._target
+
+    # Softmax of these loglikelihoods is [0.9, 0.1]: prediction 0 at
+    # confidence 0.9.
+    results = [(np.log(0.9), True), (np.log(0.1), False)]
+
+    # Target [5] lies outside the two choices, so process_results
+    # emits gold [-100]; alone, the aggregation returns NaN.
+    emitted = ListTargetTask([5]).process_results({}, results)["ece"]
+    assert emitted[0] == [-100]
+    assert np.isnan(get_aggregation("ece")([emitted]))
+
+    # Target [0, 5] emits gold [0, -100]; the valid element decides,
+    # the prediction is correct at confidence 0.9, and ECE is 0.1.
+    emitted = ListTargetTask([0, 5]).process_results({}, results)["ece"]
+    assert emitted[0] == [0, -100]
+    assert get_aggregation("ece")([emitted]) == pytest.approx(0.1)
+
+
 def test_ece_registered_aggregation_matches():
     # The registered "ece" aggregation is the function tested above.
     assert get_aggregation("ece")(ECE_ITEMS) == pytest.approx(0.425)
