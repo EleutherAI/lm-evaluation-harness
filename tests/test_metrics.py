@@ -158,7 +158,7 @@ def test_acc_mutual_info_without_metric():
 
 
 # Items are (gold, probability vector) pairs, as fed to the aggregation by
-# Task.process_results for multiple-choice tasks.
+# Task.process_results for multiple choice tasks.
 ECE_ITEMS = [
     (0, [0.9, 0.05, 0.05]),  # conf 0.9, pred 0, correct
     (1, [0.9, 0.05, 0.05]),  # conf 0.9, pred 0, incorrect
@@ -168,7 +168,7 @@ ECE_ITEMS = [
 
 
 def test_ece_hand_computed():
-    """ECE over ECE_ITEMS with the default 10 equal-width bins, by hand:
+    """ECE over ECE_ITEMS with the default 10 bins of equal width, by hand:
 
     - bin [0.9, 1.0]: items 1-2, acc 1/2, mean conf 0.9
       -> (2/4) * |0.5 - 0.9| = 0.2
@@ -200,13 +200,13 @@ def test_ece_perfect_calibration():
 
 
 def test_ece_single_choice():
-    # A single-choice item has confidence 1.0 and is trivially correct,
+    # A single choice item has confidence 1.0 and is trivially correct,
     # so its bin gap is |1 - 1| = 0.
     assert ece([(0, [1.0])]) == pytest.approx(0.0)
 
 
 def test_ece_invalid_gold_excluded():
-    # Gold -100 is the out-of-range sentinel from process_results; the
+    # Gold -100 is the out of range sentinel from process_results; the
     # item is excluded, leaving one item with acc 1 at conf 0.9.
     items = [(-100, [0.9, 0.1]), (0, [0.9, 0.1])]
     assert ece(items) == pytest.approx(0.1)
@@ -294,9 +294,9 @@ def test_ece_registered_aggregation_matches():
 
 
 def test_ece_process_results_wiring():
-    """A multiple-choice task requesting `ece` receives (gold, prob_norm)
+    """A multiple choice task requesting `ece` receives (gold, prob_norm)
     from process_results, where prob_norm is the softmax over the raw
-    per-choice loglikelihoods, and the aggregation consumes it.
+    loglikelihoods for each choice, and the aggregation consumes it.
     """
 
     task = MockConfigurableTask()
