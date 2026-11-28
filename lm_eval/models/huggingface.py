@@ -1719,6 +1719,10 @@ class HFLM(TemplateLM):
         self, chat_history: list[dict[str, str]], add_generation_prompt: bool = True
     ) -> str:
         """Method to apply a chat template to a list of chat history between user and model."""
+        if not getattr(self, "_checked_strftime_now", False):
+            self._check_strftime_template(
+                self.chat_template(True) if hasattr(self, "chat_template") else None
+            )
         try:
             chat_templated = self.tokenizer.apply_chat_template(
                 chat_history,

@@ -568,4 +568,27 @@ class TemplateLM(LM):
                 "then to ensure that this model continues working without issues."
             )
 
+        self._check_strftime_template(selected_template)
+
         return selected_template
+
+    def _check_strftime_template(self, template: str | None) -> None:
+        """Check if chat template contains strftime_now and warn if unpinned."""
+        if getattr(self, "_checked_strftime_now", False):
+            return
+        self._checked_strftime_now = True
+
+        if not isinstance(template, str) or "strftime_now" not in template:
+            return
+
+        chat_template_args = getattr(self, "chat_template_args", None) or {}
+        has_date_override = isinstance(chat_template_args, dict) and any(
+            k in chat_template_args
+            for k in ("date_string", "date", "current_date", "today", "now")
+        )
+        if not has_date_override:
+            eval_logger.warning(
+                "The selected chat template can insert the current date or time ('strftime_now'). "
+                "Benchmark prompts may differ across runs with the same settings. "
+                "For reproducible comparisons, record the rendered date and pin it if the model or template supports an override (e.g., via `chat_template_args`)."
+            )
