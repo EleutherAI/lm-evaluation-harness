@@ -273,12 +273,6 @@ class VLLM(TemplateLM):
         self, chat_history: list[dict[str, str]], add_generation_prompt: bool = True
     ) -> str:
         """Method to apply a chat template to a list of chat history between user and model."""
-        if not getattr(self, "_checked_strftime_now", False):
-            self._check_strftime_template(
-                self.hf_chat_template
-                if self.hf_chat_template is not None
-                else (self.chat_template(True) if hasattr(self, "chat_template") else None)
-            )
         try:
             chat_templated = self.tokenizer.apply_chat_template(
                 chat_history,
@@ -303,6 +297,10 @@ class VLLM(TemplateLM):
                 **self.chat_template_args,
             )
 
+        self._check_strftime_template(
+            chat_template=self.hf_chat_template,
+            tools=self.chat_template_args.get("tools"),
+        )
         return cast("str", chat_templated)
 
     @property

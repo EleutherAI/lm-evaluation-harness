@@ -4,8 +4,10 @@ import json
 import logging
 import os
 from collections.abc import Iterable
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, Optional, TypeVar
 
+from jinja2 import Environment
 from tqdm import tqdm
 
 from lm_eval import utils
@@ -568,27 +570,39 @@ class TemplateLM(LM):
                 "then to ensure that this model continues working without issues."
             )
 
-        self._check_strftime_template(selected_template)
-
         return selected_template
 
-    def _check_strftime_template(self, template: str | None) -> None:
-        """Check if chat template contains strftime_now and warn if unpinned."""
+    def _check_strftime_template(
+        self, chat_template: str | None = None, tools: list[Any] | None = None
+    ) -> None:
+        """Warn once if the tokenizer's selected template can read the clock."""
         if getattr(self, "_checked_strftime_now", False):
             return
         self._checked_strftime_now = True
 
-        if not isinstance(template, str) or "strftime_now" not in template:
+        try:
+            selected = self.tokenizer.get_chat_template(chat_template, tools)
+            if not isinstance(selected, str) or "strftime_now" not in selected:
+                return
+            tokens = (
+                (kind, value)
+                for _, kind, value in Environment().lex(selected)
+                if kind != "whitespace"
+            )
+            has_clock_call = any(
+                name == ("name", "strftime_now") and operator == ("operator", "(")
+                for name, operator in pairwise(tokens)
+            )
+        except Exception:
+            eval_logger.debug(
+                "Could not inspect the selected chat template.", exc_info=True
+            )
             return
 
-        chat_template_args = getattr(self, "chat_template_args", None) or {}
-        has_date_override = isinstance(chat_template_args, dict) and any(
-            k in chat_template_args
-            for k in ("date_string", "date", "current_date", "today", "now")
-        )
-        if not has_date_override:
+        if has_clock_call:
             eval_logger.warning(
-                "The selected chat template can insert the current date or time ('strftime_now'). "
-                "Benchmark prompts may differ across runs with the same settings. "
-                "For reproducible comparisons, record the rendered date and pin it if the model or template supports an override (e.g., via `chat_template_args`)."
+                "The selected chat template contains a call to strftime_now() and may "
+                "insert the current date or time. A date argument such as date_string "
+                "only pins the date if the rendered date comes from that argument. "
+                "Use --write_out to inspect example prompts and verify the rendered date."
             )

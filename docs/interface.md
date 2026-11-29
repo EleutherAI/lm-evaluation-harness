@@ -142,6 +142,14 @@ lm-eval run --config my_config.yaml --tasks mmlu
 | `--confirm_run_unsafe_code` | | Confirm understanding of risks for tasks executing arbitrary Python. |
 | `--metadata` | | JSON string passed to TaskConfig. Required for some tasks like RULER. Example: `--metadata '{"max_seq_length": 4096}'`. |
 
+### Reproducibility with date-dependent chat templates
+
+The `hf` and `vllm` text backends warn once per model instance if the selected chat template contains a call to
+`strftime_now()`. The template can use the run date even when a caller supplies `date_string` or another date
+argument. For reproducible evaluations, use `--write_out` to inspect rendered example prompts and verify that
+your template uses the date you intended. For measured effects across plausible dates, see
+[Table 2 of The Date You Didn’t Set (Zahran et al.)](https://arxiv.org/pdf/2611.31254#page=5).
+
 ### Evaluating Thinking/Reasoning Models
 
 Models like Qwen3 or DeepSeek-R1 can produce a chain-of-thought reasoning trace before their final answer. To strip this thinking trace before metrics are computed, use the `think_end_token` and `enable_thinking` model arguments (passed via `--model_args`).
