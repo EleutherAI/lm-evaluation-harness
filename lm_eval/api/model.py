@@ -582,13 +582,16 @@ class TemplateLM(LM):
             return
 
         chat_template_args = getattr(self, "chat_template_args", None) or {}
-        has_date_override = isinstance(chat_template_args, dict) and any(
-            k in chat_template_args
-            for k in ("date_string", "date", "current_date", "today", "now")
+        # Only suppress if date_string is passed AND the template actually references date_string
+        # (e.g. Llama 3.1 style). Templates like SmolLM3 ignore date overrides and call strftime_now directly.
+        has_date_override = (
+            isinstance(chat_template_args, dict)
+            and "date_string" in chat_template_args
+            and "date_string" in template
         )
         if not has_date_override:
             eval_logger.warning(
                 "The selected chat template can insert the current date or time ('strftime_now'). "
                 "Benchmark prompts may differ across runs with the same settings. "
-                "For reproducible comparisons, record the rendered date and pin it if the model or template supports an override (e.g., via `chat_template_args`)."
+                "For reproducible comparisons, record the rendered date (e.g. via `--write_out`) and pin it if the model or template supports an override (e.g., via `chat_template_args`)."
             )

@@ -1,8 +1,6 @@
 import logging
 from unittest.mock import MagicMock
 
-import pytest
-
 from lm_eval.api.model import TemplateLM
 from lm_eval.models.huggingface import HFLM
 
@@ -55,16 +53,28 @@ def test_strftime_warning_emitted_only_once(caplog):
     assert len(matches) == 1
 
 
-@pytest.mark.parametrize("override_key", ["date_string", "date", "current_date", "today", "now"])
-def test_strftime_warning_suppressed_with_date_override(caplog, override_key):
-    template = "{{- strftime_now('%Y-%m-%d') -}}\n{{ messages[0]['content'] }}"
-    lm = DummyTemplateLM(template, chat_template_args={override_key: "2026-01-01"})
+def test_strftime_warning_suppressed_when_template_references_date_string(caplog):
+    # Llama 3.1 style: template reads date_string override if provided
+    template = "{%- set date_string = date_string if date_string is defined else strftime_now('%Y-%m-%d') -%}\n{{ messages[0]['content'] }}"
+    lm = DummyTemplateLM(template, chat_template_args={"date_string": "2026-01-01"})
 
     with caplog.at_level(logging.WARNING):
         res = lm.chat_template(True)
 
     assert res == template
     assert not any("The selected chat template can insert the current date or time ('strftime_now')" in r.message for r in caplog.records)
+
+
+def test_strftime_warning_emitted_when_template_ignores_date_arg(caplog):
+    # SmolLM3 style: template always calls strftime_now and ignores date_string/today
+    template = "{{- strftime_now('%Y-%m-%d') -}}\n{{ messages[0]['content'] }}"
+    lm = DummyTemplateLM(template, chat_template_args={"date_string": "2026-01-01", "today": "2026-01-01"})
+
+    with caplog.at_level(logging.WARNING):
+        res = lm.chat_template(True)
+
+    assert res == template
+    assert any("The selected chat template can insert the current date or time ('strftime_now')" in r.message for r in caplog.records)
 
 
 def test_strftime_warning_not_emitted_without_strftime(caplog):
