@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from lm_eval.filters.extraction import MultiChoiceRegexFilter
+from lm_eval.filters.selection import MajorityVoteFilter
 from lm_eval.filters.transformation import SPANFilter
 
 
@@ -97,3 +98,32 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+def test_majority_vote_default_behavior_is_unchanged():
+    filt = MajorityVoteFilter()
+
+    assert filt.apply([["18", "18", "17"]], [{}]) == [["18"]]
+    assert filt.apply([["a", "b", "b", "a"]], [{}]) == [["a"]]
+
+
+def test_majority_vote_can_ignore_invalid_placeholders():
+    filt = MajorityVoteFilter(ignore=["[invalid]"])
+
+    assert filt.apply([["18"] * 28 + ["[invalid]"] * 36], [{}]) == [["18"]]
+    assert filt.apply([["[invalid]"] * 3], [{}]) == [["[invalid]"]]
+
+
+def test_majority_vote_normalizes_before_voting():
+    filt = MajorityVoteFilter(regexes_to_ignore=[",", r"\$", r"(?s).*#### ", r"\.$"])
+    resps = ["1,000"] * 20 + ["1000"] * 20 + ["900"] * 24
+
+    # 1,000 and 1000 share a bucket (40 votes); return the first original
+    # spelling from the winning bucket.
+    assert filt.apply([resps], [{}]) == [["1,000"]]
+
+
+def test_majority_vote_ties_go_to_the_first_bucket():
+    filt = MajorityVoteFilter()
+
+    assert filt.apply([["first", "second", "second", "first"]], [{}]) == [["first"]]
