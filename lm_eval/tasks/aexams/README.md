@@ -40,6 +40,10 @@ The following tasks evaluate subjects in Arabic EXAMS dataset using loglikelihoo
 - `aexams_Physics`
 - `aexams_Social`
 
+### Changelog
+
+- 2.0: the tasks load `OALL/Arabic_EXAMS` (pinned revision) instead of `Hennara/aexams`, whose dataset script no longer runs on `datasets>=4`. The questions, their order and the few-shot examples are unchanged. In the `Hennara/aexams` copy, option D repeats option C in every row, so the text of the correct choice was missing from the 139 test items whose answer is D. `OALL/Arabic_EXAMS` restores option D; two of those items still repeat an option there. Scores are not comparable with version 1.0.
+
 ### Checklist
 
 * [x] Is the task an existing benchmark in the literature?

@@ -1,7 +1,4 @@
-"dataset_kwargs":
-  "data_files":
-    "test": "zip://test/Social.jsonl::hf://datasets/Hennara/aexams@a96eaf5ae37477875bc9ec7981f910844d9c6cde/aexams_v0.zip"
-    "dev": "zip://dev/Social.jsonl::hf://datasets/Hennara/aexams@a96eaf5ae37477875bc9ec7981f910844d9c6cde/aexams_v0.zip"
 "description": "قم بالإجابة على مايلي في مجال العلوم الإجتماعية \n\n"
 "include": "_default_template_yaml"
+"process_docs": !function utils.process_social
 "task": "aexams_Social"
