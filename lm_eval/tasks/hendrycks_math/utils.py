@@ -1,3 +1,4 @@
+import re
 from typing import Dict, List
 
 import datasets
@@ -15,13 +16,38 @@ def process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
     return dataset.map(_process_doc)
 
 
+def _extract_answer(prediction: str) -> str:
+    """Pull the answer out of a model prediction string.
+
+    Answers are usually wrapped in math delimiters. The last display math
+    block ``\\[...\\]`` wins when there is one, because models often use
+    inline ``$...$`` while working and finish with a display math answer.
+    Otherwise the original behaviour is kept: the text between the first
+    and last ``$``, or the full string when there is no ``$`` pair.
+    """
+    display = re.findall(r"\\\[(.*?)\\\]", prediction, flags=re.DOTALL)
+    if display:
+        return display[-1].strip()
+
+    indices = [pos for pos, char in enumerate(prediction) if char == "$"]
+    if len(indices) >= 2:
+        return prediction[indices[0] + 1 : indices[-1]]
+
+    return prediction
+
+
 def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
     retval = 0
-    indices = [pos for pos, char in enumerate(results[0]) if char == "$"]
-    if len(indices) <= 1:
-        answer = results[0]
-    else:
-        answer = results[0][indices[0] + 1 : indices[-1]]
+    answer = _extract_answer(results[0])
+
+    # A model answer is commonly wrapped in \boxed{...}, as in the issue
+    # example "\[ \boxed{42} \]". is_equiv compares against the gold answer
+    # with the box already removed, so unwrap the box here or the extracted
+    # answer can never match. Only \boxed is unwrapped: anything else (for
+    # example \fbox) is left alone so remove_boxed cannot fail on it.
+    boxed = last_boxed_only_string(answer)
+    if boxed is not None and boxed.startswith("\\boxed"):
+        answer = remove_boxed(boxed)
 
     if is_equiv(answer, remove_boxed(last_boxed_only_string(doc["solution"]))):
         retval = 1
