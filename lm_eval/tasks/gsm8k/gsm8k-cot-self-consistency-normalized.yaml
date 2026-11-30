@@ -1,0 +1,28 @@
+include: gsm8k-cot-self-consistency.yaml
+task: gsm8k_cot_self_consistency_normalized
+filter_list:
+  - name: "score-first"
+    filter:
+      - function: "regex"
+        regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
+      - function: "take_first"
+  - name: "maj@64"
+    filter:
+      - function: "regex"
+        regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
+      - function: "majority_vote"
+        ignore: ["[invalid]"]
+        regexes_to_ignore: [",", '\$', '(?s).*#### ', '\.$']
+      - function: "take_first"
+  - name: "maj@8"
+    filter:
+      - function: "take_first_k"
+        k: 8
+      - function: "regex"
+        regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
+      - function: "majority_vote"
+        ignore: ["[invalid]"]
+        regexes_to_ignore: [",", '\$', '(?s).*#### ', '\.$']
+      - function: "take_first"
+metadata:
+  version: 1.0
