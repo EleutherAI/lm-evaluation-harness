@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from copy import deepcopy
 from functools import partial
+from numbers import Integral
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -1075,6 +1076,9 @@ class ConfigurableTask(Task):
                 whether an answer or gen_prefix is provided.
         """
         assert isinstance(q, str), f"Context is not a string! : {q}"
+        # Empty list of targets/indices means the example has no answer to show.
+        if isinstance(a, list) and len(a) == 0:
+            a = None
         # Check if answer is provided (handle a=0 as valid answer index)
         has_answer = a is not None and a != ""
         msgs = [
@@ -1089,14 +1093,18 @@ class ConfigurableTask(Task):
             )
         ]
         if has_answer:
-            answer_text = (
-                c[a]
-                if (c and isinstance(a, int))
-                # TODO: for multiple targets a is a list[str]. Fix this hack
-                else a[0]
-                if isinstance(a, list)
-                else a
-            )
+            if isinstance(a, list):
+                # a is a list of targets (list[str]) or of choice indices (list[int],
+                # e.g. WebQuestions and AGIEval multiple-answer tasks).
+                first = a[0]
+                if c is not None and isinstance(first, Integral):
+                    answer_text = c[first]
+                else:
+                    answer_text = first
+            elif c is not None and isinstance(a, Integral):
+                answer_text = c[a]
+            else:
+                answer_text = a
             assert isinstance(answer_text, str), f"Answer is not a string! : {a}"
             # Currently, we always delimit gen_prefex and answer with space if deliimter required.
             answer_text = maybe_delimit(gen_prefix, answer_text, delimiter=" ")
