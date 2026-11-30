@@ -1,8 +1,59 @@
 import unittest.mock as mock
+from math import log
 
-from lm_eval.api.metrics import _bootstrap_internal_no_mp, mean
+import pytest
+from datasets import Dataset, DatasetDict
+
+from lm_eval.api.metrics import _bootstrap_internal_no_mp, brier_score, mean
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
+
+
+@pytest.mark.parametrize("num_docs", [1, 2, 3])
+def test_brier_score_rejects_multiple_gold_choices(num_docs):
+    items = [([0, 1], [0.6, 0.3, 0.1])] * num_docs
+
+    with pytest.raises(ValueError, match="one gold choice index per document"):
+        brier_score(items)
+
+
+@pytest.fixture
+def multiple_choice_config():
+    dataset = Dataset.from_list([{"question": "Pick an answer", "gold": [0, 1]}])
+    return {
+        "task": "test_brier_score",
+        "custom_dataset": lambda **_: DatasetDict({"test": dataset}),
+        "test_split": "test",
+        "doc_to_text": "question",
+        "doc_to_target": lambda doc: doc["gold"],
+        "doc_to_choice": ["A", "B", "C"],
+        "output_type": "multiple_choice",
+        "metric_list": [{"metric": "brier_score"}],
+    }
+
+
+def test_task_rejects_brier_score_with_multiple_gold_choices(multiple_choice_config):
+    with pytest.raises(ValueError, match=r"brier_score.*one gold choice index"):
+        ConfigurableTask(config=multiple_choice_config)
+
+
+def test_task_brier_score_with_one_gold_choice(multiple_choice_config):
+    multiple_choice_config["doc_to_target"] = lambda doc: doc["gold"][0]
+    task = ConfigurableTask(config=multiple_choice_config)
+    results = [(log(prob), False) for prob in (0.6, 0.3, 0.1)]
+    item = task.process_results(task.eval_docs[0], results)["brier_score"]
+
+    assert task.aggregation()["brier_score"]([item] * 3) == pytest.approx(0.26)
+
+
+def test_task_allows_custom_brier_aggregation(multiple_choice_config):
+    multiple_choice_config["metric_list"][0]["aggregation"] = len
+    task = ConfigurableTask(config=multiple_choice_config)
+    results = [(log(prob), False) for prob in (0.6, 0.3, 0.1)]
+    item = task.process_results(task.eval_docs[0], results)["brier_score"]
+
+    assert item[0] == [0, 1]
+    assert task.aggregation()["brier_score"]([item]) == 1
 
 
 class MockConfigurableTask(ConfigurableTask):

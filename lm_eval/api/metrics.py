@@ -154,10 +154,16 @@ def ter(items):
 
 
 @register_aggregation("brier_score")
-def brier_score(items):  # This is a passthrough function
-    gold, predictions = list(zip(*items))
-    bs, num_class = np.array(predictions).shape
+def brier_score(items):
+    """Compute the multiclass Brier score for one gold index per document."""
+    gold, predictions = zip(*items, strict=True)
+    if any(
+        isinstance(label, (list, tuple)) or getattr(label, "ndim", 0) > 0
+        for label in gold
+    ):
+        raise ValueError("brier_score requires one gold choice index per document.")
 
+    _, num_class = np.array(predictions).shape
     gold = list(gold)
     gold_one_hot = np.eye(num_class)[gold]
     return np.mean(np.sum((predictions - gold_one_hot) ** 2, axis=1))
