@@ -69,7 +69,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool) -> None:
                         yaml.dump(
                             {
                                 "include": "wmt_common_yaml",
-                                "group": groups,
+                                "tag": groups,
                                 "dataset_path": lang,
                                 "dataset_name": dataset_name
                                 if not (lang == "iwslt2017")
