@@ -3,10 +3,12 @@ Tests for evaluator_utils.py — utility functions used by the evaluation pipeli
 """
 
 import logging
+import sys
 from typing import Any
 
 import pytest
 
+from lm_eval import evaluator_utils
 from lm_eval.api.group import AggMetricConfig, Group
 from lm_eval.api.metrics import mean
 from lm_eval.api.task import Task
@@ -22,6 +24,18 @@ from lm_eval.evaluator_utils import (
     get_sample_size,
 )
 from lm_eval.result_schema import _TaskMetrics
+
+
+def test_task_checks_report_missing_legacy_tests(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        evaluator_utils, "__file__", str(tmp_path / "evaluator_utils.py")
+    )
+    monkeypatch.setitem(sys.modules, "pytest", None)
+
+    with pytest.raises(
+        FileNotFoundError, match=r"tests/test_version_stable\.py.*--check_integrity"
+    ):
+        evaluator_utils.run_task_tests(task_list=["arc_easy"])
 
 
 # ---------------------------------------------------------------------------
