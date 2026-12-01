@@ -504,6 +504,7 @@ def evaluate(
         task_name: {
             "task": task_obj,
             "raw_metrics": defaultdict(list),
+            "raw_clusters": defaultdict(list),
             "logged_samples": [],
         }
         for task_name, task_obj in eval_tasks.items()
@@ -665,8 +666,11 @@ def evaluate(
                     }
                     example.update(metrics)
                     acc["logged_samples"].append(example)
+                cluster = task.doc_to_cluster(doc)
                 for metric, value in metrics.items():
                     acc["raw_metrics"][(metric, filter_key)].append(value)
+                    if cluster is not None:
+                        acc["raw_clusters"][(metric, filter_key)].append(cluster)
 
     if WORLD_SIZE > 1:
         # Gather all sample metrics across ranks, keyed by task name.
@@ -685,20 +689,21 @@ def evaluate(
                         )
                     )
 
-        rank_metrics = {
-            task_name: dict(acc["raw_metrics"])
-            for task_name, acc in eval_results_acc.items()
-        }
-        all_metrics = lm.gather_object(rank_metrics, dst=0)
-        if RANK == 0:
-            for task_name, acc in eval_results_acc.items():
-                for metric_key in acc["raw_metrics"]:
-                    acc["raw_metrics"][metric_key] = list(
-                        itertools.chain.from_iterable(
-                            rank_data[task_name][metric_key]
-                            for rank_data in all_metrics  # type: ignore
+        for field in ("raw_metrics", "raw_clusters"):
+            rank_metrics = {
+                task_name: dict(acc[field])
+                for task_name, acc in eval_results_acc.items()
+            }
+            all_metrics = lm.gather_object(rank_metrics, dst=0)
+            if RANK == 0:
+                for task_name, acc in eval_results_acc.items():
+                    for metric_key in acc[field]:
+                        acc[field][metric_key] = list(
+                            itertools.chain.from_iterable(
+                                rank_data[task_name].get(metric_key, [])
+                                for rank_data in all_metrics  # type: ignore
+                            )
                         )
-                    )
 
     if RANK == 0:
         res = _process_results(eval_results_acc, groups, bootstrap_iters)

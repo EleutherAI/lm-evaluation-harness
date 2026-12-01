@@ -859,3 +859,32 @@ class TestCollectResultsNSamples:
         result = _collect_results(accs, bootstrap_iters=0)
         assert result.n_samples["t1"]["original"] == 42
         assert result.n_samples["t1"]["effective"] == 2
+
+
+class TestClusteredStderr:
+    def test_matches_unclustered_stderr_when_every_item_is_its_own_cluster(self):
+        from lm_eval.api.metrics import clustered_mean_stderr, mean_stderr
+
+        values = [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0]
+        assert clustered_mean_stderr(values, list(range(len(values)))) == pytest.approx(
+            mean_stderr(values)
+        )
+
+    def test_aggregation_clusters_the_stderr_of_a_mean(self):
+        # 4 passages, 5 questions each; a model gets every question on a
+        # passage right or every one wrong. There are 4 independent outcomes,
+        # not 20, so the stderr is that of the 4 passage means, std/sqrt(4).
+        task = MockEvalTask("t", agg={"acc": mean})
+        values = [1.0] * 10 + [0.0] * 10
+        passages = [p for p in range(4) for _ in range(5)]
+        raw = {("acc", "none"): values}
+        clusters = {("acc", "none"): passages}
+
+        metrics, _ = _compute_task_aggregations(
+            task, raw, bootstrap_iters=100, raw_clusters=clusters
+        )
+
+        assert metrics["acc,none"] == pytest.approx(0.5)
+        assert metrics["acc_stderr,none"] == pytest.approx(0.5773502691896258 / 2)
+        unclustered, _ = _compute_task_aggregations(task, raw, bootstrap_iters=100)
+        assert unclustered["acc_stderr,none"] == pytest.approx(0.1147, abs=1e-4)

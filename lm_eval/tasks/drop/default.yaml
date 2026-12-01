@@ -10,6 +10,8 @@ target_delimiter: ""
 process_results: !function utils.process_results
 should_decontaminate: true
 doc_to_decontamination_query: "{{passage}} {{question}}"
+# several questions share each passage, so the stderr is clustered by passage
+doc_to_cluster: section_id
 generation_kwargs:
   until:
     - "."

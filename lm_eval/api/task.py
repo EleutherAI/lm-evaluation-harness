@@ -247,6 +247,15 @@ class Task(abc.ABC):
             "Override doc_to_decontamination_query with document specific decontamination query."
         )
 
+    def doc_to_cluster(self, doc):
+        """Cluster a document belongs to, e.g. the passage several questions share.
+
+        Documents in one cluster are not independent samples, so the stderr of a
+        mean-aggregated metric is computed over clusters. ``None`` (the default)
+        treats every document as its own cluster.
+        """
+        del doc
+
     @abc.abstractmethod
     def doc_to_text(self, doc):
         pass
@@ -1185,6 +1194,16 @@ class ConfigurableTask(Task):
                             self.config.doc_to_decontamination_query, doc
                         )
                     )
+
+    def doc_to_cluster(self, doc: dict):
+        doc_to_cluster = self.config.doc_to_cluster
+        if doc_to_cluster is None:
+            return None
+        if callable(doc_to_cluster):
+            return doc_to_cluster(doc)
+        if doc_to_cluster in self.features:
+            return doc[doc_to_cluster]
+        return utils.apply_template(doc_to_cluster, doc)
 
     def _process_doc(self, doc: dict) -> dict:
         """

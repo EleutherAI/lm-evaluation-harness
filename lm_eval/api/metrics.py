@@ -343,6 +343,27 @@ def mean_stderr(arr):
     return sample_stddev(arr) / math.sqrt(len(arr))
 
 
+def clustered_mean_stderr(arr: Sequence[float], clusters: Sequence) -> float:
+    """Cluster-robust standard error of the mean.
+
+    Items in one cluster (e.g. several questions about the same passage) are
+    correlated, so treating them as independent understates the error. Residuals
+    are summed within each cluster, with the usual G / (G - 1) small-sample
+    correction. With every item in its own cluster this equals ``mean_stderr``.
+    """
+    if len(arr) != len(clusters):
+        raise ValueError(f"got {len(arr)} values but {len(clusters)} cluster labels")
+    mu = mean(arr)
+    totals: dict = {}
+    for x, c in zip(arr, clusters, strict=True):
+        totals[c] = totals.get(c, 0.0) + (x - mu)
+    g = len(totals)
+    if g < 2:
+        return float("nan")
+    var = g / (g - 1) * sum(t * t for t in totals.values()) / len(arr) ** 2
+    return math.sqrt(var)
+
+
 @register_metric(
     metric="bypass",
     higher_is_better=True,

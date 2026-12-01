@@ -8,6 +8,8 @@ training_split: train
 validation_split: validation
 doc_to_text: "{{paragraph}}\nQuestion: {{question}}\nAnswer:"
 doc_to_target: label
+# one document per candidate answer, many per paragraph: cluster the stderr by paragraph
+doc_to_cluster: "{{idx.paragraph}}"
 doc_to_choice: "['''{{answer}}\\nIs the answer correct? yes''', '''{{answer}}\\nIs the answer correct? no''']"
 metric_list:
   - metric: acc
