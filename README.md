@@ -655,14 +655,14 @@ To create your own custom integration you can follow instructions from [this tut
 If you have a Metal compatible Mac, you can run the eval harness using the MPS back-end by replacing `--device cuda:0` with `--device mps` (requires PyTorch version 2.1 or higher). **Note that the PyTorch MPS backend is still in early stages of development, so correctness issues or unsupported operations may exist. If you observe oddities in model performance on the MPS back-end, we recommend first checking that a forward pass of your model on `--device cpu` and `--device mps` match.**
 
 > [!Note]
-> You can inspect what the LM inputs look like by running the following command:
+> In a source checkout, run the following command from the repository root to inspect the prompts sent to the model:
 >
 > ```bash
-> python write_out.py \
->     --tasks <task1,task2,...> \
+> python scripts/write_out.py \
+>     --tasks hellaswag \
 >     --num_fewshot 5 \
 >     --num_examples 10 \
->     --output_base_path /path/to/output/folder
+>     --output_base_path ./prompt_examples
 > ```
 >
 > This will write out one text file for each task.
