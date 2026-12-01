@@ -667,14 +667,7 @@ If you have a Metal compatible Mac, you can run the eval harness using the MPS b
 >
 > This will write out one text file for each task.
 
-To verify the data integrity of the tasks you're performing in addition to running the tasks themselves, you can use the `--check_integrity` flag:
-
-```bash
-lm_eval --model openai \
-    --model_args engine=davinci-002 \
-    --tasks lambada_openai,hellaswag \
-    --check_integrity
-```
+The legacy `--check_integrity` flag requires `tests/test_version_stable.py` from an older source checkout. For current checkouts and installed packages, omit the flag when running an evaluation.
 
 ## Advanced Usage Tips
 

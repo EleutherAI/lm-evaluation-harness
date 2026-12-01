@@ -120,8 +120,8 @@ def simple_evaluate(
         bootstrap_iters (int): Number of iterations for bootstrap statistics, used
             when calculating stderrs. Set to 0 for no stderr calculations to be
             performed.
-        check_integrity (bool): Whether to run the relevant part of the test suite
-            for the tasks.
+        check_integrity (bool): Run legacy task tests. Requires pytest and a source
+            checkout containing `tests/test_version_stable.py`.
         write_out (bool): If True, write out an example document and model input
             for checking task integrity.
         log_samples (bool): If True, write out all model outputs and documents for

@@ -208,7 +208,7 @@ class Run(SubCommand):
             "--check_integrity",
             action="store_true",
             default=argparse.SUPPRESS,
-            help="Run task test suite validation",
+            help="Run legacy task tests from a checkout containing tests/test_version_stable.py",
         )
 
         # Prompt Formatting

@@ -105,7 +105,7 @@ lm-eval run --config my_config.yaml --tasks mmlu
 | Argument | Description |
 |----------|-------------|
 | `--cache_requests` | Cache preprocessed prompts: `true`, `refresh`, or `delete`. Cached files stored in `lm_eval/cache/.cache` or path set by `LM_HARNESS_CACHE_PATH` env var. |
-| `--check_integrity` | Run task test suite validation before evaluation. |
+| `--check_integrity` | Run legacy task tests from a source checkout containing `tests/test_version_stable.py`. Omit this flag in current checkouts and installed packages. |
 
 ### Prompt Formatting
 

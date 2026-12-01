@@ -57,8 +57,8 @@ def get_sample_size(task, limit: int | float | None) -> int | None:
 @positional_deprecated
 def find_test_root(start_path: pathlib.Path) -> pathlib.Path:
     """
-    Search upward in the directory tree to a maximum of three layers
-    to find and return the package root (containing the 'tests' folder)
+    Search up to three directory levels for the legacy task test module.
+    Return the root of the checkout that contains it.
     """
     cur_path = start_path.resolve()
     max_layers = 3
@@ -68,7 +68,8 @@ def find_test_root(start_path: pathlib.Path) -> pathlib.Path:
         else:
             cur_path = cur_path.parent.resolve()
     raise FileNotFoundError(
-        f"Unable to find package root within {max_layers} upwards" + f"of {start_path}"
+        f"Legacy task integrity checks require tests/test_version_stable.py, which was not found near {start_path}. "
+        "Omit --check_integrity or set check_integrity=False to run the evaluation."
     )
 
 
@@ -77,9 +78,10 @@ def run_task_tests(task_list: list[str]):
     """
     Find the package root and run the tests for the given tasks
     """
+    package_root = find_test_root(start_path=pathlib.Path(__file__))
+
     import pytest
 
-    package_root = find_test_root(start_path=pathlib.Path(__file__))
     task_string = " or ".join(task_list)
     args = [
         f"{package_root}/tests/test_version_stable.py",
