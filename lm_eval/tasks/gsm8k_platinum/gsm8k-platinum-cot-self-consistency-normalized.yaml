@@ -1,5 +1,6 @@
 include: gsm8k-platinum-cot-self-consistency.yaml
 task: gsm8k_platinum_cot_self_consistency_normalized
+tag: []
 filter_list:
   - name: "score-first"
     filter:

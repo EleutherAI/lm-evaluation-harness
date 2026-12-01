@@ -11,6 +11,7 @@ from lm_eval.filters.extraction import MultiChoiceRegexFilter
 from lm_eval.filters.selection import MajorityVoteFilter, TakeFirstFilter, TakeKFilter
 from lm_eval.filters.transformation import SPANFilter
 from lm_eval.tasks import TaskManager
+from lm_eval.tasks._index import TaskIndex
 
 
 def test_multi_choice_regex_all_empty_capture_groups_falls_back_to_choice_text():
@@ -222,6 +223,18 @@ def self_consistency_tasks(request):
     return tasks[name], tasks[f"{name}_normalized"]
 
 
+@pytest.mark.parametrize("task_family", ["gsm8k", "gsm8k_platinum"])
+def test_normalized_self_consistency_tasks_are_not_in_existing_tags(task_family):
+    directory = Path(__file__).parent.parent / "lm_eval/tasks" / task_family
+    index = TaskIndex.build([directory])
+    original = f"{task_family}_cot_self_consistency"
+    normalized = f"{original}_normalized"
+
+    for tag in ("chain_of_thought", "self_consistency"):
+        assert original in index[tag].tags
+        assert normalized not in index[tag].tags
+
+
 @pytest.mark.parametrize(
     "first_eight, remaining, gold, expected_64, expected_8, score_64, score_8",
     [
@@ -296,7 +309,7 @@ def test_normalized_self_consistency_pipelines(
         ) == {"exact_match": expected_score}
     assert normalized.config.repeats == original.config.repeats == 64
     assert normalized.config.generation_kwargs == original.config.generation_kwargs
-    assert normalized.config.tag == original.config.tag
+    assert normalized.config.tag is None
     assert original.config.metadata["version"] == 2.0
     for pipeline in normalized.config.filter_list:
         for component in pipeline["filter"]:

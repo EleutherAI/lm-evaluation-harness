@@ -55,8 +55,8 @@ unless all selected samples are invalid, and merges answers using the same
 the first surviving answer, and the winning bucket returns its first original
 spelling. `maj@8` still uses the first eight samples, including failed extractions;
 `score-first` is unchanged. The original task and its version remain unchanged
-for reproducible scores. Both variants use the `chain_of_thought` and
-`self_consistency` tags.
+for reproducible scores. The original task uses the `chain_of_thought` and
+`self_consistency` tags; select the untagged normalized task by name.
 
 Excluding failed extractions from the vote is an alternative scoring policy, not
 part of the original self-consistency setup, and these variants have not been checked

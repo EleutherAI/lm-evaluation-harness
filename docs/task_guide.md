@@ -167,7 +167,8 @@ Thus, given the 64 responses from our LM on each document, we can report metrics
 optional `ignore` list excludes raw values such as `[invalid]`; if all responses
 are ignored, it returns the first original value. Its optional `regexes_to_ignore`
 list removes patterns from vote keys in order, matching `exact_match`'s regex
-normalization when configured with the same patterns. Ties use first surviving
+normalization when configured with the same patterns; this covers GSM8K's
+numeric answers, but the vote does not lowercase. Ties use first surviving
 appearance, and the winning bucket returns its first original spelling. Neither
 option is enabled by default. The `gsm8k_cot_self_consistency_normalized` and
 `gsm8k_platinum_cot_self_consistency_normalized` tasks opt into both; the existing
