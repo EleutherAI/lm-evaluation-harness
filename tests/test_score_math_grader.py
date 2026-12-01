@@ -1,0 +1,102 @@
+from importlib.metadata import version
+
+import pytest
+
+
+# SCORE checks the exact ANTLR version at grading time rather than import time.
+pytest.importorskip("sympy", reason="SCORE math needs the [math] extra")
+pytest.importorskip("antlr4", reason="SCORE math needs antlr4-python3-runtime==4.11.0")
+if version("antlr4-python3-runtime") != "4.11.0":
+    pytest.skip(
+        "SCORE math needs antlr4-python3-runtime==4.11.0", allow_module_level=True
+    )
+
+utils_math = pytest.importorskip("lm_eval.tasks.score.math.utils_math")
+math_grader = pytest.importorskip("lm_eval.tasks.score.math.math_grader")
+
+
+@pytest.fixture
+def no_python_parsing(monkeypatch):
+    from sympy.parsing import sympy_parser
+    from sympy.parsing.latex import parse_latex
+
+    # Load SymPy's built-in constants before guarding model-answer parsing.
+    parse_latex("1")
+
+    def fail_if_called(*args, **kwargs):
+        pytest.fail("Model answers must not reach Python expression parsing")
+
+    monkeypatch.setattr(sympy_parser, "parse_expr", fail_if_called)
+    monkeypatch.setattr(sympy_parser, "eval_expr", fail_if_called)
+
+
+@pytest.mark.parametrize(
+    "answer, gold",
+    [
+        ("answer['unknown']", "x"),
+        ("Matrix([[unknown]])", r"\begin{pmatrix}5\end{pmatrix}"),
+        ("Matrix([[1]])", r"\begin{pmatrix}5\end{pmatrix}"),
+    ],
+)
+def test_boxed_answers_do_not_evaluate_python(
+    answer, gold, no_python_parsing, monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    doc = {"answer": gold, "prompt_id": 0, "question_id": 0}
+    result = utils_math.process_results(doc, [rf"The answer is \boxed{{{answer}}}."])
+
+    assert result["0_accuracy"] == (0, 0)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_unparsed_answer_does_not_reach_sympy_numeric_evaluation(
+    no_python_parsing, monkeypatch, tmp_path
+):
+    from sympy.parsing import latex
+
+    def cannot_parse(*args, **kwargs):
+        raise ValueError("Not a LaTeX expression")
+
+    monkeypatch.setattr(latex, "parse_latex", cannot_parse)
+    monkeypatch.chdir(tmp_path)
+    assert not math_grader.math_equal(
+        math_grader.extract_answer(r"\boxed{answer['unknown']}"), "5"
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "answer, gold",
+    [
+        (r"\frac{1}{2}", "0.5"),
+        ("x+x", "2x"),
+        ("2.0", "2"),
+    ],
+)
+def test_valid_boxed_answers_still_match(answer, gold):
+    doc = {"answer": gold, "prompt_id": 0, "question_id": 0}
+    result = utils_math.process_results(doc, [rf"\boxed{{{answer}}}"])
+    assert result["0_accuracy"] == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "answer, gold",
+    [
+        ("Matrix([[1, 2], [3, 4]])", r"\begin{pmatrix}1&2\\3&4\end{pmatrix}"),
+        ("Matrix([[-1.5], [+2e-1]])", r"\begin{pmatrix}-1.5\\0.2\end{pmatrix}"),
+    ],
+)
+def test_numeric_matrices_match_without_python_parsing(answer, gold, no_python_parsing):
+    assert math_grader.math_equal(answer, gold)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Matrix([[1, 2]])",  # Same entries, different shape.
+        "Matrix([[1], [2]])extra",  # The entire expression must match.
+        "Matrix([[1], [unknown]])",  # Every entry must be numeric.
+    ],
+)
+def test_invalid_matrices_do_not_match(answer, no_python_parsing):
+    assert not math_grader.math_equal(answer, r"\begin{pmatrix}1\\2\end{pmatrix}")
