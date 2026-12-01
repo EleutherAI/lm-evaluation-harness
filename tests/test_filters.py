@@ -103,15 +103,15 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 def test_majority_vote_default_behavior_is_unchanged():
     filt = MajorityVoteFilter()
 
-    assert filt.apply([["18", "18", "17"]], [{}]) == [["18"]]
-    assert filt.apply([["a", "b", "b", "a"]], [{}]) == [["a"]]
+    assert list(filt.apply([["18", "18", "17"]], [{}])) == [["18"]]
+    assert list(filt.apply([["a", "b", "b", "a"]], [{}])) == [["a"]]
 
 
 def test_majority_vote_can_ignore_invalid_placeholders():
     filt = MajorityVoteFilter(ignore=["[invalid]"])
 
-    assert filt.apply([["18"] * 28 + ["[invalid]"] * 36], [{}]) == [["18"]]
-    assert filt.apply([["[invalid]"] * 3], [{}]) == [["[invalid]"]]
+    assert list(filt.apply([["18"] * 28 + ["[invalid]"] * 36], [{}])) == [["18"]]
+    assert list(filt.apply([["[invalid]"] * 3], [{}])) == [["[invalid]"]]
 
 
 def test_majority_vote_normalizes_before_voting():
@@ -120,10 +120,12 @@ def test_majority_vote_normalizes_before_voting():
 
     # 1,000 and 1000 share a bucket (40 votes); return the first original
     # spelling from the winning bucket.
-    assert filt.apply([resps], [{}]) == [["1,000"]]
+    assert list(filt.apply([resps], [{}])) == [["1,000"]]
 
 
 def test_majority_vote_ties_go_to_the_first_bucket():
     filt = MajorityVoteFilter()
 
-    assert filt.apply([["first", "second", "second", "first"]], [{}]) == [["first"]]
+    assert list(filt.apply([["first", "second", "second", "first"]], [{}])) == [
+        ["first"]
+    ]
