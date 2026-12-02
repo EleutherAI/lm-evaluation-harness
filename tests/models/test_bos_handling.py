@@ -65,8 +65,8 @@ class MockModuleFinder:
 # Mock ray and vllm (and all subpackages) before importing from lm_eval.models
 sys.meta_path.insert(0, MockModuleFinder(["vllm", "ray"]))  # type: ignore
 
-import pytest  # noqa: E402
-from transformers import AutoTokenizer  # noqa: E402
+import pytest
+from transformers import AutoTokenizer
 
 from lm_eval.models.utils import _add_special_kwargs, has_bos_prefix
 
@@ -471,6 +471,31 @@ class TestChatTemplateCompatibility:
 
 class TestLoglikelihoodBosHandling:
     """Test BOS handling in loglikelihood method."""
+
+    @pytest.mark.parametrize("continuation_length", [6, 7, 8])
+    def test_vllm_continuation_leaves_room_for_bos(self, continuation_length):
+        from lm_eval.api.instance import Instance
+        from lm_eval.api.model import LM
+        from lm_eval.models.vllm_causallms import VLLM
+
+        model = VLLM.__new__(VLLM)
+        LM.__init__(model)
+        model._max_length = 8
+        model.batch_size = 1
+        model.enable_thinking = False
+        model.custom_prefix_token_id = 0
+        model.tok_encode = Mock(return_value=[1] * continuation_length)
+        model._model_generate = Mock(
+            return_value=[Mock(prompt_logprobs=[None] + [{1: -1.0}] * 6)]
+        )
+        request = Instance("loglikelihood", {}, ("", "a" * continuation_length), 0)
+
+        if continuation_length == 6:
+            assert model.loglikelihood([request], disable_tqdm=True) == [(-6.0, True)]
+        else:
+            with pytest.raises(ValueError, match="continuation tokens"):
+                model.loglikelihood([request], disable_tqdm=True)
+            model._model_generate.assert_not_called()
 
     @pytest.mark.parametrize("tokenizer_name", ["pythia_tokenizer", "olmo_tokenizer"])
     @pytest.mark.parametrize("add_bos_token", [None, True])
