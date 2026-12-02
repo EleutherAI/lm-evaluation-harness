@@ -88,7 +88,19 @@ bare tuples ("0,1" x4, "3,5,7", "12,10,6", ...), and the fused gold can no
 longer match a model's "(0,1)" or "0, 1" spelling.
 """
 
-NORMS = (norm, norm_leaderboard, norm_putnam)
+# leaderboard/math is intentionally left out: it reproduces the Open LLM
+# Leaderboard v2 scoring and stays frozen (see the note at the top of
+# lm_eval/tasks/leaderboard/math/utils.py), so it keeps the old comma handling.
+NORMS = (norm, norm_putnam)
+
+
+def test_leaderboard_normalizer_keeps_frozen_comma_handling():
+    # Pins the historical behaviour so a later "fix" there is a visible decision.
+    assert norm_leaderboard("0,1") == "01"
+    assert norm_leaderboard("3,5,7") == "357"
+    assert norm_leaderboard("12,34") == "1234"
+    assert norm_leaderboard("100,000") == "100000"
+    assert norm_leaderboard("-1,024") == "-1,024"
 
 
 def test_bare_digit_tuple_is_not_fused():
