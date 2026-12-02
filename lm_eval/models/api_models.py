@@ -733,6 +733,14 @@ class TemplateAPI(TemplateLM):
             encodings_list = self.tok_encode(
                 requests, add_special_tokens=self.add_bos_token
             )
+            if self.add_bos_token and self.tokenizer_backend == "huggingface":
+                # add_special_tokens may leave BOS insertion disabled in the tokenizer.
+                bos_id = self.tokenizer.bos_token_id
+                if bos_id is not None:
+                    encodings_list = [
+                        ids if ids[:1] == [bos_id] else [bos_id, *ids]
+                        for ids in encodings_list
+                    ]
         else:
             encodings_list = [None] * len(requests)
         requests = [
