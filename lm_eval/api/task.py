@@ -1585,7 +1585,7 @@ class ConfigurableTask(Task):
                 gold = choices[gold]
             # we expect multiple_targets to be a list.
             elif self.multiple_target:
-                gold = list(gold)
+                gold = [gold] if isinstance(gold, str) else list(gold)
             # TODO: handle this better
             elif type(gold) is not type(result) and not (
                 "bypass" in self._metric_fn_list.keys() or isinstance(result, list)
