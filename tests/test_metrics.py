@@ -1,8 +1,43 @@
 import unittest.mock as mock
 
+import pytest
+
 from lm_eval.api.metrics import _bootstrap_internal_no_mp, mean
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
+
+
+@pytest.mark.parametrize(
+    ("doc_index", "prediction", "expected"),
+    [(1, "Paris", 1.0), (1, "P", 0.0), (0, "NYC", 1.0)],
+)
+def test_exact_match_preserves_single_text_target(doc_index, prediction, expected):
+    from datasets import Dataset, DatasetDict
+
+    dataset = DatasetDict(
+        test=Dataset.from_dict(
+            {
+                "question": ["Largest US city?", "Capital of France?"],
+                "answers": [["New York City", "NYC"], ["Paris"]],
+            }
+        )
+    )
+    task = ConfigurableTask(
+        config={
+            "task": "mixed_answer_shapes",
+            "custom_dataset": lambda **kwargs: dataset,
+            "test_split": "test",
+            "doc_to_text": "question",
+            "doc_to_target": lambda doc: (
+                doc["answers"][0] if len(doc["answers"]) == 1 else doc["answers"]
+            ),
+            "output_type": "generate_until",
+            "metric_list": [{"metric": "exact_match"}],
+        }
+    )
+    assert task.multiple_target
+    scores = task.process_results(dataset["test"][doc_index], [prediction])
+    assert scores["exact_match"] == expected
 
 
 class MockConfigurableTask(ConfigurableTask):
