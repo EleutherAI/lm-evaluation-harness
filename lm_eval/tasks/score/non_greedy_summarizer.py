@@ -23,6 +23,7 @@ from typing import List
 
 import pandas as pd
 
+from lm_eval.tasks._yaml_loader import load_yaml
 from lm_eval.tasks.score.math.math_grader import math_equal
 from lm_eval.utils import handle_non_serializable, make_table
 
@@ -272,11 +273,16 @@ def main():
     ]
     higher_is_better = {metric: True for metric in metrics}
 
+    task_name = results["alias"]
+    config_dir = "agi_eval" if args.dataset == "agieval" else args.dataset
+    config_path = Path(__file__).parent / config_dir / f"{task_name}.yaml"
+    task_version = load_yaml(config_path, resolve_func=False)["metadata"]["version"]
+
     results_dict = {
         "results": {f"score_non_greedy_robustness_{args.dataset}": results},
         "group_subtasks": {f"score_non_greedy_robustness_{args.dataset}": []},
         "configs": None,
-        "versions": {f"score_non_greedy_robustness_{args.dataset}": 1},
+        "versions": {task_name: task_version},
         "n-shot": {f"score_non_greedy_robustness_{args.dataset}": 0},
         "higher_is_better": {
             f"score_non_greedy_robustness_{args.dataset}": higher_is_better

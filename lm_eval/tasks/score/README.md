@@ -74,6 +74,10 @@ $CR = \frac{1}{|Q|} \sum_{Q_k \in Q} \sum_{y_i \in Y_k} \sum_{\substack{y_j \in 
 - All tasks are designed for **Instruct** models for which we recommend to pass "`--apply_chat_template`" flag.
 
 
+## Changelog
+
+- SCORE MATH 1.0 → 2.0 ([#4693](https://github.com/EleutherAI/lm-evaluation-harness/pull/4693)): numeric `Matrix([[...]])` answers can now match equivalent LaTeX matrices. Plain-text `sqrt(13)` is no longer graded as equivalent to `\sqrt{13}`; use LaTeX for symbolic answers. Do not compare MATH scores across these versions without regrading the same outputs.
+
 ## References
 <a name=mmlu_pro></a>[1] Wang, et al. "Mmlu-pro: A more robust and challenging multi-task language understanding benchmark." arXiv preprint arXiv:2406.01574 (2024).
 

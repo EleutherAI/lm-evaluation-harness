@@ -391,8 +391,6 @@ def math_equal(
     # Check that the right antlr version is installed.
     _check_antlr_version()
 
-    from sympy.parsing.sympy_parser import parse_expr
-
     prediction = normalize(prediction)
     reference = normalize(reference)
 
@@ -511,19 +509,25 @@ def math_equal(
 
     # if reference is a matrix
     if reference.startswith("\\begin{pmatrix}") and prediction.startswith("Matrix"):
-        try:
-            pred_matrix = parse_expr(prediction)
-            ref_matrix_items = reference.split()[1:-1:2]
-            if len(pred_matrix) == len(ref_matrix_items):
-                if all(
-                    [
-                        math_equal(ref, pred, include_percentage, tolerance)
-                        for ref, pred in zip(ref_matrix_items, pred_matrix)
-                    ]
-                ):
-                    return True
-        except Exception:
-            pass
+        # Accept only numeric entries, without evaluating the Matrix expression.
+        number = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+        row = rf"\[{number}(?:,{number})*\]"
+        if not re.fullmatch(rf"Matrix\(\[{row}(?:,{row})*\]\)", prediction):
+            return False
+        if not reference.endswith("\\end{pmatrix}"):
+            return False
+        pred_rows = re.findall(r"\[([^\[\]]+)\]", prediction)
+        ref_rows = reference[len("\\begin{pmatrix}") : -len("\\end{pmatrix}")].split(
+            r"\\"
+        )
+        return len(pred_rows) == len(ref_rows) and all(
+            len(pred.split(",")) == len(ref.split("&"))
+            and all(
+                math_equal(p, r, include_percentage, tolerance)
+                for p, r in zip(pred.split(","), ref.split("&"), strict=True)
+            )
+            for pred, ref in zip(pred_rows, ref_rows, strict=True)
+        )
 
     return symbolic_equal(prediction, reference, tolerance, timeout)
 
@@ -531,19 +535,21 @@ def math_equal(
 def symbolic_equal(a, b, tolerance, timeout=10.0):
     import sympy
     from sympy.parsing.latex import parse_latex
-    from sympy.parsing.sympy_parser import parse_expr
 
     def _parse(s):
-        for f in [parse_expr, parse_latex]:
+        for f in [parse_latex]:
             try:
                 with time_limit(timeout):
                     return f(s)
             except Exception:
                 pass
-        return s
+        return None
 
     a = _parse(a)
     b = _parse(b)
+    # sympy.N would sympify an unparsed string, evaluating it as Python.
+    if a is None or b is None:
+        return False
 
     try:
         with time_limit(timeout):
