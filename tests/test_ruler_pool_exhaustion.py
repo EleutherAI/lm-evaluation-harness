@@ -222,3 +222,72 @@ def test_exhaustion_warning_threshold(actual_length, caplog):
     samples = qa_utils.generate_samples(tokenizer, docs, qas, 1000, num_samples=1)
     assert samples[0]["length"] == actual_length
     assert len(pool_warnings(caplog)) == (actual_length < 900)
+
+
+def test_qa_warning_reports_only_underfilled_samples(caplog):
+    docs = ["document answer"] * 3
+    qas = [
+        {"query": "question " * words, "outputs": ["answer"], "context": [0]}
+        for words in (1, 800, 850)
+    ]
+    samples = qa_utils.generate_samples(WordTokenizer(), docs, qas, 1000, num_samples=3)
+    assert len(samples) == 3
+    assert samples[0]["length"] < samples[1]["length"] < 900 <= samples[2]["length"]
+    # All samples use the whole pool; only the first two are below the threshold.
+    assert_warning(caplog, "ruler_qa", samples[:2], 1000)
+
+
+def test_cwe_warning_excludes_sample_shrunk_after_pool_was_reached(
+    cwe, monkeypatch, caplog
+):
+    generate = cwe.generate_input_output
+    full_pool_calls = 0
+
+    def variable_length_input(num_words, max_seq_length):
+        nonlocal full_pool_calls
+        example, text, answer = generate(num_words, max_seq_length)
+        if num_words == len(cwe.WORDS):
+            full_pool_calls += 1
+            if full_pool_calls == 2:
+                # The first full-pool call sizes the context. Make the first
+                # actual sample overflow, as variable tokenization can do.
+                text = "overflow " * max_seq_length + text
+        return example, text, answer
+
+    monkeypatch.setattr(cwe, "generate_input_output", variable_length_input)
+    samples = cwe.sys_word_pair_random(3, 4096, tokenizer=WordTokenizer())
+    assert len(samples) == 3
+    assert samples[0]["length"] < samples[1]["length"] < 0.9 * 4096
+    assert_warning(caplog, "ruler_cwe", samples[1:], 4096)
+
+
+def test_essay_warning_excludes_sample_shrunk_after_pool_was_reached(
+    niah, monkeypatch, caplog
+):
+    haystack = ["essay"] * 1000
+    generate = niah.generate_input_output
+    full_pool_calls = 0
+
+    def variable_length_input(num_haystack, *args, **kwargs):
+        nonlocal full_pool_calls
+        text, answer, query = generate(num_haystack, *args, **kwargs)
+        if num_haystack == len(haystack):
+            full_pool_calls += 1
+            if full_pool_calls == 2:
+                text = "overflow " * 4096 + text
+        return text, answer, query
+
+    monkeypatch.setattr(niah, "generate_input_output", variable_length_input)
+    samples = niah.generate_samples(
+        haystack,
+        WordTokenizer(),
+        max_seq_length=4096,
+        type_haystack="essay",
+        type_needle_k="words",
+        type_needle_v="numbers",
+        template="{context} {query}",
+        num_samples=3,
+    )
+    assert len(samples) == 3
+    assert samples[0]["length"] < samples[1]["length"] < 0.9 * 4096
+    assert_warning(caplog, "niah", samples[1:], 4096)

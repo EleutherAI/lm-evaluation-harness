@@ -22,7 +22,9 @@ CWE, QA and essay-based NIAH use finite source pools. If a sample uses its
 entire pool yet reaches less than 90% of the requested sequence length, the
 generator logs one warning per task generation call and target length, with
 the affected sample count and actual length range. Lengths include reserved
-generation tokens, as in each sample's `length` field. The `max_length` label
+generation tokens, as in each sample's `length` field. The 90% cutoff is a
+conservative diagnostic heuristic, not an official RULER validity threshold;
+shortfalls of 10% or less do not produce this warning. The `max_length` label
 still records the request; the warning does not extend the corpus or reject
 requests above 128K. Choose a shorter target when the pool cannot fill it.
 
