@@ -1,5 +1,7 @@
 task: arabic_clue_generation
 dataset_path: Kamyar-zeinalipour/Arabic-Clue-Instruct
+dataset_kwargs:
+  revision: 26dc7437f5980aea80dae9af96c009bb17802a43
 output_type: generate_until
 test_split: test
 training_split: train

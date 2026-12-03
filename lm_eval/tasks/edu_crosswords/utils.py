@@ -52,10 +52,15 @@ def process_results_it(doc, results):
 
 
 # Arabic clue generation
+def _ar_answer(doc):
+    # Some answers keep Wikipedia footnote markers, e.g. "البسترة[1]".
+    return re.sub(r"\[\d+\]", "", doc["keywords"]).strip()
+
+
 def doc_to_text_ar(doc):
     return (
         f"النص: {doc['Text']}\n"
-        f"الجواب: {doc['keywords']}\n"
+        f"الجواب: {_ar_answer(doc)}\n"
         "اكتب تعريفاً قصيراً للكلمات المتقاطعة يدل على الجواب، اعتماداً على النص فقط.\n"
         "التعريف:"
     )
