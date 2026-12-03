@@ -8,9 +8,25 @@ DIALECTS = {
 }
 
 
+# Train rows whose Wikipedia passage is also used by a test item; kept out of the few-shot pool.
+SHARED_WITH_TEST = {
+    "train-00932",
+    "train-03521",
+    "train-11814",
+    "train-11826",
+    "train-15362",
+    "train-15903",
+    "train-17035",
+    "train-23719",
+    "train-28278",
+}
+
+
 def _subset(name):
     def _process(dataset: datasets.Dataset) -> datasets.Dataset:
-        return dataset.filter(lambda d: d["dialect"] == name)
+        return dataset.filter(
+            lambda d: d["dialect"] == name and d["id"] not in SHARED_WITH_TEST
+        )
 
     return _process
 

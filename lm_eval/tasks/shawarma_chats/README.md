@@ -8,7 +8,8 @@ Paper: https://aclanthology.org/2025.arabicnlp-main.39/
 
 ShawarmaChats has 30,000 six-turn dialogues grounded in Arabic Wikipedia, split evenly across
 Modern Standard Arabic, Egyptian Arabic and Maghrebi Arabic and checked by native speakers.
-The test set has 504 dialogues per dialect.
+The test set has 504 dialogues per dialect. The three dialects use the same test passages,
+so per-dialect scores are paired.
 
 Homepage: https://github.com/KamyarZeinalipour/Shawarma-Chats
 
