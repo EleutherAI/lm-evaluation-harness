@@ -9,7 +9,8 @@ Paper: https://aclanthology.org/2025.wacl-1.1/
 ArabicSense tests commonsense reasoning in Modern Standard Arabic with three tasks built from
 Arabic Wikipedia: telling which of two statements goes against common sense (Task A), picking the
 reason why a statement is nonsensical among three candidates (Task B), and writing that reason
-(Task C). The test set has 848 items per task.
+(Task C). The test sets have 848 items for Tasks A and C and 847 for Task B, where one item
+without candidate reasons is left out.
 
 Homepage: https://github.com/KamyarZeinalipour/ArabicSense
 
