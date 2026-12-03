@@ -1398,9 +1398,8 @@ class ConfigurableTask(Task):
                 # log(P(choice|ctx) / P(choice)) = log(P(choice|ctx)) - log(P(choice))
                 # in other words normalizing by subtracting the unconditional logprob of each choice.
                 # TODO: should these be strided? will have to modify the processing in process_results if so
-                aux_arguments = [
-                    ("", f"{target_delimiter}{choice}") for choice in choices
-                ]
+                # Multiple-input tasks put the choices in the context and share a continuation.
+                aux_arguments = [("", continuation) for _, continuation in arguments]
 
                 arguments.extend(aux_arguments)
 
