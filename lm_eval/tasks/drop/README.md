@@ -39,6 +39,13 @@ https://github.com/allenai/allennlp-reading-comprehension/blob/master/allennlp_r
 
 * `drop`
 
+### Changelog
+
+* `3.1`: when a gold answer has several spans, the generated string is split into spans
+  (on `,`, `;`, newlines and `and`) before it is compared, as the official scorer compares span
+  lists. Before this a multi-span answer could not be matched even when written correctly (about
+  6% of the validation set). Scores for single-span golds are unchanged.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
