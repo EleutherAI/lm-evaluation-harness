@@ -18,6 +18,14 @@ Homepage: `https://github.com/NVIDIA/RULER`
 > 3. To prevent truncation of longer sequences, we recommend setting the max_length parameter in model_args:
 >   `--model_args=pretrained=...,max_length=32768`
 
+CWE, QA and essay-based NIAH use finite source pools. If a sample uses its
+entire pool yet reaches less than 90% of the requested sequence length, the
+generator logs one warning per task generation call and target length, with
+the affected sample count and actual length range. Lengths include reserved
+generation tokens, as in each sample's `length` field. The `max_length` label
+still records the request; the warning does not extend the corpus or reject
+requests above 128K. Choose a shorter target when the pool cannot fill it.
+
 ### Citation
 
 ```
