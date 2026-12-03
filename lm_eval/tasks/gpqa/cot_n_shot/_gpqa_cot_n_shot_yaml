@@ -13,7 +13,7 @@ filter_list:
   - name: "strict-match"
     filter:
       - function: "regex"
-        regex_pattern: "(?<=The answer is )(.*)(?=.)"
+        regex_pattern: "(?m)(?<=The answer is )(.*?)(?=\\.?\\s*$)"
       - function: "take_first"
   - name: "flexible-extract"
     filter:
@@ -35,4 +35,4 @@ metric_list:
     ignore_case: true
     ignore_punctuation: true
 metadata:
-  version: 2.2
+  version: 2.3
