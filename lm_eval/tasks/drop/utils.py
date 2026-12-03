@@ -61,12 +61,35 @@ def parse_answer(answer):
     )
 
 
+# Separators a model uses to list several spans in one generated string:
+# ", ", ", and ", " and ", ";" and newlines. A comma directly between digits
+# ("1,000") is a thousands separator, not a list separator.
+_SPAN_SEPARATOR = re.compile(r"\s*(?:,(?!\d)|(?<!\d),|;|\n)\s*(?:and\s+)?|\s+and\s+")
+
+
+def _split_prediction_spans(preds, gold_answer):
+    """Turn a single generated string into a list of spans for a multi-span gold.
+
+    DROP gold answers can have several spans (e.g. ("Italian", "Guyanese")) and
+    the official scorer compares span lists. A causal LM produces one string, so
+    scoring it as a single span means a multi-span gold can never be matched,
+    even by a perfectly correct answer written as "Italian, Guyanese". Single
+    span golds are untouched, so their scores do not change.
+    """
+    if len(gold_answer) <= 1 or len(preds) != 1 or not isinstance(preds[0], str):
+        return preds
+    spans = [span for span in _SPAN_SEPARATOR.split(preds[0]) if span.strip()]
+    return spans or preds
+
+
 def process_results(doc, results):
     preds, golds = results, doc["answers"]
     max_em = 0
     max_f1 = 0
     for gold_answer in golds:
-        exact_match, f1_score = get_metrics(preds, gold_answer)
+        exact_match, f1_score = get_metrics(
+            _split_prediction_spans(preds, gold_answer), gold_answer
+        )
         if gold_answer[0].strip():
             max_em = max(max_em, exact_match)
             max_f1 = max(max_f1, f1_score)
