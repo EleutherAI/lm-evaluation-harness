@@ -41,10 +41,13 @@ https://github.com/allenai/allennlp-reading-comprehension/blob/master/allennlp_r
 
 ### Changelog
 
-* `3.1`: when a gold answer has several spans, the generated string is split into spans
-  (on `,`, `;`, newlines and `and`) before it is compared, as the official scorer compares span
-  lists. Before this a multi-span answer could not be matched even when written correctly (about
-  6% of the validation set). Scores for single-span golds are unchanged.
+* `3.1`: when a gold answer has several spans, the generated string is split into spans before
+  it is compared, as the official scorer compares span lists. Before this a multi-span answer
+  could not be matched even when written correctly (about 6% of the validation set). Two
+  segmentations are tried, one that also treats " and " as a list separator and one that splits
+  on `,`, `;` and newlines only (for spans like "Ozzie and Harriet"), and the better score is
+  kept. A span that itself contains a comma (for example "January 12, 2014") is still split
+  apart. Scores for single-span golds are unchanged.
 
 ### Checklist
 

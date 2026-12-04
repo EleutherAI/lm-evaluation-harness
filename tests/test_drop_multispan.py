@@ -60,6 +60,53 @@ def test_thousands_separator_is_not_a_list_separator():
 
 
 def test_split_helper_leaves_non_multispan_inputs_alone():
-    assert utils._split_prediction_spans(["a, b"], ("a",)) == ["a, b"]
-    assert utils._split_prediction_spans(["a, b"], ("a", "b")) == ["a", "b"]
-    assert utils._split_prediction_spans([""], ("a", "b")) == [""]
+    assert utils._split_prediction_spans(["a, b"], ("a",)) == [["a, b"]]
+    assert utils._split_prediction_spans(["a, b"], ("a", "b")) == [["a", "b"]]
+    assert utils._split_prediction_spans([""], ("a", "b")) == [[""]]
+
+
+@pytest.mark.parametrize(
+    "spans",
+    [
+        ["between 20 and 24 years", "between 25 and 29 years"],
+        ["Ozzie and Harriet", "Leave It to Beaver"],
+        ["28 and 37 yards", "12 yards"],
+        ["movement and storage of goods", "education"],
+    ],
+)
+@pytest.mark.parametrize("joiner", [", ", "; ", "\n"])
+def test_gold_span_containing_and_is_kept_whole(spans, joiner):
+    out = utils.process_results(_doc(spans), [joiner.join(spans)])
+    assert out == {"em": 1.0, "f1": 1.0}
+
+
+def test_split_candidates_cover_both_segmentations():
+    gold = ("Ozzie and Harriet", "Tom")
+    assert utils._split_prediction_spans(["Ozzie and Harriet, Tom"], gold) == [
+        ["Ozzie", "Harriet", "Tom"],
+        ["Ozzie and Harriet", "Tom"],
+    ]
+    # One candidate when both segmentations agree.
+    assert utils._split_prediction_spans(["a, b"], ("a", "b")) == [["a", "b"]]
+
+
+def test_two_segmentations_do_not_award_credit_for_wrong_answers():
+    gold = _doc(["between 20 and 24 years", "between 25 and 29 years"])
+    assert utils.process_results(gold, ["between 20 and 24 years"])["em"] == 0.0
+    assert (
+        utils.process_results(
+            gold, ["between 20 and 24 years, between 30 and 34 years"]
+        )["em"]
+        == 0.0
+    )
+    # Partial credit is the F1 of the better segmentation: one of two spans right.
+    assert utils.process_results(gold, ["between 20 and 24 years"])["f1"] == 0.5
+
+
+def test_comma_inside_a_span_is_still_split():
+    # Documented limitation: a gold span that contains ", " cannot be told apart
+    # from a list separator without looking at the gold.
+    doc = _doc(["January 12, 2014", "January 18, 2015"])
+    assert (
+        utils.process_results(doc, ["January 12, 2014, January 18, 2015"])["em"] == 0.0
+    )
