@@ -8,7 +8,6 @@ from tqdm import tqdm
 from vllm import LLM, SamplingParams, TextPrompt
 from vllm.lora.request import LoRARequest  # noqa: F401
 
-from lm_eval.api.instance import Instance
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
@@ -158,6 +157,8 @@ class VLLM_VLM(VLLM):
         self, chat_history: list[dict[str, Any]], add_generation_prompt=True
     ) -> str:
         self.chat_applied = True
+        # Keep the caller's text messages reusable for subsequent renders.
+        chat_history = [message.copy() for message in chat_history]
         if not self.interleave:
             for content in chat_history:
                 c = []
