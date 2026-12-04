@@ -75,7 +75,7 @@ class MapRegexFilter(ExtendedRegexFilter):
         if regex_pattern_to_value is None:
             regex_pattern_to_value = {}
         super().__init__(
-            "|".join(list(regex_pattern_to_value.keys())),
+            "|".join(regex_pattern_to_value),
             group_select,
             fallback,
             ignore_case,
@@ -86,31 +86,35 @@ class MapRegexFilter(ExtendedRegexFilter):
             re.compile(r): v for r, v in regex_pattern_to_value.items()
         }
 
+    def _mapped_response(self, response):
+        if not self.regex_to_value:
+            return self.fallback
+
+        values = []
+        pos = 0
+        while pos <= len(response) and (first := self.regex.search(response, pos)):
+            start = first.start()
+            # Compare spans in the original response so lookarounds retain context.
+            # max() preserves configuration order when two matches end together.
+            candidates = (
+                (match, value)
+                for pattern, value in self.regex_to_value.items()
+                if (match := pattern.match(response, start)) is not None
+            )
+            match, value = max(candidates, key=lambda item: item[0].end())
+            groups = match.groups() or (match.group(),)
+            captured = next((group for group in groups if group), "")
+            values.append(value if captured.strip() else self.fallback)
+            if self.group_select >= 0 and len(values) > self.group_select:
+                return values[self.group_select]
+            pos = max(match.end(), start + 1)
+        return values[self.group_select] if values else self.fallback
+
     def apply(self, resps, docs):
-        filtered_resps = []
-
-        for r in resps:
-            filtered = []
-            for resp in r:
-                whole_match_considering_group_select = self.find_match(
-                    self.regex, self.filter_ignores(resp)
-                )
-                if whole_match_considering_group_select:
-                    for regex, mapped_value in self.regex_to_value.items():
-                        match = self.find_match(
-                            regex,
-                            self.filter_ignores(whole_match_considering_group_select),
-                        )
-                        if match:
-                            match = mapped_value
-                            break
-                if not whole_match_considering_group_select or not match:
-                    match = self.fallback
-
-                filtered.append(match)
-            filtered_resps.append(filtered)
-
-        return filtered_resps
+        return [
+            [self._mapped_response(self.filter_ignores(resp)) for resp in responses]
+            for responses in resps
+        ]
 
 
 class NumberParseRegexFilter(ExtendedRegexFilter):
