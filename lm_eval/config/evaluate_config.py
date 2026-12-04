@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import textwrap
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -18,6 +19,12 @@ if TYPE_CHECKING:
     from lm_eval.tasks import TaskManager
 
 eval_logger = logging.getLogger(__name__)
+
+
+class InvalidNumericSetting(ValueError):
+    """An evaluation setting has an invalid numeric value."""
+
+
 DICT_KEYS = [
     "wandb_args",
     "wandb_config_args",
@@ -79,7 +86,9 @@ class EvaluatorConfig:
     num_fewshot: int | None = field(
         default=None, metadata={"help": "Number of examples in few-shot context"}
     )
-    batch_size: int = field(default=1, metadata={"help": "Batch size for evaluation"})
+    batch_size: int | str = field(
+        default=1, metadata={"help": "Batch size for evaluation"}
+    )
     max_batch_size: int | None = field(
         default=None, metadata={"help": "Maximum batch size for auto batching"}
     )
@@ -340,10 +349,28 @@ class EvaluatorConfig:
         if self.tasks is None:
             raise ValueError("Need to specify task to evaluate.")
 
-        if self.limit:
+        if self.limit is not None:
+            if not math.isfinite(self.limit) or self.limit <= 0:
+                raise InvalidNumericSetting("--limit must be a positive finite number.")
             eval_logger.warning(
                 "--limit SHOULD ONLY BE USED FOR TESTING. "
                 "REAL METRICS SHOULD NOT BE COMPUTED USING LIMIT."
+            )
+
+        batch_size = str(self.batch_size)
+        if batch_size != "auto" and not batch_size.startswith("auto:"):
+            try:
+                positive_batch_size = int(batch_size) > 0
+            except ValueError:
+                positive_batch_size = False
+            if not positive_batch_size:
+                raise InvalidNumericSetting(
+                    "--batch_size must be a positive integer, 'auto', or 'auto:N'."
+                )
+
+        if self.num_fewshot is not None and self.num_fewshot < 0:
+            raise InvalidNumericSetting(
+                "--num_fewshot must be zero or a positive integer."
             )
 
         # predict_only implies log_samples
