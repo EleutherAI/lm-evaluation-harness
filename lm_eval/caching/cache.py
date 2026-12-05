@@ -2,6 +2,7 @@ import hashlib
 import logging
 import os
 import re
+import tempfile
 
 import dill
 
@@ -57,8 +58,7 @@ def load_from_cache(file_name: str, cache: bool = False):
         path = _cache_file_path(file_name)
 
         with open(path, "rb") as file:
-            cached_task_dict = dill.loads(file.read())  # noqa: S301
-            return cached_task_dict
+            return dill.load(file)  # noqa: S301
 
     except Exception:  # noqa: BLE001
         eval_logger.debug("%s is not cached, generating...", file_name)
@@ -70,8 +70,18 @@ def save_to_cache(file_name, obj):
     file_path = _cache_file_path(file_name)
 
     eval_logger.debug("Saving %s to cache...", file_path)
-    with open(file_path, "wb") as file:
-        file.write(dill.dumps(obj))
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=PATH, delete=False) as file:
+            temp_path = file.name
+            dill.dump(obj, file)
+        os.replace(temp_path, file_path)
+    finally:
+        if temp_path is not None:
+            try:
+                os.unlink(temp_path)
+            except FileNotFoundError:
+                pass
 
 
 # NOTE the "key" param is to allow for flexibility
