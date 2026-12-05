@@ -615,9 +615,23 @@ def _safe_parse_expr(expr: str):
     safe_globals = _safe_sympy_globals()
     code_str = stringify_expr(expr, {}, safe_globals, standard_transformations)
     tree = ast.parse(code_str, mode="eval")
+    str_ok: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("Symbol", "Integer", "Float", "Rational")
+        ):
+            str_ok.update(id(a) for a in node.args)
     for node in ast.walk(tree):
         if not isinstance(node, _ALLOWED_AST_NODES):
             raise ValueError(f"Disallowed AST node in math expression: {type(node).__name__}")
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in str_ok
+        ):
+            raise ValueError("String literals are not allowed in math expression")
         if isinstance(node, ast.Name):
             if node.id.startswith("_") or node.id not in safe_globals:
                 raise ValueError(f"Disallowed identifier in math expression: {node.id}")

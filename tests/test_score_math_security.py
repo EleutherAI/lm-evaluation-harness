@@ -21,6 +21,18 @@ def test_math_grader_blocks_dunder_attribute_gadget(tmp_path: Path):
     assert not marker.exists()
 
 
+def test_math_grader_blocks_sympy_string_sympify_bypass(tmp_path: Path):
+    marker = tmp_path / "pwned_str.txt"
+    inner = f"__import__('pathlib').Path({str(marker)!r}).write_text('pwned')"
+    for fn_name in ("S", "sin", "cos", "exp", "Abs", "floor"):
+        payload = f"{fn_name}({inner!r})"
+        completion = f"The final answer is $\\boxed{{{payload}}}$"
+        doc = {"answer": "5", "prompt_id": 0, "question_id": 0}
+        result = utils_math.process_results(doc, [completion])
+        assert result["0_accuracy"] == (0, 0)
+        assert not marker.exists()
+
+
 def test_math_grader_preserves_symbolic_and_matrix_math():
     assert math_grader.math_equal("2*x + 1", "1 + 2*x") is True
     assert math_grader.math_equal("sqrt(2)/2", "\\frac{\\sqrt{2}}{2}") is True
