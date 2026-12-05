@@ -13,7 +13,7 @@ filter_list:
   - name: "strict-match"
     filter:
       - function: "regex"
-        regex_pattern: "(?m)(?<=The answer is )(.*?)(?=\\.?\\s*$)"
+        regex_pattern: "(?m)(?<=The answer is )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)"
       - function: "take_first"
   - name: "flexible-extract"
     filter:

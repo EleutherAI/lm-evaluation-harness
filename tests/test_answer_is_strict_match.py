@@ -47,6 +47,9 @@ def strict_match_filter(path: Path) -> RegexFilter:
         ("Step 1: 3 + 21. The answer is 24", "24"),
         ("The answer is Yes", "Yes"),
         ("The answer is valid.\n", "valid"),
+        # a cue with nothing after it on its line must not match an empty answer
+        ("The answer is \nThe answer is (B).", "(B)"),
+        ("The answer is .\nThe answer is (C)", "(C)"),
     ],
 )
 def test_strict_match_keeps_the_whole_answer(path, response, expected):

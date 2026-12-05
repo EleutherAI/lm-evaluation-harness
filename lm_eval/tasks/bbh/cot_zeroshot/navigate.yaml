@@ -13,5 +13,5 @@ filter_list:
   - name: "strict-match"
     filter:
       - function: "regex"
-        regex_pattern: "(?m)((?<=The answer is )(.*?)(?=\\.?\\s*$)|(?<=the answer is )(.*?)(?=\\.?\\s*$)|(?<=The answer: )(.*?)(?=\\.?\\s*$)|(?<=The final answer: )(.*?)(?=\\.?\\s*$))"
+        regex_pattern: "(?m)((?<=The answer is )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)|(?<=the answer is )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)|(?<=The answer: )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)|(?<=The final answer: )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$))"
       - function: "take_first"
