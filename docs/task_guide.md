@@ -78,7 +78,22 @@ We do such post-processing by operating on *responses*, which are stored after r
 Our filters, after completing a pipeline, must return a `List[<expected return type from model>]` which we then unpack and store each element of in `Instance.filtered_resps` for the corresponding instance. Thus, we take as input a list of returns from our model for each doc, and must return a return from our model *without it being wrapped in a list* for each doc.
 **End Aside**
 
-A full list of supported filter operations can be found in `lm_eval/filters/__init__.py`. Contributions of new filter types are welcome!
+The built-in filters are listed below. The name in the first column is what goes in `function:`, and any arguments are written as extra keys next to it. The source for each one is in `lm_eval/filters/`. Contributions of new filter types are welcome!
+
+| `function` | What it does | Arguments (defaults) |
+| --- | --- | --- |
+| `regex` | Returns the text matched by a regex. If there are several capture groups, the first non-empty one is used. | `regex_pattern` (matches the number after `####`), `group_select` (`0`, which match to take; `-1` is the last), `fallback` (`"[invalid]"`, used when nothing matches) |
+| `multi_choice_regex` | Like `regex`, for multiple choice answers. If the regex finds nothing, it looks for the text of one of `doc["choices"]`, then for a letter after a colon, and returns a letter such as `(A)`. | `regex_pattern`, `group_select`, `fallback`, `ignore_case` (`False`), `ignore_punctuation` (`False`), `regexes_to_ignore` (none) |
+| `regex_pos` | Collects the part-of-speech tags from text containing `('token', 'TAG')` pairs. | `fallback` (`["invalid"]`) |
+| `take_first` | Keeps only the first response for each document. | none |
+| `take_first_k` | Keeps the first `k` responses for each document. | `k` (required) |
+| `majority_vote` | Picks the most common response and returns it as a one-item list, so it is usually followed by `take_first`. | none |
+| `lowercase` | Converts responses to lowercase. | none |
+| `uppercase` | Converts responses to uppercase. | none |
+| `remove_whitespace` | Strips leading and trailing whitespace. | none |
+| `map` | Replaces each response with its value in a dictionary. | `mapping_dict` (empty), `default_value` (`None`, used for responses not in the dictionary) |
+| `format_span` | Rewrites named entity recognition output into the lowercase form `per: name $ loc: place`. | none |
+| `custom` | Runs your own function, called as `filter_fn(resps, docs)`. | `filter_fn` (required) |
 
 ### Multiple Filter Pipelines
 
