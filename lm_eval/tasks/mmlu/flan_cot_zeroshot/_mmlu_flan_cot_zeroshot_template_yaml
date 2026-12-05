@@ -8,7 +8,7 @@ filter_list:
   - name: "strict-match"
     filter:
       - function: "regex"
-        regex_pattern: "((?<=The answer is )(.*)(?=.)|(?<=answer is )(.*)(?=.)|(?<=The answer: )(.*)(?=.)|(?<=The final answer: )(.*)(?=.))"
+        regex_pattern: "(?m)((?<=The answer is )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)|(?<=answer is )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)|(?<=The answer: )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$)|(?<=The final answer: )(?![^\\S\\n]*\\.?[^\\S\\n]*$)(.*?)(?=\\.?\\s*$))"
       - function: "take_first"
   - name: "flexible-extract"
     filter:
@@ -33,4 +33,4 @@ metric_list:
     ignore_case: true
     ignore_punctuation: true
 metadata:
-  version: 3.0
+  version: 3.1
