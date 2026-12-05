@@ -1365,7 +1365,6 @@ class ConfigurableTask(Task):
         apply_chat_template = kwargs.pop("apply_chat_template", False)
         chat_template: Callable | None = kwargs.pop("chat_template", None)  # noqa: F841
 
-        aux_arguments = None
 
         if self.OUTPUT_TYPE == "loglikelihood":
             arguments = (ctx, self.doc_to_target(doc))
@@ -1389,19 +1388,10 @@ class ConfigurableTask(Task):
                 # Otherwise they are placed in the continuation
                 arguments = [(ctx, f"{target_delimiter}{cont}") for cont in choices]
 
-            # TODO: we should raise a warning telling users this will at most ~2x runtime.
-            if "acc_mutual_info" in self._metric_fn_list.keys():
-                # if we are calculating multiple choice accuracy
-                # using mutual information instead of raw loglikelihood as metric, need unconditional lls.
-
-                # here mutual info refers to calculating
-                # log(P(choice|ctx) / P(choice)) = log(P(choice|ctx)) - log(P(choice))
-                # in other words normalizing by subtracting the unconditional logprob of each choice.
-                # TODO: should these be strided? will have to modify the processing in process_results if so
-                # Multiple-input tasks put the choices in the context and share a continuation.
-                aux_arguments = [("", continuation) for _, continuation in arguments]
-
-                arguments.extend(aux_arguments)
+            if "acc_mutual_info" in self._metric_fn_list and not self.multiple_input:
+                # Multiple-input choices share a continuation, so its unconditional
+                # loglikelihood cancels when comparing candidates.
+                arguments += [("", continuation) for _, continuation in arguments]
 
         elif self.OUTPUT_TYPE == "generate_until":
             arguments = (ctx, deepcopy(self.config.generation_kwargs))
@@ -1567,12 +1557,14 @@ class ConfigurableTask(Task):
             }
 
             if "acc_mutual_info" in use_metric:
-                lls_mutual_info = [
-                    ll_c - ll_u
-                    for ll_c, ll_u in zip(lls, lls_unconditional, strict=True)
-                ]
-                acc_mutual_info = 1.0 if np.argmax(lls_mutual_info) == gold else 0.0
-                result_dict["acc_mutual_info"] = acc_mutual_info
+                if self.multiple_input:
+                    result_dict["acc_mutual_info"] = acc
+                else:
+                    lls_mutual_info = [
+                        ll_c - ll_u
+                        for ll_c, ll_u in zip(lls, lls_unconditional, strict=True)
+                    ]
+                    result_dict["acc_mutual_info"] = float(np.argmax(lls_mutual_info) == gold)
 
         elif self.OUTPUT_TYPE == "generate_until":
             gold = self.doc_to_target(doc)

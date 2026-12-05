@@ -65,15 +65,8 @@ def test_acc_mutual_info_with_shared_continuation():
         mock.patch.object(task, "doc_to_text", return_value=1),
     ):
         requests = task.construct_requests(doc, contexts)
-        # Distinct priors for the context strings would reverse the ranking.
-        scores = {
-            (contexts[0], suffix): -3.0,
-            (contexts[1], suffix): -1.0,
-            ("", " Option A"): -6.0,
-            ("", " Option B"): -2.0,
-            ("", suffix): -4.0,
-        }
-        results = [(scores[request.args], False) for request in requests]
+        assert [request.args for request in requests] == [(ctx, suffix) for ctx in contexts]
+        results = [(-3.0, False), (-1.0, False)]
         metrics = task.process_results(doc, results)
 
     assert metrics["acc"] == 1.0
