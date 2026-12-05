@@ -153,6 +153,10 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
                 REGEX = LANGUAGES[lang]["REGEX"]
                 task_name = f"mgsm_native_cot_{lang}"
                 filter_list = add_regex_pattern(REGEX)
+                if lang in {"fr", "ru"}:
+                    for pipeline in filter_list["filter_list"]:
+                        pipeline["filter"].insert(0, {"function": "normalize_number_grouping_spaces"})
+                    filter_list["metadata"] = {"version": 4.1}
                 DELIMITER = "" if lang in ["zh", "ja"] else None
             elif mode == "en-cot":
                 ANSWER = LANGUAGES["en"]["ANSWER"]
