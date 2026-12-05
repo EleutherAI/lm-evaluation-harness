@@ -64,3 +64,7 @@ lm_eval --model vllm \
 - **math_calc** is excluded from this implementation as it requires complex multi-step calculation verification.
 - **Dataset**: Loaded from `xinrongzhang2022/InfiniteBench` on HuggingFace Hub.
 - **Evaluation methods** match the official InfiniteBench implementation. Each task uses the scoring method from the original paper: first-int extraction for retrieval, token-level F1 for QA, ROUGE-Lsum for summarization, and last-letter extraction for multiple-choice.
+
+### Changelog
+
+- `infinitebench_longbook_choice_en` and `infinitebench_code_debug` v2.0: when the last standalone option letter is wrong, scoring now falls through to the remaining checks (first character, answer prefixes), as in the official `compute_scores.py`. Previously it returned 0 immediately, so scores under v2.0 can be higher.
