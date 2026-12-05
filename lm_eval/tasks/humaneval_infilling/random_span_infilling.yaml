@@ -1,3 +1,5 @@
 include: multi_line_infilling.yaml
 task: humaneval_random_span_infilling
-dataset_name: HumanEval-RandomSpanInfilling
+dataset_kwargs:
+  data_files:
+    test: https://huggingface.co/datasets/loubnabnl/humaneval_infilling/resolve/ad46002/data/HumanEval-RandomSpanInfilling.jsonl

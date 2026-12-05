@@ -1,6 +1,8 @@
 include: multi_line_infilling.yaml
 task: humaneval_single_line_infilling
-dataset_name: HumanEval-SingleLineInfilling
+dataset_kwargs:
+  data_files:
+    test: https://huggingface.co/datasets/loubnabnl/humaneval_infilling/resolve/ad46002/data/HumanEval-SingleLineInfilling.jsonl
 generation_kwargs:
   until:
     - "\n"
