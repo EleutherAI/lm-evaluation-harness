@@ -80,6 +80,7 @@ This logic is largely copied from the Hendrycks' MATH release (math_equivalence)
 - https://github.com/openai/prm800k
 """
 
+import ast
 import contextlib
 import re
 import signal
@@ -512,7 +513,7 @@ def math_equal(
     # if reference is a matrix
     if reference.startswith("\\begin{pmatrix}") and prediction.startswith("Matrix"):
         try:
-            pred_matrix = parse_expr(prediction)
+            pred_matrix = _safe_parse_expr(prediction)
             ref_matrix_items = reference.split()[1:-1:2]
             if len(pred_matrix) == len(ref_matrix_items):
                 if all(
@@ -528,22 +529,138 @@ def math_equal(
     return symbolic_equal(prediction, reference, tolerance, timeout)
 
 
+_ALLOWED_AST_NODES = (
+    ast.Expression,
+    ast.BinOp,
+    ast.UnaryOp,
+    ast.Call,
+    ast.Name,
+    ast.Constant,
+    ast.List,
+    ast.Tuple,
+    ast.Load,
+    ast.Add,
+    ast.Sub,
+    ast.Mult,
+    ast.Div,
+    ast.FloorDiv,
+    ast.Mod,
+    ast.Pow,
+    ast.UAdd,
+    ast.USub,
+)
+
+
+def _safe_sympy_globals():
+    import sympy
+
+    allowed = {}
+    for name in (
+        "Integer",
+        "Float",
+        "Rational",
+        "Symbol",
+        "Function",
+        "Matrix",
+        "ImmutableMatrix",
+        "Abs",
+        "Add",
+        "Mul",
+        "Pow",
+        "Sqrt",
+        "sqrt",
+        "exp",
+        "log",
+        "ln",
+        "sin",
+        "cos",
+        "tan",
+        "cot",
+        "sec",
+        "csc",
+        "asin",
+        "acos",
+        "atan",
+        "sinh",
+        "cosh",
+        "tanh",
+        "factorial",
+        "binomial",
+        "floor",
+        "ceiling",
+        "pi",
+        "E",
+        "I",
+        "oo",
+        "zoo",
+        "nan",
+        "S",
+    ):
+        if hasattr(sympy, name):
+            allowed[name] = getattr(sympy, name)
+    return allowed
+
+
+def _safe_parse_expr(expr: str):
+    """Parse a math expression with SymPy after AST-validating against code execution."""
+    from sympy.parsing.sympy_parser import (
+        eval_expr,
+        standard_transformations,
+        stringify_expr,
+    )
+
+    if not isinstance(expr, str) or "__" in expr:
+        raise ValueError("Unsafe or invalid math expression")
+
+    safe_globals = _safe_sympy_globals()
+    code_str = stringify_expr(expr, {}, safe_globals, standard_transformations)
+    tree = ast.parse(code_str, mode="eval")
+    str_ok: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("Symbol", "Integer", "Float", "Rational")
+        ):
+            str_ok.update(id(a) for a in node.args)
+    for node in ast.walk(tree):
+        if not isinstance(node, _ALLOWED_AST_NODES):
+            raise ValueError(f"Disallowed AST node in math expression: {type(node).__name__}")
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in str_ok
+        ):
+            raise ValueError("String literals are not allowed in math expression")
+        if isinstance(node, ast.Name):
+            if node.id.startswith("_") or node.id not in safe_globals:
+                raise ValueError(f"Disallowed identifier in math expression: {node.id}")
+        elif isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name) or node.func.id not in safe_globals:
+                raise ValueError("Disallowed call target in math expression")
+            if node.keywords:
+                raise ValueError("Keyword arguments are not allowed in math expression")
+
+    return eval_expr(code_str, {}, {"__builtins__": {}, **safe_globals})
+
+
 def symbolic_equal(a, b, tolerance, timeout=10.0):
     import sympy
     from sympy.parsing.latex import parse_latex
-    from sympy.parsing.sympy_parser import parse_expr
 
     def _parse(s):
-        for f in [parse_expr, parse_latex]:
+        for f in [_safe_parse_expr, parse_latex]:
             try:
                 with time_limit(timeout):
                     return f(s)
             except Exception:
                 pass
-        return s
+        return None
 
     a = _parse(a)
     b = _parse(b)
+    if a is None or b is None:
+        return False
 
     try:
         with time_limit(timeout):
