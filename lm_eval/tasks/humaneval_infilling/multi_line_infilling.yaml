@@ -1,6 +1,8 @@
 task: humaneval_multi_line_infilling
-dataset_path: loubnabnl/humaneval_infilling
-dataset_name: HumanEval-MultiLineInfilling
+dataset_path: json
+dataset_kwargs:
+  data_files:
+    test: https://huggingface.co/datasets/loubnabnl/humaneval_infilling/resolve/ad46002/data/HumanEval-MultiLineInfilling.jsonl
 unsafe_code: true
 output_type: generate_until
 test_split: test
@@ -22,4 +24,4 @@ filter_list:
       - function: "custom"
         filter_fn: !function utils.build_predictions
 metadata:
-  version: 1.0
+  version: 2.0

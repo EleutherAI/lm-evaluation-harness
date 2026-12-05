@@ -1,3 +1,5 @@
 include: multi_line_infilling.yaml
 task: humaneval_random_span_infilling_light
-dataset_name: HumanEval-RandomSpanInfillingLight
+dataset_kwargs:
+  data_files:
+    test: https://huggingface.co/datasets/loubnabnl/humaneval_infilling/resolve/ad46002/data/HumanEval-RandomSpanInfillingLight.jsonl
