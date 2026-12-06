@@ -15,7 +15,11 @@ metric_list:
     aggregation: mean
     higher_is_better: true
     ignore_case: true
-    ignore_punctuation: true
+    ignore_punctuation: false
+    regexes_to_ignore:
+      - "[^\\w\\s.-]"
+      - "\\.$"
+      - "(?<=\\d)\\.(?=\\d{3}\\b)"
 filter_list:
   - name: "strict-match"
     filter:
@@ -29,4 +33,4 @@ filter_list:
     - function: take_first
     name: flexible-extract
 metadata:
-  version: 2.0
+  version: 3.0
