@@ -189,7 +189,10 @@ def ece(items, n_bins: int = 10):
         ECE = sum_m (|B_m| / N) * |acc(B_m) - conf(B_m)|
 
     Items are ``(gold, predictions)`` pairs, the same shape consumed by
-    the ``brier_score`` aggregation. In ``Task.process_results`` the
+    the ``brier_score`` aggregation. Rows may carry different numbers
+    of choices, since a task can supply a different number of choices
+    per document; confidence, predicted class and gold validity are
+    taken per row before binning. In ``Task.process_results`` the
     predictions are the softmax over the raw per choice loglikelihoods
     (``utils.softmax(lls)``), *not* length normalized: the argmax of the
     vector is the prediction scored by ``acc``, not the one scored by
@@ -210,17 +213,20 @@ def ece(items, n_bins: int = 10):
     if len(items) == 0:
         return float("nan")
     gold, predictions = list(zip(*items, strict=True))
-    predictions = np.asarray(predictions, dtype=float)
-    if predictions.ndim != 2:
-        return float("nan")
 
-    num_classes = predictions.shape[1]
-    confidences = predictions.max(axis=1)
-    preds = predictions.argmax(axis=1)
-
-    correct = np.zeros(len(items), dtype=float)
-    valid = np.zeros(len(items), dtype=bool)
-    for i, g in enumerate(gold):
+    # Confidence, predicted class and correctness are taken per row
+    # before binning, so items may carry different numbers of choices:
+    # stacking the probability vectors into one array would fail on
+    # rows of unequal length, and a shared class count would screen
+    # gold indices against the wrong number of choices.
+    confidences = []
+    correct = []
+    for g, probs in zip(gold, predictions, strict=True):
+        probs = np.asarray(probs, dtype=float)
+        if probs.ndim != 1:
+            continue
+        num_classes = len(probs)
+        pred = int(probs.argmax())
         if isinstance(g, (list, tuple)):
             valid_gold = [
                 j
@@ -228,17 +234,17 @@ def ece(items, n_bins: int = 10):
                 if isinstance(j, (int, np.integer)) and 0 <= j < num_classes
             ]
             if valid_gold:
-                correct[i] = 1.0 if preds[i] in valid_gold else 0.0
-                valid[i] = True
+                confidences.append(float(probs.max()))
+                correct.append(1.0 if pred in valid_gold else 0.0)
         elif 0 <= g < num_classes:
-            correct[i] = 1.0 if preds[i] == g else 0.0
-            valid[i] = True
+            confidences.append(float(probs.max()))
+            correct.append(1.0 if pred == g else 0.0)
 
-    if not valid.any():
+    if not confidences:
         return float("nan")
 
-    confidences = confidences[valid]
-    correct = correct[valid]
+    confidences = np.asarray(confidences, dtype=float)
+    correct = np.asarray(correct, dtype=float)
     n_items = len(confidences)
 
     bin_index = np.minimum((confidences * n_bins).astype(int), n_bins - 1)

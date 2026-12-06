@@ -288,6 +288,18 @@ def test_ece_process_results_list_gold_sentinel():
     assert get_aggregation("ece")([emitted]) == pytest.approx(0.1)
 
 
+def test_ece_mixed_choice_counts():
+    """Rows with different numbers of choices share one aggregation.
+
+    - two choice row: conf 0.8, pred 0, correct, gap 0.2 in bin [0.8, 0.9)
+    - four choice row: conf 0.6, pred 2, gold 1, gap 0.6 in bin [0.6, 0.7)
+    Each bin holds one of two items, so ECE is (0.2 + 0.6) / 2 = 0.4.
+    Stacking the vectors into one array would raise here instead.
+    """
+    items = [(0, [0.8, 0.2]), (1, [0.1, 0.2, 0.6, 0.1])]
+    assert get_aggregation("ece")(items) == pytest.approx(0.4)
+
+
 def test_ece_registered_aggregation_matches():
     # The registered "ece" aggregation is the function tested above.
     assert get_aggregation("ece")(ECE_ITEMS) == pytest.approx(0.425)
