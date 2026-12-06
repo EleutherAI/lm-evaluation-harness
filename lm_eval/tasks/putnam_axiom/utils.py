@@ -176,6 +176,11 @@ class timeout:
 
 def is_equiv(x1: str, x2: str) -> bool:
     """x1 and x2 are normalized latex string."""
+    # parse_latex raises on tuples, intervals and matrices, so an answer
+    # identical to the gold would otherwise be scored wrong.
+    if isinstance(x1, str) and x1 and x1 == x2:
+        return True
+
     try:
         with timeout(seconds=5):
             try:
