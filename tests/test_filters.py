@@ -97,3 +97,27 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+@pytest.mark.parametrize("empty_choice", ["", "—", "— —"])
+def test_multi_choice_regex_ignores_empty_normalized_choice_text(empty_choice):
+    filt = MultiChoiceRegexFilter(
+        regex_pattern=r"(\([A-Z]\))",
+        ignore_case=True,
+        ignore_punctuation=True,
+    )
+    docs = [{"choices": [empty_choice, "beta"]}]
+
+    assert filt.apply([["The answer is beta", "(A)", "No answer"]], docs) == [
+        ["(B)", "(A)", "[invalid]"]
+    ]
+
+
+def test_multi_choice_regex_keeps_letter_fallback_without_normalized_choice_text():
+    filt = MultiChoiceRegexFilter(
+        regex_pattern=r"(\([A-Z]\))",
+        ignore_punctuation=True,
+    )
+    docs = [{"choices": ["—", "..."]}]
+
+    assert filt.apply([["Answer: B", "No answer"]], docs) == [["(B)", "[invalid]"]]
