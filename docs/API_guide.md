@@ -103,7 +103,11 @@ When initializing a `TemplateAPI` instance or a subclass, you can provide severa
 
 - `header` (dict, optional):
   - Custom headers for API requests.
-  - If not provided, uses `{"Authorization": f"Bearer {self.api_key}"}` by default.
+  - Takes precedence over the default authentication headers.
+
+- `auth_token` (str, optional):
+  - Explicit bearer token for inference and remote-tokenizer requests.
+  - Without custom `header` values, inference uses this token when supplied and otherwise falls back to the model's `api_key` property (for example, `OPENAI_API_KEY`).
 
 Example usage:
 
