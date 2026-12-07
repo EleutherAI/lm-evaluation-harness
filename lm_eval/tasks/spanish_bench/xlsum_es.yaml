@@ -1,6 +1,13 @@
 task: xlsum_es
 dataset_path: csebuetnlp/xlsum
-dataset_name: spanish
+# csebuetnlp/xlsum is a script dataset, which `datasets` no longer loads; read the Hub's
+# Parquet conversion of it instead.
+dataset_kwargs:
+  revision: refs/convert/parquet
+  data_files:
+    train: spanish/train/0000.parquet
+    validation: spanish/validation/0000.parquet
+    test: spanish/test/0000.parquet
 doc_to_text: 'Texto: {{text}}
 
   Resumen:'
