@@ -32,8 +32,8 @@ metric_list:
     ignore_punctuation: false
     regexes_to_ignore:
       - " "
-      - "[^\\w\\s.-]"
-      - "\\.$"
-      - "(?<=\\d)\\.(?=\\d{3}\\b)"
+      - "(?<=\\d)[.,](?=\\d{3}\\b)"
+      - "[!\"#$%&'()*+/:;<=>?@\\[\\\\\\]^_`{|}~]"
+      - "[.,]$"
 metadata:
   version: 2.0
