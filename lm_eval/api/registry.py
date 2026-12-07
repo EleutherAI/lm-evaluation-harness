@@ -207,6 +207,13 @@ def load_plugins(group: str, registry: Registry) -> list[str]:
     Returns:
         The list of alias names newly discovered from installed plugins.
     """
+    # Readers of this group must not observe the loaded marker before all of
+    # its aliases have been registered. Registration uses the same RLock.
+    with registry._lock:
+        return _load_plugins(group, registry)
+
+
+def _load_plugins(group: str, registry: Registry) -> list[str]:
     if group in _loaded_plugin_groups:
         return []
     _loaded_plugin_groups.add(group)
