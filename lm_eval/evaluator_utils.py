@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import logging
 import math
 import pathlib
@@ -7,9 +8,10 @@ import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from typing_extensions import TypedDict
+from typing_extensions import NotRequired, TypedDict
 
 from lm_eval.api.metrics import (
+    clustered_mean_stderr,
     mean,
     stderr_for_metric,
 )
@@ -31,6 +33,8 @@ class ResultAcc(TypedDict):
 
     task: Task
     raw_metrics: dict[tuple[str, str], list[Any]]
+    # cluster label of each value in raw_metrics, when the task sets doc_to_cluster
+    raw_clusters: NotRequired[dict[tuple[str, str], list[Any]]]
     logged_samples: list[Any]
 
 
@@ -174,6 +178,7 @@ def _compute_task_aggregations(
     task: Task,
     raw_metrics: dict[tuple[str, str], list],
     bootstrap_iters: int | None = 100000,
+    raw_clusters: dict[tuple[str, str], list] | None = None,
 ) -> tuple[dict[str, Any], int]:
     """
     Compute aggregated metrics from raw per-sample metrics.
@@ -182,6 +187,8 @@ def _compute_task_aggregations(
         task: Task object (for aggregation functions)
         raw_metrics: {(metric_name, filter_key): [values]}
         bootstrap_iters: Number of bootstrap iterations for stderr
+        raw_clusters: {(metric_name, filter_key): [cluster label per value]}.
+            When present, the stderr of a mean is computed over clusters.
 
     Returns:
         (agg_metrics dict, sample_count)
@@ -218,6 +225,10 @@ def _compute_task_aggregations(
                 if metric in ["bleu", "chrf", "chrf++", "ter"]
                 else bootstrap_iters,
             )
+            clusters = (raw_clusters or {}).get((metric, filter_key))
+            if agg_fn is mean and clusters:
+                # Documents sharing a cluster (e.g. a passage) are not independent.
+                stderr_fn = functools.partial(clustered_mean_stderr, clusters=clusters)
             agg_metrics[f"{metric}_stderr,{filter_key}"] = (
                 stderr_fn(items) if (stderr_fn and len(items) > 1) else "N/A"
             )
@@ -271,7 +282,7 @@ def _collect_results(
         # Compute aggregated metrics
         # TODO: note: currently assume all metrics are scalar-valued
         agg_metrics, sample_len = _compute_task_aggregations(
-            task, acc["raw_metrics"], bootstrap_iters
+            task, acc["raw_metrics"], bootstrap_iters, acc.get("raw_clusters")
         )
 
         # Get task config

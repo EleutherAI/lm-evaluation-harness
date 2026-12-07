@@ -122,6 +122,9 @@ class TaskConfig(dict):
     filter_list: str | list | None = None
     should_decontaminate: bool = False
     doc_to_decontamination_query: str | None = None
+    # documents that share a cluster (e.g. questions on one passage) are not
+    # independent; when set, the stderr of mean-aggregated metrics is clustered
+    doc_to_cluster: Callable | str | None = None
     gen_prefix: str | None = None
     metadata: dict | None = (
         None  # by default, not used in the code. allows for users to pass arbitrary info to tasks
