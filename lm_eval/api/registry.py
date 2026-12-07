@@ -112,7 +112,10 @@ def _materialise_placeholder(ph: Placeholder) -> Any:
         mod, _, attr = ph.partition(":")
         if not attr:
             raise ValueError(f"Invalid lazy path '{ph}', expected 'module:object'")
-        return getattr(importlib.import_module(mod), attr)
+        target = importlib.import_module(mod)
+        for name in attr.split("."):
+            target = getattr(target, name)
+        return target
     # EntryPoint plugins register lazily and validate nothing, so a broken plugin
     # only surfaces here, when its component is explicitly requested. Log with the
     # offending name for context, then re-raise so the run aborts rather than
@@ -137,7 +140,7 @@ def _safe_eq(a: Any, b: Any) -> bool:
         return a is b
 
 
-def _placeholder_path(obj: Any) -> str | None:
+def _placeholder_path(obj: Any, *, qualified: bool = True) -> str | None:
     """Return the "module:qualname" path of a class or function, else None.
 
     Used to match a materialized component back to the lazy placeholder string
@@ -146,7 +149,9 @@ def _placeholder_path(obj: Any) -> str | None:
     both model classes and metric/aggregation functions.
     """
     module = getattr(obj, "__module__", None)
-    name = getattr(obj, "__name__", None)
+    name = (getattr(obj, "__qualname__", None) if qualified else None) or getattr(
+        obj, "__name__", None
+    )
     if module and name:
         return f"{module}:{name}"
     return None
@@ -342,7 +347,10 @@ class Registry(Generic[T]):
                         if isinstance(current, str)
                         else f"{current.module}:{current.attr}"
                     )
-                    if placeholder_path == target_path:
+                    if placeholder_path in (
+                        target_path,
+                        _placeholder_path(target, qualified=False),
+                    ):
                         self._objs[alias] = target
                         return
                 raise ValueError(
