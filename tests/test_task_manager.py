@@ -1008,14 +1008,30 @@ class TestGroupBuilding:
                 f"got {task.config.num_fewshot}"
             )
 
-    def test_caller_overrides_beat_group_defaults(self, tm):
+    @pytest.mark.parametrize(
+        ("spec", "expected_tasks"),
+        [
+            (
+                {"group": "propagation_group", "num_fewshot": 0},
+                {"simple_task", "simple_task_b"},
+            ),
+            ({"task": "simple_task", "num_fewshot": 0}, {"simple_task"}),
+        ],
+    )
+    def test_caller_overrides_beat_group_defaults(self, tm, spec, expected_tasks):
         """Caller-supplied overrides should take precedence over
         group-level config values.
+
+        A top-level dict that names a registered group or task must load
+        that entry (not an empty group or a config-less task) and apply
+        the remaining keys as overrides.
         """
-        loaded = tm.load([{"group": "propagation_group", "num_fewshot": 0}])
+        loaded = tm.load([spec])
         tasks = loaded["tasks"]
 
+        assert set(tasks) == expected_tasks
         for name, task in tasks.items():
+            assert task.config.dataset_path == "json"
             assert task.config.num_fewshot == 0, (
                 f"{name}: expected num_fewshot=0 from caller override, "
                 f"got {task.config.num_fewshot}"
