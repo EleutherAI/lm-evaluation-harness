@@ -3,7 +3,7 @@ Processes each sorted bucket, creating a new file listing all ngrams that matche
 unique documents with their unique document counts. Uses multiprocessing and very little memory
 as we stream from presorted buckets. Will use a lot of disk though.
 
-Arguments
+Arguments:
 ---------
 --working_directory (-dir)
     Directory containing the sorted buckets, processed files will be deposited here. Default: current directory
@@ -25,7 +25,7 @@ from tqdm import tqdm
 from tqdm_multiprocess import TqdmMultiProcessPool
 from tqdm_multiprocess.logger import setup_logger_tqdm
 
-from scripts.clean_training_data.archiver import TextArchive, TextReader
+from lm_eval.decontamination.archiver import TextArchive, TextReader
 
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,6 @@ def process_bucket(
     bucket_progress = tqdm_func(
         total=file_size, dynamic_ncols=True, unit="byte", unit_scale=1
     )
-    current_file_position = 0
     update_frequency = 100 * 1000000  # 100mb
     update_counter = 0
 
@@ -60,7 +59,7 @@ def process_bucket(
 
     current_ngram = ""
     current_ngram_document_ids = set()
-    for line in bucket.read():
+    for line, bytes_read in bucket.read_and_tell():
         [ngram, document_id] = line.rsplit(" ", 1)
 
         # Write ngram if more then 10 unique document occurrences
@@ -75,8 +74,7 @@ def process_bucket(
         current_ngram_document_ids.add(document_id)
 
         # Update tqdm
-        update_counter += bucket.fh.tell() - current_file_position
-        current_file_position = bucket.fh.tell()
+        update_counter += bytes_read
         if update_counter > update_frequency:
             bucket_progress.update(update_counter)
             update_counter = 0
@@ -86,6 +84,7 @@ def process_bucket(
         output_archive.add_data(f"{current_ngram} {len(current_ngram_document_ids)}")
 
     output_archive.commit()
+    bucket_progress.update(update_counter)
     Path(done_file).touch()
 
     if move_dir:
