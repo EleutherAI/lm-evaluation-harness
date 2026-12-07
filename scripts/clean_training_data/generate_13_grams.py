@@ -9,7 +9,7 @@ filtering to exclude 13-grams that match more then 10 unique documents (done fur
 We didn't use lm_dataformat to output as it increases time 4x (slow jsonify) and makes
 resuming hard (and we had the storage).
 
-Arguments
+Arguments:
 ---------
 --working_directory (-dir)
     Directory containing the pile distribution. An "output" subdirectory will be created underneath
@@ -57,7 +57,7 @@ def yield_pile(start_offsets=None, checkpoint_offset=None):
         )
         raise FileNotFoundError("Pile directory not found.")
 
-    files = list(sorted(glob.glob(os.path.join(directory, "*.jsonl.zst*"))))
+    files = sorted(glob.glob(os.path.join(directory, "*.jsonl.zst*")))
 
     pile_global_offset = 0
     start_file = 0
@@ -92,7 +92,8 @@ class Buckets:
         self.checkpoint_file = os.path.join(directory, "bucket_offsets.ckpt")
 
         if os.path.exists(self.checkpoint_file):
-            self.bucket_offsets = pickle.load(open(self.checkpoint_file, "rb"))
+            with open(self.checkpoint_file, "rb") as checkpoint:
+                self.bucket_offsets = pickle.load(checkpoint)  # noqa: S301 - locally generated checkpoint
         else:
             self.bucket_offsets = [0 for i in range(len(self.buckets))]
 
@@ -111,7 +112,8 @@ class Buckets:
             bucket.fh.flush()
 
         bucket_offsets = [bucket.fh.tell() for bucket in self.buckets]
-        pickle.dump(bucket_offsets, open(self.checkpoint_file, "wb"))
+        with open(self.checkpoint_file, "wb") as checkpoint:
+            pickle.dump(bucket_offsets, checkpoint)
 
     def close_buckets(self):
         for bucket in self.buckets:
@@ -119,7 +121,8 @@ class Buckets:
 
 
 def do_ngrams_in_buckets(n_value, working_directory, bucket_count):
-    pile_statistics = json.load(open("pile_statistics.json", "r", encoding="utf-8"))
+    with open("pile_statistics.json", encoding="utf-8") as statistics_file:
+        pile_statistics = json.load(statistics_file)
     pile_document_count = pile_statistics["Document Count"]
     start_offsets = pile_statistics["File Start Offsets"]
 
@@ -137,7 +140,8 @@ def do_ngrams_in_buckets(n_value, working_directory, bucket_count):
     # Checkpoint
     checkpoint_file = os.path.join(working_directory, "pile_offset.ckpt")
     if os.path.exists(checkpoint_file):
-        checkpoint_offset = pickle.load(open(checkpoint_file, "rb"))
+        with open(checkpoint_file, "rb") as checkpoint:
+            checkpoint_offset = pickle.load(checkpoint)  # noqa: S301 - locally generated checkpoint
         iterate = True
     else:
         checkpoint_offset = 0
@@ -173,7 +177,8 @@ def do_ngrams_in_buckets(n_value, working_directory, bucket_count):
                 progress.update(batch_size)
                 batch_counter = 0
                 buckets.save_checkpoint()
-                pickle.dump(offset, open(checkpoint_file, "wb"))
+                with open(checkpoint_file, "wb") as checkpoint:
+                    pickle.dump(offset, checkpoint)
                 if terminate:
                     buckets.close_buckets()
                     return
@@ -210,6 +215,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     do_ngrams_in_buckets(args.n_value, args.working_directory, args.bucket_count)
 
-    info_dict = {"title": "dataset ngrams", "ngram_size": 13}
+    info_dict = {"title": "dataset ngrams", "ngram_size": args.n_value}
     info_dict_path = os.path.join(args.working_directory, "info.json")
-    json.dump(info_dict, open(info_dict_path, "w", encoding="utf-8"))
+    with open(info_dict_path, "w", encoding="utf-8") as info_file:
+        json.dump(info_dict, info_file)
