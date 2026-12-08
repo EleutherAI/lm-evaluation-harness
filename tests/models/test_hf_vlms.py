@@ -611,7 +611,7 @@ def test_hf_multimodal_generate_until_end_to_end(
             arguments=(
                 f"Short {DEFAULT_IMAGE_PLACEHOLDER}",
                 shared_gen_kwargs,
-                {"visual": [Image.new("L", (100, 50))]},
+                {"visual": [Image.new("L", (100, 50), color=60)]},
             ),
             idx=0,
         ),
@@ -621,7 +621,7 @@ def test_hf_multimodal_generate_until_end_to_end(
             arguments=(
                 f"Much longer prompt with {DEFAULT_IMAGE_PLACEHOLDER} context",
                 shared_gen_kwargs,
-                {"visual": [Image.new("L", (80, 40))]},
+                {"visual": [Image.new("L", (80, 40), color=180)]},
             ),
             idx=1,
         ),
@@ -645,11 +645,13 @@ def test_hf_multimodal_generate_until_end_to_end(
         sent_images = proc_call["images"]
         assert isinstance(sent_images, list)
         assert len(sent_images) == 2
-        for img_group in sent_images:
+        # Distinct fill values tie each image to its prompt in the sorted batch
+        for img_group, fill in zip(sent_images, (180, 60), strict=True):
             assert isinstance(img_group, list)
             assert len(img_group) == 1
             assert img_group[0].mode == "RGB"
             assert img_group[0].size == (40, 20)
+            assert img_group[0].getextrema() == ((fill, fill),) * 3
 
         assert len(model.generate_calls) == 1
         gen_call = model.generate_calls[0]
