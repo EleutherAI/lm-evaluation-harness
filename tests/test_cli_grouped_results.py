@@ -6,20 +6,21 @@ import re
 import subprocess
 import sys
 
+import pytest
 import yaml
 
 
 def test_cli_prints_group_and_subtask_scores(tmp_path):
-    # Unequal sizes distinguish a sample-weighted mean (0.25) from a
-    # simple mean of the task scores (0.5). DummyLM always emits "lol".
+    # DummyLM always emits "lol", so the task scores are 1 and 2/3.
+    # Unequal sizes give a sample-weighted score of 3/4 and a simple mean of 5/6.
     tasks = []
-    for name, target, sample_count in (("Match", "lol", 1), ("Mismatch", "other", 3)):
+    for name, answers in (("Match", ("lol",)), ("Mixed", ("lol", "lol", "other"))):
         dataset_path = tmp_path / f"{name.lower()}.json"
         dataset_path.write_text(
             json.dumps(
                 [
-                    {"question": f"Example {i}?", "answer": target}
-                    for i in range(sample_count)
+                    {"question": f"Example {i}?", "answer": answer}
+                    for i, answer in enumerate(answers)
                 ]
             ),
             encoding="utf-8",
@@ -98,21 +99,24 @@ def test_cli_prints_group_and_subtask_scores(tmp_path):
     ]
     columns = ["Version", "Filter", "n-shot", "Metric", "", "Value", "", "Stderr"]
     assert len(rows) == 6, run.stdout
-    task_header, group, match, mismatch, group_header, group_summary = rows
+    task_header, group, single, mixed, group_header, group_summary = rows
     assert task_header == ["Tasks", *columns]
     assert group_header == ["Groups", *columns]
-    assert [row[0] for row in (group, match, mismatch)] == [
+    assert [row[0] for row in (group, single, mixed)] == [
         "Regression Group",
         "- Match",
-        "- Mismatch",
+        "- Mixed",
     ]
-    assert group_summary == group
-    for row, expected_score in zip(
-        (group, match, mismatch), (0.25, 1.0, 0.0), strict=True
-    ):
+    # The two tables can render the same score with different trailing zeros.
+    assert group_summary[:6] == group[:6]
+    assert float(group_summary[6]) == float(group[6])
+    assert group_summary[7:] == group[7:]
+
+    # The CLI rounds scores and standard errors to four decimal places.
+    for row, expected_score in ((group, 3 / 4), (single, 1.0), (mixed, 2 / 3)):
         assert row[2:6] == ["none", "0", "exact_match", "↑"]
-        assert float(row[6]) == expected_score
-    # One sample has no estimate of stderr; three identical scores have zero.
-    assert match[7:] == ["±", "N/A"]
-    assert mismatch[7] == "±"
-    assert float(mismatch[8]) == 0.0
+        assert float(row[6]) == pytest.approx(expected_score, rel=0, abs=0.00005)
+    assert single[7:] == ["±", "N/A"]
+    assert group[7:] == ["±", "N/A"]
+    assert mixed[7] == "±"
+    assert float(mixed[8]) == pytest.approx(1 / 3, rel=0, abs=0.00005)
