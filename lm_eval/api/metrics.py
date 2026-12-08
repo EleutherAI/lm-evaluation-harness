@@ -160,11 +160,16 @@ def ter(items):
 @register_aggregation("brier_score")
 def brier_score(items):  # This is a passthrough function
     gold, predictions = list(zip(*items, strict=False))
-    _bs, num_class = np.array(predictions).shape
-
-    gold = list(gold)
-    gold_one_hot = np.eye(num_class)[gold]
-    return np.mean(np.sum((predictions - gold_one_hot) ** 2, axis=1))
+    # Docs may have different numbers of choices (e.g. ARC mixes 3-, 4- and
+    # 5-option questions), so score each doc against a one-hot vector of its
+    # own length instead of stacking everything into one rectangular array.
+    scores = []
+    for g, pred in zip(gold, predictions, strict=True):
+        pred = np.asarray(pred, dtype=float)
+        gold_one_hot = np.zeros(len(pred))
+        gold_one_hot[g] = 1.0
+        scores.append(np.sum((pred - gold_one_hot) ** 2))
+    return np.mean(scores)
 
 
 @register_metric(
@@ -597,7 +602,7 @@ def stderr_for_metric(
     """
     Return a function that estimates the standard error of `metric(xs)`.
 
-    * If `bootstrap_iters > 0` and the metric is in the pre-approved
+    * If `bootstrap_iters > 1` and the metric is in the pre-approved
       bootstrappable list, use `bootstrap_stderr` with that many draws.
     * If the metric has a closed-form SE (e.g. `mean`, `acc_all`), use it.
     * Otherwise, return `None`.
@@ -619,7 +624,7 @@ def stderr_for_metric(
         nanmean,
     ]
 
-    if metric in bootstrappable:
+    if bootstrap_iters > 1 and metric in bootstrappable:
         return lambda x: bootstrap_stderr(metric, x, iters=bootstrap_iters)
 
     stderr = {mean: mean_stderr, acc_all: acc_all_stderr}
