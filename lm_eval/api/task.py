@@ -294,6 +294,9 @@ class Task(abc.ABC):
             else ""
         )
         cache_key += f"-tokenizer{tokenizer_name}"
+        # the seed decides which few-shot examples land in each prompt
+        if self.config.num_fewshot:
+            cache_key += f"-fewshot_seed{getattr(self, '_fewshot_seed', None)}"
 
         cached_instances = load_from_cache(file_name=cache_key, cache=cache_requests)
 
@@ -558,6 +561,7 @@ class Task(abc.ABC):
         self._config["process_results"] = "process_results"
 
     def set_fewshot_seed(self, seed: int | None = None) -> None:
+        self._fewshot_seed = seed
         self.fewshot_rnd = random.Random(seed)
         if hasattr(self, "sampler"):
             self.sampler.set_rnd(seed)
