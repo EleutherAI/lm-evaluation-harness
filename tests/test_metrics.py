@@ -308,3 +308,26 @@ def test_exact_match_unicode_punctuation_kept_without_flag():
     )
 
     assert result["exact_match"] == 0.0
+
+
+def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
+    # ignore_punctuation drops decimal points and thousands separators, so
+    # "1.5" and "15" collide. That already holds for ASCII; the full-width
+    # forms now behave the same way. Without the flag they stay distinct, so
+    # numeric-answer tasks should leave ignore_punctuation off.
+    pairs = [("１．５", "１５"), ("1.5", "15"), ("1，000", "1000")]
+    predictions, references = zip(*pairs)
+
+    kept = exact_match_hf_evaluate(
+        predictions=list(predictions),
+        references=list(references),
+        ignore_punctuation=False,
+    )
+    ignored = exact_match_hf_evaluate(
+        predictions=list(predictions),
+        references=list(references),
+        ignore_punctuation=True,
+    )
+
+    assert kept["exact_match"] == 0.0
+    assert ignored["exact_match"] == 1.0
