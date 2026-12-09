@@ -263,6 +263,11 @@ def exact_match_hf_evaluate(
     ignore_punctuation=False,
     ignore_numbers=False,
 ):
+    """Exact match between predictions and references.
+
+    For numeric answers, leave ``ignore_punctuation`` disabled: removing
+    decimal or thousands separators can make distinct answers compare equal.
+    """
     if regexes_to_ignore is not None:
         for s in regexes_to_ignore:
             predictions = np.array([re.sub(s, "", x) for x in predictions])
