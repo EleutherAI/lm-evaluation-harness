@@ -558,57 +558,116 @@ def _handle_back_comp(
     return groups, tasks
 
 
+def effective_generation_budget(
+    instances: list[Instance], model_default: int | None
+) -> int | None:
+    """The `max_gen_toks` actually in force for these requests.
+
+    A task may set `max_gen_toks` in its `generation_kwargs`, and the backends
+    resolve it per request as `gen_kwargs.get("max_gen_toks", self.max_gen_toks)`.
+    Reporting the model default would therefore name the wrong number for any
+    of the many task configs that override it. Returns None when the budget
+    varies across requests or cannot be established, so that the caller can
+    omit it rather than guess.
+    """
+    budgets = set()
+    for instance in instances:
+        arguments = instance.arguments
+        gen_kwargs = (
+            arguments[1]
+            if isinstance(arguments, tuple) and len(arguments) > 1
+            else None
+        )
+        if isinstance(gen_kwargs, dict) and "max_gen_toks" in gen_kwargs:
+            budgets.add(gen_kwargs["max_gen_toks"])
+        else:
+            budgets.add(model_default)
+    if len(budgets) != 1:
+        return None
+    budget = budgets.pop()
+    return budget if isinstance(budget, int) else None
+
+
 @dataclass
 class GenerationHealth:
-    """How many generations a task could not use, and what they looked like.
+    """How much of a generative task's output could not be used.
 
-    A generative task whose model produced no text cannot be scored, but it
-    still reports a number. These counts exist so that the number arrives
-    with the reason beside it.
+    Documents and generations are counted separately because a task with
+    `repeats > 1` samples each document more than once. A document whose every
+    sample came back empty cannot be scored at all; a document with some
+    samples empty still scores, on a degraded vote.
     """
 
-    total: int = 0
-    blank: int = 0
+    documents: int = 0
+    generations: int = 0
+    blank_documents: int = 0
+    blank_generations: int = 0
     unparsed: dict[str, int] = field(default_factory=dict)
 
     @property
-    def blank_rate(self) -> float:
-        return self.blank / self.total if self.total else 0.0
+    def blank_document_rate(self) -> float:
+        return self.blank_documents / self.documents if self.documents else 0.0
+
+    @property
+    def blank_generation_rate(self) -> float:
+        return self.blank_generations / self.generations if self.generations else 0.0
 
     @property
     def worst_unparsed(self) -> tuple[str | None, float]:
         """The filter that failed to find an answer most often."""
-        if not self.total or not self.unparsed:
+        if not self.documents or not self.unparsed:
             return None, 0.0
         name, count = max(self.unparsed.items(), key=lambda kv: kv[1])
-        return name, count / self.total
+        return name, count / self.documents
 
-    def warning(self, task_name: str, max_gen_toks: int | None) -> str | None:
+    def warning(
+        self,
+        task_name: str,
+        max_gen_toks: int | None = None,
+        world_size: int = 1,
+    ) -> str | None:
         """A message naming the likely cause, or None if nothing looks wrong."""
         budget = (
-            f" The generation budget for this run was max_gen_toks={max_gen_toks}."
+            f" The generation budget in force was max_gen_toks={max_gen_toks}."
             if max_gen_toks is not None
             else ""
         )
-        if self.blank_rate >= _GENERATION_HEALTH_THRESHOLD:
+        shard = f" Counts are for rank 0 of {world_size}." if world_size > 1 else ""
+        if self.blank_document_rate >= _GENERATION_HEALTH_THRESHOLD:
+            sampled = (
+                f" {self.blank_generations}/{self.generations} individual "
+                f"generations were empty."
+                if self.generations > self.documents
+                else ""
+            )
             return (
-                f"{task_name}: {self.blank}/{self.total} "
-                f"({self.blank_rate:.0%}) generations were empty, so those "
-                f"documents cannot be scored and count as incorrect."
-                f"{budget} A model that reasons before answering can spend "
-                f"the whole budget thinking and return nothing; raising "
-                f"max_gen_toks is the usual fix. Reported scores for this "
-                f"task are a lower bound on the model, not a measurement of "
-                f"it."
+                f"{task_name}: {self.blank_documents}/{self.documents} "
+                f"({self.blank_document_rate:.0%}) documents produced no text "
+                f"at all, so they cannot be scored and count as incorrect."
+                f"{sampled}{budget} A model that reasons before answering can "
+                f"spend the whole budget thinking and return nothing; raising "
+                f"max_gen_toks is the usual fix. The reported score for this "
+                f"task is a lower bound on the model, not a measurement of "
+                f"it.{shard}"
+            )
+        if self.blank_generation_rate >= _GENERATION_HEALTH_THRESHOLD:
+            return (
+                f"{task_name}: {self.blank_generations}/{self.generations} "
+                f"({self.blank_generation_rate:.0%}) generations were empty, "
+                f"across {self.documents} documents sampled more than once. "
+                f"Those documents still score, but on fewer samples than "
+                f"requested.{budget} Raising max_gen_toks is the usual fix."
+                f"{shard}"
             )
         filter_name, rate = self.worst_unparsed
         if rate >= _GENERATION_HEALTH_THRESHOLD:
             return (
                 f"{task_name}: the {filter_name!r} filter found no answer in "
-                f"{self.unparsed[filter_name]}/{self.total} ({rate:.0%}) "
-                f"generations, which are scored as incorrect.{budget} This is "
+                f"{self.unparsed[filter_name]}/{self.documents} ({rate:.0%}) "
+                f"documents, which are scored as incorrect.{budget} This is "
                 f"either a generation budget too small for the model to reach "
                 f"its answer, or an output format the filter does not match."
+                f"{shard}"
             )
         return None
 
@@ -622,22 +681,25 @@ def _is_blank(response: object) -> bool:
 
 
 def assess_generation_health(instances: list[Instance]) -> GenerationHealth:
-    """Count the unusable generations among a generative task's instances.
+    """Count the unusable output among a generative task's instances.
 
-    `blank` counts responses with no text at all, which is the signature of a
-    budget consumed before the answer. `unparsed` counts, per filter, the
-    responses from which no answer could be extracted -- the harness scores
-    those as incorrect, so they depress the metric exactly like wrong answers
-    do, and are indistinguishable from them in the result.
+    Blank output is the signature of a budget consumed before the answer.
+    `unparsed` counts, per filter, the documents from which no answer could be
+    extracted; the harness scores those as incorrect, so they depress the
+    metric exactly as wrong answers do and are indistinguishable from them in
+    the result.
     """
     health = GenerationHealth()
     for instance in instances:
         responses = instance.resps or []
         if not responses:
             continue
-        health.total += 1
-        if all(_is_blank(r) for r in responses):
-            health.blank += 1
+        health.documents += 1
+        health.generations += len(responses)
+        blanks = sum(1 for r in responses if _is_blank(r))
+        health.blank_generations += blanks
+        if blanks == len(responses):
+            health.blank_documents += 1
         for filter_name, filtered in (instance.filtered_resps or {}).items():
             values = filtered if isinstance(filtered, (list, tuple)) else [filtered]
             if all(

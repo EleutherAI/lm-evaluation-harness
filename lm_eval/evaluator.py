@@ -21,6 +21,7 @@ from lm_eval.evaluator_utils import (
     _log_selected_tasks,
     _process_results,
     assess_generation_health,
+    effective_generation_budget,
     get_sample_size,
     print_writeout,
     run_task_tests,
@@ -620,9 +621,15 @@ def evaluate(
         # what fraction of the task was affected, which budget was in force,
         # or that the resulting score is a floor rather than a measurement.
         # Aggregate it next to the score instead. See #3400.
-        if task.OUTPUT_TYPE == "generate_until" and task.instances:
+        if RANK == 0 and task.OUTPUT_TYPE == "generate_until" and task.instances:
             health = assess_generation_health(task.instances)
-            message = health.warning(task_name, getattr(lm, "max_gen_toks", None))
+            message = health.warning(
+                task_name,
+                effective_generation_budget(
+                    task.instances, getattr(lm, "max_gen_toks", None)
+                ),
+                WORLD_SIZE,
+            )
             if message:
                 eval_logger.warning(message)
 
