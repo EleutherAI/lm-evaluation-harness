@@ -38,6 +38,8 @@ def strict_match_score(response: str, gold: str) -> float:
         ("12:50", "The final answer is 12:50"),
         ("6th", "The final answer is 6th"),
         ("8; 40", "The final answer is 8; 40"),
+        ("8", "The final answer is 8km"),
+        ("8", f"The final answer is 8\n\n{CONFIG['doc_to_text']}"),
     ],
 )
 def test_strict_match_reaches_the_gold(gold, response):
