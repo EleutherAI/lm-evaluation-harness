@@ -15,6 +15,7 @@ import pytest
 
 from lm_eval.api.group import AggMetricConfig, Group
 from lm_eval.api.metrics import mean
+from lm_eval.api.registry import get_aggregation
 from lm_eval.api.task import Task
 from lm_eval.evaluator_utils import (
     ResultAcc,
@@ -111,6 +112,23 @@ def _make_acc(
 
 class TestTaskToGroupPipeline:
     """End-to-end: raw per-sample values flow through task agg into group agg."""
+
+    @pytest.mark.parametrize(
+        ("values", "expected"),
+        [
+            ([1.0, 0.0], 0.5),
+            ([0.4, -0.2, 0.3, 0.1], 0.2),
+            ([0.3, 0.1, 0.2], 0.2),
+            ([5.0], 5.0),
+        ],
+    )
+    def test_task_uses_registered_median_aggregation(self, values, expected):
+        task = MockTask("t1", agg={"score": get_aggregation("median")})
+        acc = {"t1": _make_acc(task, {("score", "none"): values})}
+
+        result = _process_results(acc, bootstrap_iters=0)
+
+        assert result.metrics["t1"]["score,none"] == pytest.approx(expected)
 
     def test_single_task_single_group(self):
         """One task, one group — group metric == task metric."""
