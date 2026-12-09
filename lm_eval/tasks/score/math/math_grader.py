@@ -461,6 +461,18 @@ def math_equal(
             if pred_str[1:-1].strip() == ref_str:
                 return True
 
+    # Preserve bare "a,b" predictions against parenthesized tuple references "(a,b)"
+    # without stripping brackets/parentheses globally or matching closed/half-open intervals.
+    if (
+        "," in prediction
+        and prediction[:1] not in "(["
+        and prediction[-1:] not in ")]"
+        and re.fullmatch(r"\([^()\[\]]*,[^()\[\]]*\)", reference)
+    ):
+        prediction = "(" + prediction + ")"
+        if prediction.replace(" ", "") == reference.replace(" ", ""):
+            return True
+
     ## [a, b] vs. [c, d], return a==c and b==d
     pred_bracketed = bool(prediction) and prediction[0] in "([" and prediction[-1] in ")]"
     ref_bracketed = bool(reference) and reference[0] in "([" and reference[-1] in ")]"
