@@ -979,13 +979,35 @@ class HFLM(TemplateLM):
             )
 
     def _detect_batch_size(self, requests: Sequence | None = None, pos: int = 0):
+        is_generate = False
         if requests:
-            _, context_enc, continuation_enc = requests[pos]
-            max_length = len(
-                (context_enc + continuation_enc)[-(self.max_length + 1) :][:-1]
-            )
-            max_context_enc = len(context_enc[-(self.max_length + 1) :])
-            max_cont_enc = len(continuation_enc[-(self.max_length + 1) :])
+            item = requests[pos]
+            if len(item) == 2:
+                context, gen_kwargs = item
+                max_gen_toks = normalize_gen_kwargs(gen_kwargs, self.max_gen_toks)[
+                    "max_gen_toks"
+                ]
+                prompt_len = len(self.tok_encode(context))
+                is_generate = True
+                if self.backend == "causal":
+                    max_ctx_len = self.max_length - max_gen_toks
+                    assert max_ctx_len > 0, (
+                        f"Invalid configuration: requested max tokens to generate ({max_gen_toks}) must be less than model's maximum sequence length ({self.max_length})."
+                    )
+                    max_length = max(min(prompt_len, max_ctx_len) + max_gen_toks, 1)
+                    max_context_enc = max(min(prompt_len, max_ctx_len), 1)
+                    max_cont_enc = max(max_gen_toks, 1)
+                else:
+                    max_context_enc = max(min(prompt_len, self.max_length), 1)
+                    max_cont_enc = max(max_gen_toks, 1)
+                    max_length = max(max_context_enc, max_cont_enc)
+            else:
+                _, context_enc, continuation_enc = item
+                max_length = len(
+                    (context_enc + continuation_enc)[-(self.max_length + 1) :][:-1]
+                )
+                max_context_enc = len(context_enc[-(self.max_length + 1) :])
+                max_cont_enc = len(continuation_enc[-(self.max_length + 1) :])
         else:
             max_length = self.max_length
             max_context_enc = max_length
@@ -1010,11 +1032,13 @@ class HFLM(TemplateLM):
                     (batch_size, max_length), device=self.device
                 ).long()
             for _ in range(5):
-                out = F.log_softmax(  # noqa: F841
-                    self._model_call(test_batch, **call_kwargs),
-                    dim=-1,
-                    dtype=self.softmax_dtype,
-                )
+                logits = self._model_call(test_batch, **call_kwargs)
+                if not is_generate:
+                    F.log_softmax(
+                        logits,
+                        dim=-1,
+                        dtype=self.softmax_dtype,
+                    )
 
             return batch_size
 
@@ -1310,7 +1334,10 @@ class HFLM(TemplateLM):
         return loglikelihoods
 
     def _batch_scheduler(self, pos, n_reordered_requests):
-        sched = pos // int(len(n_reordered_requests) / self.batch_schedule)
+        if pos == 0:
+            self.batch_sizes = {}
+        step = max(1, int(len(n_reordered_requests) / self.batch_schedule))
+        sched = pos // step
         if sched in self.batch_sizes:
             return self.batch_sizes[sched]
         if (len(self.batch_sizes) > 1) and (
@@ -1574,6 +1601,9 @@ class HFLM(TemplateLM):
     def generate_until(
         self, requests: list[Instance], disable_tqdm: bool = False
     ) -> list[str]:
+        if not requests:
+            return []
+
         res = []
 
         def _collate(req: tuple[str, dict]):
@@ -1592,26 +1622,11 @@ class HFLM(TemplateLM):
             disable=(disable_tqdm or (self.rank != 0)),
             desc="Running generate_until requests",
         )
-        adaptive_batch_size = None
-        if self.batch_size == "auto":
-            # using rolling window with maximum context
-            print("Passed argument batch_size = auto. Detecting largest batch size")
-            batch_size = self._detect_batch_size()
-            print(f"Determined Largest batch size: {batch_size}")
-            adaptive_batch_size = batch_size
         # for each different set of kwargs, we execute all requests, by batch.
-        batch_size = (
-            self.batch_size
-            if self.batch_size != "auto"
-            else adaptive_batch_size
-            if adaptive_batch_size is not None
-            else 0
-        )
-        batch_fn = (
-            self._batch_scheduler
-            if self.batch_size == "auto" and not adaptive_batch_size
-            else None
-        )
+        batch_size = self.batch_size if self.batch_size != "auto" else 0
+        batch_fn = self._batch_scheduler if self.batch_size == "auto" else None
+        if batch_fn is not None:
+            self.batch_sizes = {}
 
         # we group requests by their generation_kwargs,
         # so that we don't try to execute e.g. greedy sampling and temp=0.8 sampling
