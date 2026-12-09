@@ -20,7 +20,11 @@ metric_list:
     aggregation: mean
     higher_is_better: true
     ignore_case: true
-    ignore_punctuation: true
+    ignore_punctuation: false
+    regexes_to_ignore:
+      - "(?<=\\d)[.,](?=\\d{3}\\b)"
+      - "[!\"#$%&'()*+/:;<=>?@\\[\\\\\\]^_`{|}~]"
+      - "[.,]$"
 filter_list:
   - name: "get-answer"
     filter:
@@ -28,4 +32,4 @@ filter_list:
         regex_pattern: "The answer is (\\-?[0-9\\.\\,]+)"
       - function: "take_first"
 metadata:
-  version: 4.0
+  version: 5.0
