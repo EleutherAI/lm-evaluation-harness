@@ -442,32 +442,43 @@ def math_equal(
     prediction = format_intervals(prediction)
 
     pred_str, ref_str = prediction, reference
-    if (
-        prediction.startswith("[")
-        and prediction.endswith("]")
-        and not reference.startswith("(")
-    ) or (
-        prediction.startswith("(")
-        and prediction.endswith(")")
-        and not reference.startswith("[")
-    ):
-        pred_str = pred_str.strip("[]()")
-        ref_str = ref_str.strip("[]()")
-    for s in ["{", "}", "(", ")"]:
-        ref_str = ref_str.replace(s, "")
-        pred_str = pred_str.replace(s, "")
     if pred_str == ref_str:
         return True
+    # Only strip outer ()/[] wrappers for non-interval scalar expressions when
+    # the reference does not carry distinct interval boundary delimiters.
+    if "," not in prediction and "," not in reference:
+        if (
+            prediction.startswith("[")
+            and prediction.endswith("]")
+            and not reference.startswith(("(", "["))
+            and not reference.endswith((")", "]"))
+        ) or (
+            prediction.startswith("(")
+            and prediction.endswith(")")
+            and not reference.startswith(("(", "["))
+            and not reference.endswith((")", "]"))
+        ):
+            if pred_str[1:-1].strip() == ref_str:
+                return True
+
+    # Preserve bare "a,b" predictions against parenthesized tuple references "(a,b)"
+    # without stripping brackets/parentheses globally or matching closed/half-open intervals.
+    if (
+        "," in prediction
+        and prediction[:1] not in "(["
+        and prediction[-1:] not in ")]"
+        and re.fullmatch(r"\([^()\[\]]*,[^()\[\]]*\)", reference)
+    ):
+        prediction = "(" + prediction + ")"
+        if prediction.replace(" ", "") == reference.replace(" ", ""):
+            return True
 
     ## [a, b] vs. [c, d], return a==c and b==d
-    if (
-        prediction
-        and reference
-        and prediction[0] in "(["
-        and prediction[-1] in ")]"
-        and prediction[0] == reference[0]
-        and prediction[-1] == reference[-1]
-    ):
+    pred_bracketed = bool(prediction) and prediction[0] in "([" and prediction[-1] in ")]"
+    ref_bracketed = bool(reference) and reference[0] in "([" and reference[-1] in ")]"
+    if pred_bracketed and ref_bracketed and "," in prediction and "," in reference:
+        if prediction[0] != reference[0] or prediction[-1] != reference[-1]:
+            return False
         pred_parts = prediction[1:-1].split(",")
         ref_parts = reference[1:-1].split(",")
         if len(pred_parts) == len(ref_parts):
@@ -573,7 +584,7 @@ def extract_answer(
             return match.group(1)
         return None
 
-    if "\\boxed" not in string:
+    if "\\boxed" not in string and "\\fbox" not in string:
         return None
 
     idx = string.rfind("\\boxed")
@@ -601,13 +612,10 @@ def extract_answer(
         retval = string[idx : right_brace_idx + 1]
 
     if retval:
-        left = "\\boxed{"
-        try:
-            assert retval[: len(left)] == left
-            assert retval[-1] == "}"
-            return retval[len(left) : -1]
-        except AssertionError:
-            return None
+        for left in ("\\boxed{", "\\fbox{"):
+            if retval.startswith(left) and retval.endswith("}"):
+                return retval[len(left) : -1]
+        return None
 
     return None
 
