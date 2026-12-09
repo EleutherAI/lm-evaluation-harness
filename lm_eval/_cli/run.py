@@ -362,12 +362,18 @@ class Run(SubCommand):
         """Runs the evaluation harness with the provided arguments."""
         os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
-        from lm_eval.config.evaluate_config import EvaluatorConfig
+        from lm_eval.config.evaluate_config import (
+            EvaluatorConfig,
+            InvalidNumericSetting,
+        )
 
         eval_logger = logging.getLogger(__name__)
 
         # Create and validate config (most validation now occurs in EvaluationConfig)
-        cfg = EvaluatorConfig.from_cli(args)
+        try:
+            cfg = EvaluatorConfig.from_cli(args)
+        except InvalidNumericSetting as error:
+            raise SystemExit(f"lm-eval: {error}") from None
 
         # Import explicit plugin modules (--plugins) so their @register_* decorators
         # run before task discovery or any model/filter/metric name is resolved.
