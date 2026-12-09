@@ -20,61 +20,42 @@ def _sample_to_trace(
     attaches the gold target plus any computed metrics as metadata so the
     Trackio dashboard surfaces everything alongside the conversation.
     """
-    prompt = ""
     response = ""
 
     args = sample.get("arguments") or {}
+    first = (
+        args.get("gen_args_0", args.get("arg_0", {}))
+        if isinstance(args, dict)
+        else (args[0] if args else {})
+    )
+    prompt = (
+        first.get("arg_0", "")
+        if isinstance(first, dict)
+        else (first[0] if first else "")
+    )
     if output_type == "loglikelihood":
-        first = (
-            args.get("arg_0", {})
-            if isinstance(args, dict)
-            else (args[0] if args else {})
-        )
-        prompt = (
-            first.get("arg_0", "")
-            if isinstance(first, dict)
-            else (first[0] if first else "")
-        )
         filt = sample.get("filtered_resps")
         if filt:
             logprob, is_greedy = (
                 filt[0] if isinstance(filt[0], (list, tuple)) else (filt[0], None)
             )
             response = f"continuation log-prob: {logprob}" + (
-                f"\n\ngreedy={bool(is_greedy)}" if is_greedy is not None else ""
+                f"\n\ngreedy={is_greedy}" if is_greedy is not None else ""
             )
     elif output_type == "multiple_choice":
-        first = (
-            args.get("arg_0", {})
-            if isinstance(args, dict)
-            else (args[0] if args else {})
-        )
-        prompt = (
-            first.get("arg_0", "")
-            if isinstance(first, dict)
-            else (first[0] if first else "")
-        )
         filt = sample.get("filtered_resps") or []
         try:
             import numpy as np
 
             choice_idx = int(
-                np.argmax([n[0] if isinstance(n, (list, tuple)) else n for n in filt])
+                np.argmax(
+                    [float(n[0] if isinstance(n, (list, tuple)) else n) for n in filt]
+                )
             )
             response = f"selected choice {choice_idx}"
         except Exception:  # noqa: BLE001
             response = str(filt)
     else:
-        first = (
-            args.get("arg_0", {})
-            if isinstance(args, dict)
-            else (args[0] if args else {})
-        )
-        prompt = (
-            first.get("arg_0", "")
-            if isinstance(first, dict)
-            else (first[0] if first else "")
-        )
         filt = sample.get("filtered_resps") or sample.get("resps") or []
         if filt:
             response = filt[0] if isinstance(filt[0], str) else str(filt[0])
