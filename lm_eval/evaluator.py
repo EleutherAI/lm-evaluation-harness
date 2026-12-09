@@ -20,6 +20,7 @@ from lm_eval.evaluator_utils import (
     _handle_back_comp,
     _log_selected_tasks,
     _process_results,
+    assess_generation_health,
     get_sample_size,
     print_writeout,
     run_task_tests,
@@ -614,6 +615,17 @@ def evaluate(
         task = acc["task"]
         task.apply_filters()
 
+        # `api_models` already warns on each null completion, but one line
+        # per document inside a progress bar is not a report: it never says
+        # what fraction of the task was affected, which budget was in force,
+        # or that the resulting score is a floor rather than a measurement.
+        # Aggregate it next to the score instead. See #3400.
+        # Collect only. A single rank holds one shard of the task, so a
+        # rate computed here would describe that shard and not the task;
+        # the reduction and the one warning happen after the gather below.
+        if task.OUTPUT_TYPE == "generate_until" and task.instances:
+            acc["generation_health"] = assess_generation_health(task.instances)
+
         ### Collect values of metrics on all datapoints ###
         # # unpack results and sort back in order and return control to Task
         # TODO: make it possible to use a different metric per filter
@@ -685,6 +697,24 @@ def evaluate(
                         )
                     )
 
+        rank_health = {
+            task_name: acc.get("generation_health")
+            for task_name, acc in eval_results_acc.items()
+        }
+        all_health = lm.gather_object(rank_health, dst=0)
+        if RANK == 0:
+            for task_name, acc in eval_results_acc.items():
+                shards = [
+                    rank_data[task_name]
+                    for rank_data in all_health  # type: ignore
+                    if rank_data.get(task_name) is not None
+                ]
+                if shards:
+                    total = shards[0]
+                    for shard in shards[1:]:
+                        total = total.merge(shard)
+                    acc["generation_health"] = total
+
         rank_metrics = {
             task_name: dict(acc["raw_metrics"])
             for task_name, acc in eval_results_acc.items()
@@ -701,6 +731,13 @@ def evaluate(
                     )
 
     if RANK == 0:
+        for task_name, acc in eval_results_acc.items():
+            health = acc.get("generation_health")
+            if health is not None:
+                message = health.observation(task_name, WORLD_SIZE)
+                if message:
+                    eval_logger.warning(message)
+
         res = _process_results(eval_results_acc, groups, bootstrap_iters)
 
         samples = None
