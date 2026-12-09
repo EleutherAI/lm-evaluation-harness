@@ -100,6 +100,8 @@ lm-eval run --config my_config.yaml --tasks mmlu
 | `--log_samples` | `-s` | Save all model inputs/outputs for post-hoc analysis. |
 | `--samples` | `-E` | JSON mapping task names to sample indices, e.g., `'{"task1": [0,1,2]}'`. Incompatible with `--limit`. |
 
+Saved aggregate JSON and per-sample JSONL files represent NaN and infinite metric values as `null`.
+
 ### Caching and Performance
 
 | Argument | Description |
