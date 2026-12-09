@@ -37,3 +37,44 @@ def test_explicit_stop_sequence_is_preserved():
     config = TaskConfig(generation_kwargs=options, fewshot_delimiter="<DEFAULT>")
     assert config.generation_kwargs["until"] == ["<CUSTOM>"]
     assert config.generation_kwargs["temperature"] == 0.5
+
+
+def test_changing_one_tasks_stop_sequences_does_not_change_shared_options():
+    options = {"temperature": 0, "until": ["<END>"]}
+    first = TaskConfig(generation_kwargs=options)
+    second = TaskConfig(generation_kwargs=options)
+
+    first.generation_kwargs["until"].append("<FIRST>")
+
+    assert first.generation_kwargs["until"] == ["<END>", "<FIRST>"]
+    assert second.generation_kwargs["until"] == ["<END>"]
+    assert options["until"] == ["<END>"]
+
+
+def test_changing_caller_stop_sequences_does_not_change_existing_tasks():
+    options = {"temperature": 0, "until": ["<END>"]}
+    first = TaskConfig(generation_kwargs=options)
+    second = TaskConfig(generation_kwargs=options)
+
+    options["until"].append("<CALLER>")
+
+    assert first.generation_kwargs["until"] == ["<END>"]
+    assert second.generation_kwargs["until"] == ["<END>"]
+    assert options["until"] == ["<END>", "<CALLER>"]
+
+
+def test_nested_generation_options_are_isolated_between_tasks_and_caller():
+    options = {
+        "temperature": 0,
+        "until": ["<END>"],
+        "bad_words_ids": [[1, 2], [3]],
+    }
+    first = TaskConfig(generation_kwargs=options)
+    second = TaskConfig(generation_kwargs=options)
+
+    first.generation_kwargs["bad_words_ids"][0].append(4)
+    options["bad_words_ids"][1].append(5)
+
+    assert first.generation_kwargs["bad_words_ids"] == [[1, 2, 4], [3]]
+    assert second.generation_kwargs["bad_words_ids"] == [[1, 2], [3]]
+    assert options["bad_words_ids"] == [[1, 2], [3, 5]]

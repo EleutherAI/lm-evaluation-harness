@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from inspect import getsource
 from typing import TYPE_CHECKING, Any
@@ -129,9 +130,9 @@ class TaskConfig(dict):
 
     def __post_init__(self) -> None:
         if self.generation_kwargs is not None:
-            # Normalization and task-specific defaults must not change a mapping
-            # reused by the caller to configure another task.
-            self.generation_kwargs = dict(self.generation_kwargs)
+            # Normalization and later mutations must not change values reused
+            # by the caller to configure another task.
+            self.generation_kwargs = deepcopy(self.generation_kwargs)
             if self.output_type != "generate_until":
                 eval_logger.warning(
                     f"[{self.task}] passed `generation_kwargs`, but not using `output_type: generate_until`!"
