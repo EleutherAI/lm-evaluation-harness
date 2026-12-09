@@ -1054,6 +1054,9 @@ class HFLM(TemplateLM):
             string, self.tokenizer.decode(self.prefix_token_id)
         ):
             special_tokens_kwargs["add_special_tokens"] = False
+        special_tokens_kwargs = {
+            k: v for k, v in special_tokens_kwargs.items() if v is not None
+        }
         encoding = self.tokenizer.encode(string, **special_tokens_kwargs)
 
         # left-truncate the encoded context to be at most `left_truncate_len` tokens long
