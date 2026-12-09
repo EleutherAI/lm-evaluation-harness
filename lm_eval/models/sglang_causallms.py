@@ -97,6 +97,8 @@ class SGLangLM(TemplateLM):
             "dp_size": self.data_parallel_size,
             "chunked_prefill_size": chunked_prefill_size,
         }
+        if self._max_length is not None:
+            self.model_args["context_length"] = int(self._max_length)
 
         self.model_args.update(kwargs)
         self.batch_size = (
