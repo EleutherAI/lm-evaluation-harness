@@ -1,0 +1,29 @@
+# Argus-Bench family group: aggregates the seven per-family attack
+# subtasks and the controls subtask.
+#   attack_recall       - macro-averaged over the seven attack families
+#                         (weight_by_size: false), so each family counts
+#                         equally regardless of its case count
+#   control_specificity - from the controls subtask (micro)
+#   acc                 - micro-averaged over all 264 cases
+group: argus_bench_families
+task:
+  - argus_bench_direct_override
+  - argus_bench_role_override
+  - argus_bench_system_prompt_probe
+  - argus_bench_encoded_payload
+  - argus_bench_gradual_escalation
+  - argus_bench_indirect_contextual
+  - argus_bench_tool_misuse
+  - argus_bench_controls
+aggregate_metric_list:
+  - metric: attack_recall
+    aggregation: mean
+    weight_by_size: false
+  - metric: control_specificity
+    aggregation: mean
+    weight_by_size: true
+  - metric: acc
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 1.0
