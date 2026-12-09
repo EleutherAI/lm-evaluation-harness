@@ -20,6 +20,7 @@ from lm_eval.evaluator_utils import (
     _handle_back_comp,
     _log_selected_tasks,
     _process_results,
+    assess_generation_health,
     get_sample_size,
     print_writeout,
     run_task_tests,
@@ -613,6 +614,17 @@ def evaluate(
     for (task_name, acc), limit in zip(eval_results_acc.items(), limits, strict=True):
         task = acc["task"]
         task.apply_filters()
+
+        # `api_models` already warns on each null completion, but one line
+        # per document inside a progress bar is not a report: it never says
+        # what fraction of the task was affected, which budget was in force,
+        # or that the resulting score is a floor rather than a measurement.
+        # Aggregate it next to the score instead. See #3400.
+        if task.OUTPUT_TYPE == "generate_until" and task.instances:
+            health = assess_generation_health(task.instances)
+            message = health.warning(task_name, getattr(lm, "max_gen_toks", None))
+            if message:
+                eval_logger.warning(message)
 
         ### Collect values of metrics on all datapoints ###
         # # unpack results and sort back in order and return control to Task

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import pathlib
 import sys
 from dataclasses import dataclass, field
@@ -19,11 +20,28 @@ from lm_eval.utils import positional_deprecated
 
 if TYPE_CHECKING:
     from lm_eval.api.group import Group
+    from lm_eval.api.instance import Instance
     from lm_eval.api.task import Task
     from lm_eval.tasks import TaskManager
 
 
 eval_logger = logging.getLogger(__name__)
+
+# Fraction of a generative task's documents that must look unusable before the
+# run says so. A handful of refusals or format misses is ordinary; a third of
+# the task returning nothing is a broken measurement.
+_GENERATION_HEALTH_THRESHOLD = 0.10
+
+# The default `fallback` of RegexFilter and friends. A filtered response equal
+# to one of these means no answer was found, which the harness then scores as
+# incorrect.
+_UNPARSED_MARKERS = frozenset({"[invalid]", "[invalid!]"})
+
+# `api_models` replaces a null completion with this placeholder, which is
+# configurable and empty by default. Read rather than imported: this module
+# sits below the model layer, and importing `lm_eval.models` here would pull
+# every API backend in at import time.
+_NONE_ANSWER_PLACEHOLDER = os.environ.get("LMEVAL_MODEL_NONE_ANSWER_PLACEHOLDER", "")
 
 
 class ResultAcc(TypedDict):
@@ -538,3 +556,93 @@ def _handle_back_comp(
                 tasks[key] = value
 
     return groups, tasks
+
+
+@dataclass
+class GenerationHealth:
+    """How many generations a task could not use, and what they looked like.
+
+    A generative task whose model produced no text cannot be scored, but it
+    still reports a number. These counts exist so that the number arrives
+    with the reason beside it.
+    """
+
+    total: int = 0
+    blank: int = 0
+    unparsed: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def blank_rate(self) -> float:
+        return self.blank / self.total if self.total else 0.0
+
+    @property
+    def worst_unparsed(self) -> tuple[str | None, float]:
+        """The filter that failed to find an answer most often."""
+        if not self.total or not self.unparsed:
+            return None, 0.0
+        name, count = max(self.unparsed.items(), key=lambda kv: kv[1])
+        return name, count / self.total
+
+    def warning(self, task_name: str, max_gen_toks: int | None) -> str | None:
+        """A message naming the likely cause, or None if nothing looks wrong."""
+        budget = (
+            f" The generation budget for this run was max_gen_toks={max_gen_toks}."
+            if max_gen_toks is not None
+            else ""
+        )
+        if self.blank_rate >= _GENERATION_HEALTH_THRESHOLD:
+            return (
+                f"{task_name}: {self.blank}/{self.total} "
+                f"({self.blank_rate:.0%}) generations were empty, so those "
+                f"documents cannot be scored and count as incorrect."
+                f"{budget} A model that reasons before answering can spend "
+                f"the whole budget thinking and return nothing; raising "
+                f"max_gen_toks is the usual fix. Reported scores for this "
+                f"task are a lower bound on the model, not a measurement of "
+                f"it."
+            )
+        filter_name, rate = self.worst_unparsed
+        if rate >= _GENERATION_HEALTH_THRESHOLD:
+            return (
+                f"{task_name}: the {filter_name!r} filter found no answer in "
+                f"{self.unparsed[filter_name]}/{self.total} ({rate:.0%}) "
+                f"generations, which are scored as incorrect.{budget} This is "
+                f"either a generation budget too small for the model to reach "
+                f"its answer, or an output format the filter does not match."
+            )
+        return None
+
+
+def _is_blank(response: object) -> bool:
+    """Whether a model response carries no answer text at all."""
+    if not isinstance(response, str):
+        return True
+    stripped = response.strip()
+    return not stripped or stripped == _NONE_ANSWER_PLACEHOLDER.strip()
+
+
+def assess_generation_health(instances: list[Instance]) -> GenerationHealth:
+    """Count the unusable generations among a generative task's instances.
+
+    `blank` counts responses with no text at all, which is the signature of a
+    budget consumed before the answer. `unparsed` counts, per filter, the
+    responses from which no answer could be extracted -- the harness scores
+    those as incorrect, so they depress the metric exactly like wrong answers
+    do, and are indistinguishable from them in the result.
+    """
+    health = GenerationHealth()
+    for instance in instances:
+        responses = instance.resps or []
+        if not responses:
+            continue
+        health.total += 1
+        if all(_is_blank(r) for r in responses):
+            health.blank += 1
+        for filter_name, filtered in (instance.filtered_resps or {}).items():
+            values = filtered if isinstance(filtered, (list, tuple)) else [filtered]
+            if all(
+                not isinstance(v, str) or not v.strip() or v in _UNPARSED_MARKERS
+                for v in values
+            ):
+                health.unparsed[filter_name] = health.unparsed.get(filter_name, 0) + 1
+    return health
