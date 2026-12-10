@@ -160,6 +160,19 @@ class timeout:
         signal.alarm(0)
 
 
+def _split_top_level_commas(s: str) -> list[str]:
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(s):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0 and s[i - 1 : i] != "\\":
+            parts.append(s[start:i].strip())
+            start = i + 1
+    return [part for part in parts + [s[start:].strip()] if part]
+
+
 def is_equiv(x1: str, x2: str) -> bool:
     """x1 and x2 are normalized latex string."""
     # parse_latex raises on tuples, intervals and matrices, and the handler
@@ -168,6 +181,12 @@ def is_equiv(x1: str, x2: str) -> bool:
     # True: identical strings sympy can parse already compare equal below.
     if isinstance(x1, str) and x1 and x1 == x2:
         return True
+
+    # parse_latex("3,5,7") returns 3, so a bare comma-separated list would be
+    # compared by its first element alone.
+    parts1, parts2 = _split_top_level_commas(x1), _split_top_level_commas(x2)
+    if len(parts1) > 1 or len(parts2) > 1:
+        return len(parts1) == len(parts2) and all(map(is_equiv, parts1, parts2))
 
     try:
         with timeout(seconds=5):
