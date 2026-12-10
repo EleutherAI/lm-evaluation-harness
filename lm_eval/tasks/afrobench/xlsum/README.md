@@ -10,6 +10,13 @@ Paper Link: https://aclanthology.org/2021.findings-acl.413/
 
 HomePage: https://github.com/csebuetnlp/xl-sum
 
+### Changelog
+
+* (tasks) 2026-11-30 -- (version 1.0 --> version 1.1) PR #4681
+  * `csebuetnlp/xlsum` is a script dataset, which `datasets` 4 no longer loads; the tasks now
+    read the Hub's Parquet conversion of it (same rows).
+  * Prompts 1 and 3 ended in a space before the target delimiter; they no longer end in whitespace.
+
 ### Citation
 
 ```
