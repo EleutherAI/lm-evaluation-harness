@@ -66,6 +66,9 @@ If other tasks on this dataset are already supported:
 * [x] Have you noted which, if any, published evaluation setups are matched by this variant?
 
 # changelog
+ver 3.1 (flan_cot_zeroshot): #4720
+the `strict-match` regex no longer drops the last character of an answer that is not followed by a period.
+
 ver 1: PR #497
 switch to original implementation
 
