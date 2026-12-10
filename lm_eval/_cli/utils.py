@@ -120,10 +120,15 @@ def split_top_level(args: str) -> list[str]:
     buf: list[str] = []
     depth = 0
     quote: str | None = None
+    escaped = False
 
     for char in args:
         if quote is not None:
-            if char == quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
                 quote = None
         elif char in "\"'":
             quote = char
