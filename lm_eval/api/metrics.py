@@ -58,8 +58,12 @@ def bits_per_byte(items):
     return -weighted_mean(items) / math.log(2)
 
 
+_SKLEARN_SUPPORTS_NAN_ZERO_DIVISION: bool | None = None
+
+
 @register_aggregation("f1")
 def f1_score(items):
+    global _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION
     from sklearn.metrics import f1_score
 
     unzipped_list = list(zip(*items, strict=True))
@@ -68,19 +72,27 @@ def f1_score(items):
 
     golds = unzipped_list[0]
     preds = unzipped_list[1]
-    try:
-        fscore = f1_score(golds, preds, zero_division=np.nan)
-    except ValueError as exc:
-        if "zero_division" not in str(exc):
-            raise
-        # scikit-learn < 1.3 does not support zero_division=np.nan
-        fscore = f1_score(golds, preds, zero_division=0)
-        if (
-            fscore == 0
-            and not any(g == 1 for g in golds)
-            and not any(p == 1 for p in preds)
-        ):
-            return np.nan
+    if _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is True:
+        return np.max(f1_score(golds, preds, zero_division=np.nan))
+    if _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is None:
+        try:
+            fscore = f1_score(golds, preds, zero_division=np.nan)
+        except ValueError as exc:
+            if "zero_division" not in str(exc):
+                raise
+            # scikit-learn < 1.3 does not support zero_division=np.nan
+            _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION = False
+        else:
+            _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION = True
+            return np.max(fscore)
+
+    fscore = f1_score(golds, preds, zero_division=0)
+    if (
+        fscore == 0
+        and not any(g == 1 for g in golds)
+        and not any(p == 1 for p in preds)
+    ):
+        return np.nan
 
     return np.max(fscore)
 

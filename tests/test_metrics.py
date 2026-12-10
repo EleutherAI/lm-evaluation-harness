@@ -342,12 +342,72 @@ def test_bootstrap_stderr_handles_degenerate_and_partial_nan(monkeypatch):
     assert math.isfinite(mcc_se) and mcc_se > 0.0
 
 
+def test_f1_score_sklearn_lt_1_3_fallback(monkeypatch):
+    """Exercise cached sklearn < 1.3 fallback and re-raise unrelated ValueErrors."""
+    import math
+
+    import pytest
+    import sklearn.metrics
+
+    from lm_eval.api import metrics
+
+    real_f1 = sklearn.metrics.f1_score
+    nan_attempts = 0
+
+    def legacy_f1(y_true, y_pred, *, zero_division="warn", **kwargs):
+        nonlocal nan_attempts
+        if isinstance(zero_division, float) and math.isnan(zero_division):
+            nan_attempts += 1
+            raise ValueError(
+                "The 'zero_division' parameter of f1_score must be a str among {'warn'} or an int in {0, 1}."
+            )
+        return real_f1(y_true, y_pred, zero_division=zero_division, **kwargs)
+
+    monkeypatch.setattr(metrics, "_SKLEARN_SUPPORTS_NAN_ZERO_DIVISION", None)
+    monkeypatch.setattr(sklearn.metrics, "f1_score", legacy_f1)
+
+    assert math.isnan(metrics.f1_score([(0, 0), (0, 0)]))
+    assert metrics.f1_score([(1, 0), (1, 0)]) == 0.0
+    assert nan_attempts == 1
+    assert metrics._SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is False
+    with pytest.raises(ValueError, match="pos_label=1"):
+        metrics.f1_score([("a", "a"), ("b", "b")])
+
+    # Unrelated ValueErrors must propagate without poisoning the cache.
+    def raise_invalid_label(*args, **kwargs):
+        raise ValueError("pos_label=1 is not a valid label")
+
+    monkeypatch.setattr(metrics, "_SKLEARN_SUPPORTS_NAN_ZERO_DIVISION", None)
+    monkeypatch.setattr(sklearn.metrics, "f1_score", raise_invalid_label)
+    with pytest.raises(ValueError, match="pos_label=1"):
+        metrics.f1_score([("a", "a"), ("b", "b")])
+    assert metrics._SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is None
+
+
+def test_bootstrap_stderr_single_valid_replicate_returns_nan(monkeypatch):
+    """Return NaN instead of raising ZeroDivisionError when only one valid replicate exists."""
+    import math
+
+    from lm_eval.api import metrics
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+    monkeypatch.setattr(
+        metrics,
+        "_bootstrap_internal_no_mp",
+        lambda f, xs, iters: [0.5, float("nan"), float("nan")],
+    )
+
+    assert math.isnan(metrics.bootstrap_stderr(metrics.f1_score, [(0, 0)], iters=3))
+
+
 def test_task_aggregation_degenerate_f1_reports_nan(monkeypatch):
     """End-to-end task aggregation on a degenerate slice reports NaN for both f1 and f1_stderr."""
+    import json
     import math
 
     from lm_eval.api.metrics import f1_score
     from lm_eval.evaluator_utils import _compute_task_aggregations
+    from lm_eval.utils import handle_non_serializable, make_table
 
     monkeypatch.setenv("DISABLE_MULTIPROC", "1")
 
@@ -360,6 +420,19 @@ def test_task_aggregation_degenerate_f1_reports_nan(monkeypatch):
 
     assert math.isnan(agg_metrics["f1,none"])
     assert math.isnan(agg_metrics["f1_stderr,none"])
+
+    result_dict = {
+        "results": {"test_f1": agg_metrics},
+        "versions": {"test_f1": 1},
+        "n-shot": {"test_f1": 0},
+        "higher_is_better": {"test_f1": {"f1": True}},
+    }
+    table = make_table(result_dict)
+    assert "f1" in table and "nan" in table.lower()
+
+    parsed = json.loads(json.dumps(result_dict, default=handle_non_serializable))
+    assert math.isnan(parsed["results"]["test_f1"]["f1,none"])
+    assert math.isnan(parsed["results"]["test_f1"]["f1_stderr,none"])
 
 
 if __name__ == "__main__":
