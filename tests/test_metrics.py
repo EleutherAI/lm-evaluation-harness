@@ -274,6 +274,94 @@ def test_chrfpp_perfect_match():
     assert chrfpp(items) == 100.0
 
 
+def test_f1_score_degenerate_and_empty_return_nan():
+    """Return NaN from f1_score when the positive class is absent in golds and preds or items is empty."""
+    import math
+
+    from lm_eval.api.metrics import f1_score
+
+    assert math.isnan(f1_score([(0, 0), (0, 0), (0, 0)]))
+    assert math.isnan(f1_score([(False, False), (False, False)]))
+    assert math.isnan(f1_score([]))
+    assert math.isnan(f1_score(iter([])))
+
+
+def test_f1_score_non_degenerate_preserved():
+    """Preserve 0.0 and valid f1_score values when positive labels or predictions exist."""
+    import pytest
+
+    from lm_eval.api.metrics import f1_score
+
+    assert f1_score([(1, 0), (1, 0)]) == 0.0
+    assert f1_score([(0, 1), (0, 1)]) == 0.0
+    assert f1_score([(1, 1), (1, 1)]) == 1.0
+    assert f1_score([(0, 0), (1, 1), (1, 0), (0, 1)]) == pytest.approx(0.5)
+
+
+def test_matthews_corrcoef_degenerate_and_empty_return_nan():
+    """Return NaN from matthews_corrcoef when gold labels are unanimous or items is empty."""
+    import math
+
+    from lm_eval.api.metrics import matthews_corrcoef
+
+    assert math.isnan(matthews_corrcoef([(0, 0), (0, 0), (0, 0)]))
+    assert math.isnan(matthews_corrcoef([(1, 1), (1, 1), (1, 1)]))
+    assert math.isnan(matthews_corrcoef([(0, 0), (0, 1), (0, 0)]))
+    assert math.isnan(matthews_corrcoef([]))
+    assert math.isnan(matthews_corrcoef(iter([])))
+
+
+def test_matthews_corrcoef_non_degenerate_preserved():
+    """Keep 0.0 for constant predictions on non-degenerate golds and exact matthews_corrcoef scores otherwise."""
+    import pytest
+
+    from lm_eval.api.metrics import matthews_corrcoef
+
+    assert matthews_corrcoef([(0, 0), (1, 0), (0, 0), (1, 0)]) == 0.0
+    assert matthews_corrcoef([(0, 0), (1, 1), (0, 0), (1, 1)]) == pytest.approx(1.0)
+    assert matthews_corrcoef([(0, 1), (1, 0), (0, 1), (1, 0)]) == pytest.approx(-1.0)
+
+
+def test_bootstrap_stderr_handles_degenerate_and_partial_nan(monkeypatch):
+    """Return NaN when all bootstrap replicates are undefined and ignore occasional undefined resamples."""
+    import math
+
+    from lm_eval.api.metrics import bootstrap_stderr, f1_score, matthews_corrcoef
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    degenerate = [(0, 0), (0, 0), (0, 0)]
+    assert math.isnan(bootstrap_stderr(f1_score, degenerate, iters=50))
+    assert math.isnan(bootstrap_stderr(matthews_corrcoef, degenerate, iters=50))
+
+    # Small imbalanced slice where some bootstrap draws omit the minority class
+    imbalanced = [(0, 0)] * 8 + [(1, 1), (1, 0)]
+    f1_se = bootstrap_stderr(f1_score, imbalanced, iters=200)
+    mcc_se = bootstrap_stderr(matthews_corrcoef, imbalanced, iters=200)
+    assert math.isfinite(f1_se) and f1_se > 0.0
+    assert math.isfinite(mcc_se) and mcc_se > 0.0
+
+
+def test_task_aggregation_degenerate_f1_reports_nan(monkeypatch):
+    """End-to-end task aggregation on a degenerate slice reports NaN for both f1 and f1_stderr."""
+    import math
+
+    from lm_eval.api.metrics import f1_score
+    from lm_eval.evaluator_utils import _compute_task_aggregations
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    task = MockConfigurableTask()
+    task._aggregation_list = {"f1": f1_score}
+    task._higher_is_better = {"f1": True}
+
+    raw_metrics = {("f1", "none"): [(0, 0), (0, 0), (0, 0)]}
+    agg_metrics, _ = _compute_task_aggregations(task, raw_metrics, bootstrap_iters=50)
+
+    assert math.isnan(agg_metrics["f1,none"])
+    assert math.isnan(agg_metrics["f1_stderr,none"])
+
+
 if __name__ == "__main__":
     test_acc_mutual_info_slicing()
     test_acc_mutual_info_different_predictions()
