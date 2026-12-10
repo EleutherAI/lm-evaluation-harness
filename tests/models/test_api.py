@@ -1,6 +1,7 @@
 import asyncio
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -269,6 +270,71 @@ class DummyAsyncContextManager:
 
     async def __aexit__(self, exc_type, exc, tb):
         pass
+
+
+@pytest.mark.parametrize("num_concurrent", [1, 2], ids=["sync", "concurrent"])
+def test_local_completions_scores_batched_choices_in_request_order(
+    monkeypatch, num_concurrent
+):
+    tokenizer = SimpleNamespace(
+        encode=lambda text: [ord(word) for word in text.split()], eos_token=None
+    )
+    monkeypatch.setattr("lm_eval.utils.RemoteTokenizer", Mock(return_value=tokenizer))
+    api = LocalCompletionsAPI(
+        base_url="http://example.test/v1/completions",
+        model="test-model",
+        tokenizer_backend="remote",
+        num_concurrent=num_concurrent,
+        batch_size=2,
+        max_retries=1,
+    )
+    requests = [
+        Instance("loglikelihood", {}, (context, continuation), idx)
+        for idx, (context, continuation) in enumerate(
+            [("a", " b"), ("c d", " e f"), ("g h i", " j k")]
+        )
+    ]
+
+    def completion_response(_url, *, json, **_kwargs):
+        assert json["echo"] is True
+        assert json["logprobs"] == 1
+        choices = []
+        for index, prompt in enumerate(json["prompt"]):
+            echoed_logprobs = [-token / 100 for token in prompt[1:]]
+            top_logprobs = [
+                {"z": -0.01} if token == ord("e") else {chr(token): logprob}
+                for token, logprob in zip(prompt[1:], echoed_logprobs, strict=True)
+            ]
+            choices.append(
+                {
+                    "index": index,
+                    "logprobs": {
+                        "token_logprobs": [None, *echoed_logprobs, -9.0],
+                        "top_logprobs": [None, *top_logprobs, {"x": -9.0}],
+                    },
+                }
+            )
+        # Choice order can differ from the order of prompts sent in the batch.
+        body = {"choices": choices[::-1]}
+        if num_concurrent == 1:
+            return Mock(ok=True, json=Mock(return_value=body))
+        return DummyAsyncContextManager(
+            Mock(ok=True, json=AsyncMock(return_value=body))
+        )
+
+    post = Mock(side_effect=completion_response)
+    if num_concurrent == 1:
+        monkeypatch.setattr("lm_eval.models.api_models.requests.post", post)
+    else:
+        monkeypatch.setattr("lm_eval.models.api_models.ClientSession.post", post)
+
+    results = api.loglikelihood(requests, disable_tqdm=True)
+
+    assert [score for score, _ in results] == pytest.approx([-0.98, -2.03, -2.13])
+    assert [is_greedy for _, is_greedy in results] == [True, False, True]
+    assert sorted(
+        len(call.kwargs["json"]["prompt"]) for call in post.call_args_list
+    ) == [1, 2]
 
 
 @pytest.mark.parametrize(
