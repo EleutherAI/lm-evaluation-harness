@@ -163,6 +163,25 @@ Our final filter pipeline, "maj@8", does majority voting across the first 8 of t
 
 Thus, given the 64 responses from our LM on each document, we can report metrics on these responses in these 3 different ways, as defined by our filter pipelines.
 
+### Selecting the highest-scoring response
+
+Use `arg_max` when a task can rank the repeated responses to each document. Its `score_fn` takes one response and returns a numeric score. The filter keeps the first response with the highest score. As with `majority_vote`, follow it with `take_first` to pass the selected response to the metric.
+
+```yaml
+repeats: 8
+generation_kwargs:
+  do_sample: true
+  temperature: 0.2
+filter_list:
+  - name: best-of-8
+    filter:
+      - function: arg_max
+        score_fn: !function utils.score_response
+      - function: take_first
+```
+
+Define `score_response` in a `utils.py` file next to the task YAML.
+
 ### Adding a custom filter
 
 Just like adding a custom model with `register_model` decorator one is able to do the same with filters, for example
