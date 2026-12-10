@@ -219,7 +219,7 @@ class LocalChatCompletion(LocalCompletionsAPI):
             try:
                 tmp = [None] * len(out["choices"])
                 for choices in out["choices"]:
-                    content = choices["message"]["content"]
+                    content = choices["message"].get("content")
                     tmp[choices["index"]] = (
                         postprocess_generated_text(
                             content,
