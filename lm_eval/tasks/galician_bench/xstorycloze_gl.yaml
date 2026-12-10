@@ -1,5 +1,10 @@
 task: xstorycloze_gl
 dataset_path: proxectonos/xstorycloze_gl
+dataset_kwargs:
+  revision: 2105c4dcfc416865936582b122b84c58e143beb0
+  data_files:
+    train: XStoryCloze_train_gl.tsv
+    test: XStoryCloze_test_gl.tsv
 output_type: multiple_choice
 training_split: train
 validation_split: test
