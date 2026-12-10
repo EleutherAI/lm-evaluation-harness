@@ -345,17 +345,16 @@ class EvaluatorConfig:
         # limit must be a finite number greater than 0; values in (0, 1) are
         # percentages and are valid. The integer count passed to islice must not
         # exceed sys.maxsize.
-        if self.limit is not None:
-            if (
-                not isinstance(self.limit, (int, float))
-                or not math.isfinite(self.limit)
-                or self.limit <= 0
-                or int(self.limit) > sys.maxsize
-            ):
-                raise ValueError(
-                    f"--limit must be a finite number in (0, {sys.maxsize}], "
-                    f"got {self.limit!r}"
-                )
+        if self.limit is not None and (
+            not isinstance(self.limit, (int, float))
+            or not math.isfinite(self.limit)
+            or self.limit <= 0
+            or int(self.limit) > sys.maxsize
+        ):
+            raise ValueError(
+                f"--limit must be a finite number in (0, {sys.maxsize}], "
+                f"got {self.limit!r}"
+            )
 
         # num_fewshot may be unset (None), but must not be negative.
         if self.num_fewshot is not None and self.num_fewshot < 0:
@@ -413,7 +412,7 @@ class EvaluatorConfig:
             return
 
         if not isinstance(batch_size, str):
-            raise ValueError(msg)
+            raise TypeError(msg)
 
         value = batch_size.strip()
         self.batch_size = value
