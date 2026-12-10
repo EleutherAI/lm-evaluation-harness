@@ -96,9 +96,9 @@ def process_results(doc, results):
 
 
 ### Output parsing and answer selection taken from
-### https://github.com/MMMU-Benchmark/MMMU/blob/main/eval/utils/data_utils.py
+### https://github.com/MMMU-Benchmark/MMMU/blob/main/mmmu/utils/data_utils.py
 ### and
-### https://github.com/MMMU-Benchmark/MMMU/blob/main/eval/utils/eval_utils.py
+### https://github.com/MMMU-Benchmark/MMMU/blob/main/mmmu/utils/eval_utils.py
 
 
 # ----------- Process Multi-choice -------------
