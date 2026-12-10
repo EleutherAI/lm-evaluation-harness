@@ -178,6 +178,103 @@ def brier_score_fn(items):  # This is a passthrough function
     return items
 
 
+@register_aggregation("ece")
+def ece(items, n_bins: int = 10):
+    """Expected Calibration Error (ECE) for multiple choice tasks.
+
+    Top label ECE as in Guo et al. (2017), "On Calibration of Modern
+    Neural Networks": each item contributes its predicted class
+    (argmax of the probability vector) and its confidence (the largest
+    probability). Items are partitioned into `n_bins` bins of equal
+    width over confidence (bin ``m`` holds confidences in
+    ``[m / n_bins, (m + 1) / n_bins)``, with a confidence of exactly 1.0
+    assigned to the final bin), and ECE is the gap between accuracy and
+    mean confidence in each bin, weighted by bin size:
+
+        ECE = sum_m (|B_m| / N) * |acc(B_m) - conf(B_m)|
+
+    Items are ``(gold, predictions)`` pairs, the same shape consumed by
+    the ``brier_score`` aggregation. Rows may carry different numbers
+    of choices, since a task can supply a different number of choices
+    per document; confidence, predicted class and gold validity are
+    taken per row before binning. In ``Task.process_results`` the
+    predictions are the softmax over the raw per choice loglikelihoods
+    (``utils.softmax(lls)``), *not* length normalized: the argmax of the
+    vector is the prediction scored by ``acc``, not the one scored by
+    ``acc_norm``, so ECE measures the calibration of the probabilities
+    behind the ``acc`` prediction.
+
+    `gold` may be a list of acceptable indices (for tasks with more
+    than one acceptable target), in which case an item is correct when
+    the predicted class is among them. Elements of a list gold that
+    are not valid class indices are disregarded: ``process_results``
+    maps a target outside the choices to the -100 sentinel, and a list
+    holding no valid index after this screening is excluded, exactly
+    as a scalar gold that is not a valid class index is excluded; if
+    no valid items remain, returns NaN.
+
+    Lower is better
+    """
+    if len(items) == 0:
+        return float("nan")
+    gold, predictions = list(zip(*items, strict=True))
+
+    # Confidence, predicted class and correctness are taken per row
+    # before binning, so items may carry different numbers of choices:
+    # stacking the probability vectors into one array would fail on
+    # rows of unequal length, and a shared class count would screen
+    # gold indices against the wrong number of choices.
+    confidences = []
+    correct = []
+    for g, probs in zip(gold, predictions, strict=True):
+        probs = np.asarray(probs, dtype=float)
+        if probs.ndim != 1:
+            continue
+        num_classes = len(probs)
+        pred = int(probs.argmax())
+        if isinstance(g, (list, tuple)):
+            valid_gold = [
+                j
+                for j in g
+                if isinstance(j, (int, np.integer)) and 0 <= j < num_classes
+            ]
+            if valid_gold:
+                confidences.append(float(probs.max()))
+                correct.append(1.0 if pred in valid_gold else 0.0)
+        elif 0 <= g < num_classes:
+            confidences.append(float(probs.max()))
+            correct.append(1.0 if pred == g else 0.0)
+
+    if not confidences:
+        return float("nan")
+
+    confidences = np.asarray(confidences, dtype=float)
+    correct = np.asarray(correct, dtype=float)
+    n_items = len(confidences)
+
+    bin_index = np.minimum((confidences * n_bins).astype(int), n_bins - 1)
+    error = 0.0
+    for m in range(n_bins):
+        in_bin = bin_index == m
+        bin_size = int(in_bin.sum())
+        if bin_size == 0:
+            continue
+        bin_acc = correct[in_bin].mean()
+        bin_conf = confidences[in_bin].mean()
+        error += (bin_size / n_items) * abs(bin_acc - bin_conf)
+    return float(error)
+
+
+@register_metric(
+    metric="ece",
+    higher_is_better=False,
+    output_type=["multiple_choice"],
+    aggregation="ece",
+)
+def ece_fn(items):  # This is a passthrough function
+    return items
+
+
 @register_metric(
     metric="acc",
     higher_is_better=True,

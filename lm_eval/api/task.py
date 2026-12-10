@@ -1564,6 +1564,7 @@ class ConfigurableTask(Task):
                     if "brier_score" in use_metric
                     else {}
                 ),
+                **({"ece": (gold, prob_norm)} if "ece" in use_metric else {}),
                 **({"likelihood": (gold, lls)} if "likelihood" in use_metric else {}),
             }
 
