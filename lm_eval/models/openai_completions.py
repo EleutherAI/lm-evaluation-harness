@@ -371,13 +371,33 @@ class OpenAIChatCompletion(LocalChatCompletion):
 class AzureOpenaiChatCompletionsLM(OpenAIChatCompletion):
     def __init__(
         self,
-        model: str = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME"),
-        base_url: str = os.getenv("AZURE_OPENAI_ENDPOINT"),
-        api_version: str = os.getenv("AZURE_OPENAI_API_VERSION", "2025-03-01-preview"),
+        model: str | None = None,
+        base_url: str | None = None,
+        api_version: str | None = None,
         truncate: bool = False,
         **kwargs,
     ) -> None:
-        super().__init__()
+        model = (
+            model
+            or kwargs.pop("pretrained", None)
+            or os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME")
+        )
+        base_url = base_url or os.getenv("AZURE_OPENAI_ENDPOINT")
+        api_version = api_version or os.getenv(
+            "AZURE_OPENAI_API_VERSION", "2025-03-01-preview"
+        )
+        if not model or not base_url:
+            raise ValueError(
+                "Azure chat requires a deployment name and endpoint. Pass model and "
+                "base_url, or set AZURE_OPENAI_DEPLOYMENT_NAME and AZURE_OPENAI_ENDPOINT."
+            )
+        completion_url = (
+            f"{base_url.rstrip('/')}/openai/deployments/{model}/chat/completions"
+            f"?api-version={api_version}"
+        )
+        super().__init__(
+            model=model, base_url=completion_url, truncate=truncate, **kwargs
+        )
         try:
             import openai
         except ModuleNotFoundError as exc:
@@ -385,12 +405,14 @@ class AzureOpenaiChatCompletionsLM(OpenAIChatCompletion):
                 "attempted to use 'openai' LM type, but package `openai` or `tiktoken` are not installed. \
     please install these via `pip install lm-eval[openai]` or `pip install -e .[openai]`",
             ) from exc
-        self.model = model
-        self.base_url = f"{base_url}/openai/deployments/{model}/chat/completions?api-version={api_version}"
         self.truncate = truncate
         self.client = openai.AzureOpenAI(
             azure_endpoint=base_url, api_version=api_version, api_key=self.api_key
         )
+
+    @cached_property
+    def header(self) -> dict:
+        return self._header or {"api-key": self.api_key}
 
     @cached_property
     def api_key(self):
