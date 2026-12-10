@@ -1,4 +1,25 @@
 import re
+from pathlib import Path
+
+import datasets
+
+
+def load_wikitext(data_file, cache_dir=None, **metadata):
+    """Load the original WikiText-35 splits without executing a Hub script."""
+    data_dir = Path(datasets.DownloadManager().download_and_extract(data_file))
+    # The original script yields each line, including blank lines and newlines.
+    # Extract first: datasets 4.0 cannot resolve chained zip:// data_files URLs.
+    return datasets.load_dataset(
+        "text",
+        data_files={
+            "train": str(data_dir / "wiki.train.tokens"),
+            "validation": str(data_dir / "wiki.valid.tokens"),
+            "test": str(data_dir / "wiki.test.tokens"),
+        },
+        sample_by="line",
+        keep_linebreaks=True,
+        cache_dir=cache_dir,
+    ).rename_column("text", "paragraph")
 
 
 def wikitext_detokenizer(doc):
