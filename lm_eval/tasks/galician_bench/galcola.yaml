@@ -1,5 +1,11 @@
 task: galcola
 dataset_path: proxectonos/galcola
+dataset_kwargs:
+  revision: 93093b749d2bf5a2206363dd6609baff3f34db45
+  data_files:
+    train: train.tsv
+    validation: val.tsv
+    test: test.tsv
 output_type: multiple_choice
 training_split: train
 validation_split: validation

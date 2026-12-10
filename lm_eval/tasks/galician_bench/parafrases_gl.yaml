@@ -1,5 +1,11 @@
 task: parafrases_gl
 dataset_path: proxectonos/parafrases_gl
+dataset_kwargs:
+  revision: 4d7bd83183ae23ebfb91119895e7eef6f3f86342
+  data_files:
+    train: train.tsv
+    validation: val.tsv
+    test: test.tsv
 dataset_name: null
 training_split: train
 validation_split: validation
