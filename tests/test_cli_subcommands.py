@@ -807,6 +807,103 @@ class TestEvaluatorConfigFromCLI:
         with pytest.raises(ValueError, match="output_path"):
             EvaluatorConfig.from_cli(ns)
 
+    @pytest.mark.parametrize("limit", [-1, 0])
+    def test_non_positive_limit_rejected(self, limit):
+        """Test that --limit <= 0 is rejected."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], limit=limit)
+
+        with pytest.raises(ValueError, match="--limit"):
+            EvaluatorConfig.from_cli(ns)
+
+    @pytest.mark.parametrize("limit", [0.5, 1, 100])
+    def test_positive_limit_accepted(self, limit):
+        """Test that positive and fractional --limit values are accepted."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], limit=limit)
+
+        cfg = EvaluatorConfig.from_cli(ns)
+        assert cfg.limit == limit
+
+    def test_limit_larger_than_sys_maxsize_rejected(self):
+        """Test that a finite --limit too large for islice is rejected."""
+        import sys
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], limit=float(sys.maxsize) + 1)
+
+        with pytest.raises(ValueError, match="--limit"):
+            EvaluatorConfig.from_cli(ns)
+
+    @pytest.mark.parametrize(
+        ("batch_size", "expected"),
+        [(" auto", "auto"), (" auto:5", "auto:5"), (" 5 ", "5")],
+    )
+    def test_batch_size_whitespace_normalized(self, batch_size, expected):
+        """Test that string --batch_size values are stripped during validation."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], batch_size=batch_size)
+
+        cfg = EvaluatorConfig.from_cli(ns)
+        assert cfg.batch_size == expected
+
+    @pytest.mark.parametrize("batch_size", [0, -1, "0", "-1", "auto:0", "nope"])
+    def test_invalid_batch_size_rejected(self, batch_size):
+        """Test that non-positive and malformed --batch_size values are rejected."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], batch_size=batch_size)
+
+        with pytest.raises(ValueError, match="--batch_size"):
+            EvaluatorConfig.from_cli(ns)
+
+    @pytest.mark.parametrize("batch_size", [1, "auto", "auto:5"])
+    def test_valid_batch_size_accepted(self, batch_size):
+        """Test that supported --batch_size forms are still accepted."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], batch_size=batch_size)
+
+        cfg = EvaluatorConfig.from_cli(ns)
+        assert cfg.batch_size == batch_size
+
+    def test_negative_num_fewshot_rejected(self):
+        """Test that a negative --num_fewshot is rejected."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], num_fewshot=-1)
+
+        with pytest.raises(ValueError, match="--num_fewshot"):
+            EvaluatorConfig.from_cli(ns)
+
+    def test_zero_num_fewshot_accepted(self):
+        """Test that --num_fewshot 0 is accepted."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        ns = Namespace(tasks=["hellaswag"], num_fewshot=0)
+
+        cfg = EvaluatorConfig.from_cli(ns)
+        assert cfg.num_fewshot == 0
+
 
 class TestCLIUtils:
     """Test CLI utility functions."""
