@@ -41,6 +41,10 @@ Homepage: https://github.com/google/BIG-bench
 * `task_name`: `1-sentence description of what this particular task does`
 * `task_name2`: ...
 
+### Changelog
+
+- version 2.0 (2026-Dec-10), `bigbench_generate_until` tasks: `exact_match` ignores whitespace around the generation, so an answer that starts with the space the prompt format puts before targets (`" 5"` for `"5"`) is no longer scored as wrong. Results differ from version 1.0.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:

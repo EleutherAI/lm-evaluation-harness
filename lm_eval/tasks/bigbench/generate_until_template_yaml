@@ -14,5 +14,10 @@ metric_list:
     aggregation: mean
     higher_is_better: true
     ignore_punctuation: true
+    # The prompt format puts target_delimiter (" ") before every answer, so a
+    # generation starts with that space (" 5" for the target "5").
+    regexes_to_ignore:
+      - "^\\s+"
+      - "\\s+$"
 metadata:
-  version: 1.0
+  version: 2.0
