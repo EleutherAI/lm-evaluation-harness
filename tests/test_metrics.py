@@ -274,6 +274,167 @@ def test_chrfpp_perfect_match():
     assert chrfpp(items) == 100.0
 
 
+def test_f1_score_degenerate_and_empty_return_nan():
+    """Return NaN from f1_score when the positive class is absent in golds and preds or items is empty."""
+    import math
+
+    from lm_eval.api.metrics import f1_score
+
+    assert math.isnan(f1_score([(0, 0), (0, 0), (0, 0)]))
+    assert math.isnan(f1_score([(False, False), (False, False)]))
+    assert math.isnan(f1_score([]))
+    assert math.isnan(f1_score(iter([])))
+
+
+def test_f1_score_non_degenerate_preserved():
+    """Preserve 0.0 and valid f1_score values when positive labels or predictions exist."""
+    import pytest
+
+    from lm_eval.api.metrics import f1_score
+
+    assert f1_score([(1, 0), (1, 0)]) == 0.0
+    assert f1_score([(0, 1), (0, 1)]) == 0.0
+    assert f1_score([(1, 1), (1, 1)]) == 1.0
+    assert f1_score([(0, 0), (1, 1), (1, 0), (0, 1)]) == pytest.approx(0.5)
+
+
+def test_matthews_corrcoef_degenerate_and_empty_return_nan():
+    """Return NaN from matthews_corrcoef when gold labels are unanimous or items is empty."""
+    import math
+
+    from lm_eval.api.metrics import matthews_corrcoef
+
+    assert math.isnan(matthews_corrcoef([(0, 0), (0, 0), (0, 0)]))
+    assert math.isnan(matthews_corrcoef([(1, 1), (1, 1), (1, 1)]))
+    assert math.isnan(matthews_corrcoef([(0, 0), (0, 1), (0, 0)]))
+    assert math.isnan(matthews_corrcoef([]))
+    assert math.isnan(matthews_corrcoef(iter([])))
+
+
+def test_matthews_corrcoef_non_degenerate_preserved():
+    """Keep 0.0 for constant predictions on non-degenerate golds and exact matthews_corrcoef scores otherwise."""
+    import pytest
+
+    from lm_eval.api.metrics import matthews_corrcoef
+
+    assert matthews_corrcoef([(0, 0), (1, 0), (0, 0), (1, 0)]) == 0.0
+    assert matthews_corrcoef([(0, 0), (1, 1), (0, 0), (1, 1)]) == pytest.approx(1.0)
+    assert matthews_corrcoef([(0, 1), (1, 0), (0, 1), (1, 0)]) == pytest.approx(-1.0)
+
+
+def test_bootstrap_stderr_handles_degenerate_and_partial_nan(monkeypatch):
+    """Return NaN when all bootstrap replicates are undefined and ignore occasional undefined resamples."""
+    import math
+
+    from lm_eval.api.metrics import bootstrap_stderr, f1_score, matthews_corrcoef
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    degenerate = [(0, 0), (0, 0), (0, 0)]
+    assert math.isnan(bootstrap_stderr(f1_score, degenerate, iters=50))
+    assert math.isnan(bootstrap_stderr(matthews_corrcoef, degenerate, iters=50))
+
+    # Small imbalanced slice where some bootstrap draws omit the minority class
+    imbalanced = [(0, 0)] * 8 + [(1, 1), (1, 0)]
+    f1_se = bootstrap_stderr(f1_score, imbalanced, iters=200)
+    mcc_se = bootstrap_stderr(matthews_corrcoef, imbalanced, iters=200)
+    assert math.isfinite(f1_se) and f1_se > 0.0
+    assert math.isfinite(mcc_se) and mcc_se > 0.0
+
+
+def test_f1_score_sklearn_lt_1_3_fallback(monkeypatch):
+    """Exercise cached sklearn < 1.3 fallback and re-raise unrelated ValueErrors."""
+    import math
+
+    import pytest
+    import sklearn.metrics
+
+    from lm_eval.api import metrics
+
+    real_f1 = sklearn.metrics.f1_score
+    nan_attempts = 0
+
+    def legacy_f1(y_true, y_pred, *, zero_division="warn", **kwargs):
+        nonlocal nan_attempts
+        if isinstance(zero_division, float) and math.isnan(zero_division):
+            nan_attempts += 1
+            raise ValueError(
+                "The 'zero_division' parameter of f1_score must be a str among {'warn'} or an int in {0, 1}."
+            )
+        return real_f1(y_true, y_pred, zero_division=zero_division, **kwargs)
+
+    monkeypatch.setattr(metrics, "_SKLEARN_SUPPORTS_NAN_ZERO_DIVISION", None)
+    monkeypatch.setattr(sklearn.metrics, "f1_score", legacy_f1)
+
+    assert math.isnan(metrics.f1_score([(0, 0), (0, 0)]))
+    assert metrics.f1_score([(1, 0), (1, 0)]) == 0.0
+    assert nan_attempts == 1
+    assert metrics._SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is False
+    with pytest.raises(ValueError, match="pos_label=1"):
+        metrics.f1_score([("a", "a"), ("b", "b")])
+
+    # Unrelated ValueErrors must propagate without poisoning the cache.
+    def raise_invalid_label(*args, **kwargs):
+        raise ValueError("pos_label=1 is not a valid label")
+
+    monkeypatch.setattr(metrics, "_SKLEARN_SUPPORTS_NAN_ZERO_DIVISION", None)
+    monkeypatch.setattr(sklearn.metrics, "f1_score", raise_invalid_label)
+    with pytest.raises(ValueError, match="pos_label=1"):
+        metrics.f1_score([("a", "a"), ("b", "b")])
+    assert metrics._SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is None
+
+
+def test_bootstrap_stderr_single_valid_replicate_returns_nan(monkeypatch):
+    """Return NaN instead of raising ZeroDivisionError when only one valid replicate exists."""
+    import math
+
+    from lm_eval.api import metrics
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+    monkeypatch.setattr(
+        metrics,
+        "_bootstrap_internal_no_mp",
+        lambda f, xs, iters: [0.5, float("nan"), float("nan")],
+    )
+
+    assert math.isnan(metrics.bootstrap_stderr(metrics.f1_score, [(0, 0)], iters=3))
+
+
+def test_task_aggregation_degenerate_f1_reports_nan(monkeypatch):
+    """End-to-end task aggregation on a degenerate slice reports NaN for both f1 and f1_stderr."""
+    import json
+    import math
+
+    from lm_eval.api.metrics import f1_score
+    from lm_eval.evaluator_utils import _compute_task_aggregations
+    from lm_eval.utils import handle_non_serializable, make_table
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    task = MockConfigurableTask()
+    task._aggregation_list = {"f1": f1_score}
+    task._higher_is_better = {"f1": True}
+
+    raw_metrics = {("f1", "none"): [(0, 0), (0, 0), (0, 0)]}
+    agg_metrics, _ = _compute_task_aggregations(task, raw_metrics, bootstrap_iters=50)
+
+    assert math.isnan(agg_metrics["f1,none"])
+    assert math.isnan(agg_metrics["f1_stderr,none"])
+
+    result_dict = {
+        "results": {"test_f1": agg_metrics},
+        "versions": {"test_f1": 1},
+        "n-shot": {"test_f1": 0},
+        "higher_is_better": {"test_f1": {"f1": True}},
+    }
+    table = make_table(result_dict)
+    assert "f1" in table and "nan" in table.lower()
+
+    parsed = json.loads(json.dumps(result_dict, default=handle_non_serializable))
+    assert math.isnan(parsed["results"]["test_f1"]["f1,none"])
+    assert math.isnan(parsed["results"]["test_f1"]["f1_stderr,none"])
+
+
 if __name__ == "__main__":
     test_acc_mutual_info_slicing()
     test_acc_mutual_info_different_predictions()
