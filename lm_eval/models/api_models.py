@@ -205,6 +205,7 @@ class TemplateAPI(TemplateLM):
 
                     self.tokenizer = transformers.AutoTokenizer.from_pretrained(
                         self.tokenizer or self.model,
+                        add_bos_token=self.add_bos_token,
                         trust_remote_code=trust_remote_code,
                         revision=revision,
                         use_fast=use_fast_tokenizer,
@@ -247,6 +248,7 @@ class TemplateAPI(TemplateLM):
                 assert isinstance(tokenizer, str), "tokenizer must be a string"
                 self.tokenizer = transformers.AutoTokenizer.from_pretrained(
                     tokenizer,
+                    add_bos_token=self.add_bos_token,
                     trust_remote_code=trust_remote_code,
                     revision=revision,
                     use_fast=use_fast_tokenizer,
