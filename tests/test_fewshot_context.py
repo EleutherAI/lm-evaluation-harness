@@ -249,6 +249,30 @@ class TestBuildQaTurn:
 
         assert msgs[1].content == "first"
 
+    def test_answer_as_list_of_indices(self, task):
+        """A list of answer indices indexes into choices (WebQuestions / AGIEval)."""
+        msgs = ConfigurableTask.build_qa_turn(
+            task,
+            q="Where?",
+            c=["Paris", "France"],
+            a=[0, 1],
+            tgt_delim=" ",
+            few_delim="\n\n",
+        )
+
+        assert len(msgs) == 2
+        assert msgs[1].role == "assistant"
+        assert msgs[1].content == "Paris"
+        assert messages_to_text(msgs) == "Where? Paris\n\n"
+
+    def test_empty_list_answer_means_no_answer(self, task):
+        """An empty target list renders the same as having no answer."""
+        msgs = ConfigurableTask.build_qa_turn(task, q="Question?", a=[])
+
+        assert len(msgs) == 1
+        assert msgs[0].role == "user"
+        assert messages_to_text(msgs) == "Question?"
+
     def test_gen_prefix_without_answer(self, task):
         """gen_prefix adds assistant message when no answer."""
         msgs = ConfigurableTask.build_qa_turn(
