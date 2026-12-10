@@ -209,8 +209,10 @@ class MultiChoiceRegexFilter(RegexFilter):
             choices = doc["choices"]
             for c in choices:
                 m = filter_ignores(c.strip())
-                fallback_regexes.append(f"{re.escape(m)}")
-                choice_to_alpha[m] = f"({next_alpha})"
+                # An empty alternative can match before any real choice text.
+                if m.strip():
+                    fallback_regexes.append(re.escape(m))
+                    choice_to_alpha[m] = f"({next_alpha})"
 
                 without_paren_fallback_regexes.append(next_alpha)
                 without_paren_to_target[next_alpha] = f"({next_alpha})"
@@ -220,8 +222,10 @@ class MultiChoiceRegexFilter(RegexFilter):
             # choice can't shadow it: regex alternation is leftmost-wins, so without this
             # "Guilty" would match inside "Guilty of Romance". choice_to_alpha is keyed by
             # the choice text, so branch order does not affect the letter assignment.
-            fallback_regex = re.compile(
-                "|".join(sorted(fallback_regexes, key=len, reverse=True))
+            fallback_regex = (
+                re.compile("|".join(sorted(fallback_regexes, key=len, reverse=True)))
+                if fallback_regexes
+                else None
             )
             without_paren_fallback_regex = "|".join(without_paren_fallback_regexes)
             without_paren_fallback_regex = re.compile(
@@ -231,14 +235,14 @@ class MultiChoiceRegexFilter(RegexFilter):
             filtered = []
             for resp in r:
                 match = find_match(self.regex, resp)
-                if not match:
+                if not match and fallback_regex is not None:
                     match = find_match(
                         fallback_regex, filter_ignores(resp), choice_to_alpha
                     )
-                    if not match:
-                        match = find_match(
-                            without_paren_fallback_regex, resp, without_paren_to_target
-                        )
+                if not match:
+                    match = find_match(
+                        without_paren_fallback_regex, resp, without_paren_to_target
+                    )
                 if not match:
                     match = self.fallback
                 filtered.append(match)
