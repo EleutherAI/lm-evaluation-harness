@@ -27,6 +27,8 @@ import numpy as np
 from packaging.version import parse as parse_version
 from tqdm import tqdm
 
+from lm_eval.tasks.ruler.common_utils import warn_on_pool_exhaustion
+
 
 try:
     import nltk
@@ -230,11 +232,13 @@ def generate_samples(
     incremental: int = 500,
     remove_newline_tab: bool = False,
     random_seed: int = 42,
+    task_name: str = "niah",
 ) -> list[dict]:
     assert TOKENIZER is not None, "TOKENIZER is not defined."
     num_needle_k = max(num_needle_k, num_needle_q)
     num_needles = num_needle_k * num_needle_v
     write_jsons = []
+    exhausted_lengths = []
     skipped = 0
     last_skip_reason = None
 
@@ -332,6 +336,8 @@ def generate_samples(
             last_skip_reason = last_error
             continue
         input_text, answer, query, length = sample
+        if type_haystack == "essay" and used_haystack >= len(haystack):
+            exhausted_lengths.append(length)
 
         if remove_newline_tab:
             input_text = " ".join(
@@ -377,6 +383,7 @@ def generate_samples(
             f"template, {num_needles} needle(s) and {tokens_to_generate} generated "
             f"tokens. Raise `max_seq_lengths` for this task."
         )
+    warn_on_pool_exhaustion(task_name, max_seq_length, exhausted_lengths)
     return write_jsons
 
 

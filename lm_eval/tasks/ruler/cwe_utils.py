@@ -22,6 +22,7 @@ from lm_eval.tasks.ruler.common_utils import (
     DEFAULT_SEQ_LENGTHS,
     get_tokenizer,
     resolve_tokenizer_name,
+    warn_on_pool_exhaustion,
 )
 
 
@@ -93,6 +94,7 @@ def sys_word_pair_random(
 ):
     assert tokenizer is not None, "Tokenizer is not provided."
     write_jsons = []
+    exhausted_lengths = []
 
     # Find the perfect num_words
     num_words = incremental
@@ -143,6 +145,9 @@ def sys_word_pair_random(
                 if used_words > incremental:
                     used_words -= incremental
 
+        if used_words == len(WORDS):
+            exhausted_lengths.append(length)
+
         if remove_newline_tab:
             input_text = " ".join(
                 input_text.replace("\n", " ").replace("\t", " ").strip().split()
@@ -164,6 +169,7 @@ def sys_word_pair_random(
         }
         write_jsons.append(formatted_output)
 
+    warn_on_pool_exhaustion("ruler_cwe", max_seq_length, exhausted_lengths)
     return write_jsons
 
 
