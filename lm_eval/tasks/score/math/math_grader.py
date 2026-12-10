@@ -414,6 +414,14 @@ def math_equal(
 
     try:  # 1. numerical equal
         if is_digit(prediction)[0] and is_digit(reference)[0]:
+            # integers must match exactly; tolerance only applies to floats
+            # shortcut: compared as floats, so ints above 2**53 can still collide
+            int_re = r"-?\d+"
+            if all(
+                re.fullmatch(int_re, re.sub(r"\{,\}|,", "", str(x)).strip())
+                for x in (prediction, reference)
+            ):
+                tolerance = 0
             prediction = is_digit(prediction)[1]
             reference = is_digit(reference)[1]
             # number questions
