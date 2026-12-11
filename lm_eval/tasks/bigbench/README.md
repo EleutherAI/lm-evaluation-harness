@@ -43,7 +43,7 @@ Homepage: https://github.com/google/BIG-bench
 
 ### Changelog
 
-- version 2.0 (2026-Dec-10), `bigbench_generate_until` tasks: `exact_match` ignores whitespace around the generation, so an answer that starts with the space the prompt format puts before targets (`" 5"` for `"5"`) is no longer scored as wrong. Results differ from version 1.0.
+- version 2.0 (2026-Dec-10), `bigbench_generate_until` tasks: `exact_match` ignores whitespace around the generation, so an answer that starts with the space the prompt format puts before targets (`" 5"` for `"5"`) is no longer scored as wrong. `bigbench_dyck_languages_generate_until` keeps punctuation in `exact_match`, since its targets are closing brackets only (`"] }"`) and ignoring punctuation would let any answer with the same number of brackets match. Results differ from version 1.0.
 
 ### Checklist
 

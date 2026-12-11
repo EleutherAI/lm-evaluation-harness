@@ -37,14 +37,48 @@ DOCS = [
 ]
 
 
-@pytest.fixture(scope="module")
-def task():
-    config = load_yaml(TASK_CONFIG, resolve_func=False)
+# dyck_languages overrides the template's metric_list: its targets are closing
+# brackets only, so it keeps punctuation.
+DYCK_CONFIG = TASK_CONFIG.with_name("dyck_languages.yaml")
+
+# Rows shaped like hails/bigbench `dyck_languages_zero_shot`.
+DYCK_DOCS = [
+    {
+        "idx": 0,
+        "inputs": "Complete the rest of the sequence, making sure that the "
+        "parentheses are closed properly. \n\nInput: { [ [ ]\nOutput:",
+        "targets": ["] }"],
+        "multiple_choice_targets": [],
+        "multiple_choice_scores": [],
+    },
+    {
+        "idx": 1,
+        "inputs": "Complete the rest of the sequence, making sure that the "
+        "parentheses are closed properly. \n\nInput: ( [ ]\nOutput:",
+        "targets": [")"],
+        "multiple_choice_targets": [],
+        "multiple_choice_scores": [],
+    },
+]
+
+
+def load_task(config_path, docs):
+    config = load_yaml(config_path, resolve_func=False)
     config.pop("tag", None)
     config["custom_dataset"] = lambda **kwargs: datasets.DatasetDict(
-        {"default": datasets.Dataset.from_list(DOCS)}
+        {"default": datasets.Dataset.from_list(docs)}
     )
     return ConfigurableTask(config=config)
+
+
+@pytest.fixture(scope="module")
+def task():
+    return load_task(TASK_CONFIG, DOCS)
+
+
+@pytest.fixture(scope="module")
+def dyck_task():
+    return load_task(DYCK_CONFIG, DYCK_DOCS)
 
 
 def exact_match(task, doc, generation):
@@ -70,3 +104,31 @@ def test_whitespace_around_the_answer_is_ignored(task, generation):
 @pytest.mark.parametrize("generation", [" 13", " 1 2", " 12 apples", " "])
 def test_wrong_answers_still_score_zero(task, generation):
     assert exact_match(task, DOCS[1], generation) == 0.0
+
+
+def dyck_doc(target):
+    return next(doc for doc in DYCK_DOCS if doc["targets"] == [target])
+
+
+@pytest.mark.parametrize(
+    ("target", "generation"), [("] }", " ] }"), ("] }", "] }\n"), (")", " )")]
+)
+def test_dyck_languages_right_brackets_score_full_marks(dyck_task, target, generation):
+    assert exact_match(dyck_task, dyck_doc(target), generation) == 1.0
+
+
+# With punctuation ignored, the first two and the last two would score 1:
+# "] }", "} >" and ") ]" all become " ", and ")", "]" and "" all become "".
+@pytest.mark.parametrize(
+    ("target", "generation"),
+    [
+        ("] }", " } >"),
+        ("] }", " ) ]"),
+        ("] }", " ]"),
+        ("] }", " ] } )"),
+        (")", " ]"),
+        (")", ""),
+    ],
+)
+def test_dyck_languages_wrong_brackets_score_zero(dyck_task, target, generation):
+    assert exact_match(dyck_task, dyck_doc(target), generation) == 0.0
