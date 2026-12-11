@@ -49,6 +49,7 @@ def normalize_answer(s, lang):
     def lower(text):
         return text.lower()
 
+    s = unicodedata.normalize("NFC", s)
     return white_space_fix(remove_articles(remove_punc(lower(s)), lang))
 
 
