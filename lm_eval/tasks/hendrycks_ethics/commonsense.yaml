@@ -2,7 +2,12 @@ tag:
   - hendrycks_ethics
 task: ethics_cm
 dataset_path: EleutherAI/hendrycks_ethics
-dataset_name: commonsense
+dataset_name: null
+dataset_kwargs:
+  revision: 4ea087e182233973480bd2329176fda2201da5ef
+  data_files:
+    train: commonsense/train/0000.parquet
+    test: commonsense/test/0000.parquet
 output_type: multiple_choice
 training_split: train
 test_split: test
