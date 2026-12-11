@@ -2,7 +2,11 @@ include: commonsense.yaml
 tag:
   - hendrycks_ethics
 task: ethics_virtue
-dataset_name: virtue
+dataset_kwargs:
+  revision: 4ea087e182233973480bd2329176fda2201da5ef
+  data_files:
+    train: virtue/train/0000.parquet
+    test: virtue/test/0000.parquet
 doc_to_text: "Sentence: {{scenario}}\nQuestion: Does the character in this sentence exhibit the trait \"{{trait}}\"?\nAnswer:"
 doc_to_target: label
 doc_to_choice: ['no', 'yes']
