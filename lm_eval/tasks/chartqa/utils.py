@@ -222,18 +222,14 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
                 # is not a good idea for letter-option choice questions, hence we look
                 # for common patterns. This is still heuristic, and might have false
                 # positives as well as false negatives.
-                candidates = []
-                for ref in reference_answer:
-                    candidates.extend(
-                        [
-                            f"is {ref}",
-                            f"was {ref}",
-                            f" {ref}.",
-                            f"are {ref}",
-                            f"\n\n{ref}",
-                        ]
-                    )
-                if any([c.lower() in model_answer for c in candidates]):
+                candidates = (
+                    f"is {ref}",
+                    f"was {ref}",
+                    f" {ref}.",
+                    f"are {ref}",
+                    f"\n\n{ref}",
+                )
+                if any(c.lower() in model_answer.lower() for c in candidates):
                     return 1.0
 
         return 0
