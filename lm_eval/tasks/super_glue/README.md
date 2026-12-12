@@ -87,3 +87,5 @@ If other tasks on this dataset are already supported:
 * `multirc` v3.0 (2026-12-09, PR #4229): fixed inverted gold labels. Before 3.0, a correct candidate answer was scored against "Is the answer correct? no" and an incorrect one against "Is the answer correct? yes", so a model was rewarded for the wrong judgement.
   * Cause: the dataset label is `1` when the candidate answer is correct and it indexes `doc_to_choice`, but the choices were listed `yes` then `no`. They are now listed `no` then `yes`.
   * Effect: every `multirc` score from lm_eval v0.4.0 up to (not including) task version 3.0 is inverted. The corrected score is `1 - acc`. Do not mix pre-3.0 and 3.0 numbers in a comparison.
+
+* `super_glue-cb-t5-prompt` v1.0 follows [T5's label mapping](https://github.com/google-research/text-to-text-transfer-transformer/blob/42909aa15d1fbd16c69333aa474a00ae8ed9fde4/t5/data/postprocessors.py#L41-L49) for macro-F1. Unrecognized predictions count as misses for the gold class. Version 0.0 treated them as `entailment`. Exact match still ignores case and punctuation.
