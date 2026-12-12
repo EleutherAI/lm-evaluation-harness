@@ -1,7 +1,12 @@
 task: ja_leaderboard_jcommonsenseqa
 
-dataset_path: Rakuten/JGLUE
-dataset_name: JCommonsenseQA
+# Rakuten/JGLUE only ships a loading script, which `datasets` no longer runs. Read the
+# same v1.2.0 files the script downloads.
+dataset_path: json
+dataset_kwargs:
+  data_files:
+    train: https://raw.githubusercontent.com/yahoojapan/JGLUE/refs/tags/v1.2.0/datasets/jcommonsenseqa-v1.2/train-v1.2.json
+    validation: https://raw.githubusercontent.com/yahoojapan/JGLUE/refs/tags/v1.2.0/datasets/jcommonsenseqa-v1.2/valid-v1.2.json
 training_split: train
 validation_split: validation
 test_split: null
