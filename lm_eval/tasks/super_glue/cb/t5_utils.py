@@ -1,17 +1,13 @@
-def mean_3class_f1(predictions, references):  # This is a passthrough function
-    string_label = ["entailment", "contradiction", "neutral"]
-    predictions = (
-        string_label.index(predictions[0]) if predictions[0] in string_label else 0
-    )
-    references = string_label.index(references[0])
-
-    return (predictions, references)
+def mean_3class_f1(predictions, references):
+    labels = ["entailment", "contradiction", "neutral"]
+    # T5 uses -1 for unrecognized predictions, outside the three scored classes.
+    prediction = labels.index(predictions[0]) if predictions[0] in labels else -1
+    return prediction, labels.index(references[0])
 
 
 def agg_mean_3class_f1(items):
-    predictions, references = zip(*items)
-
-    """Computes the unweighted average of the F1 per class."""
+    """Compute the unweighted average of the F1 per class."""
+    predictions, references = zip(*items, strict=True)
     metric_str = "fbeta_score"
     metric_fn_kwargs = {
         "beta": 1,
