@@ -65,4 +65,5 @@ def test_brier_score_stderr():
 
     per_doc = [metrics.brier_score([item]) for item in items]
     expected = metrics.mean_stderr(per_doc)
-    assert stderr_fn(items) == pytest.approx(expected, rel=0.05)
+    # Closed form, so it matches exactly rather than within sampling noise.
+    assert stderr_fn(items) == pytest.approx(expected, rel=1e-12)

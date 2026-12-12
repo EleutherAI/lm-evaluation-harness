@@ -153,8 +153,7 @@ def ter(items):
     return sacrebleu.corpus_ter(preds, refs).score
 
 
-@register_aggregation("brier_score")
-def brier_score(items):  # This is a passthrough function
+def _brier_per_doc(items):
     gold, predictions = list(zip(*items))
     # Docs may have different numbers of choices (e.g. ARC mixes 3-, 4- and
     # 5-option questions), so score each doc against a one-hot vector of its
@@ -165,7 +164,18 @@ def brier_score(items):  # This is a passthrough function
         gold_one_hot = np.zeros(len(pred))
         gold_one_hot[g] = 1.0
         scores.append(np.sum((pred - gold_one_hot) ** 2))
-    return np.mean(scores)
+    return scores
+
+
+@register_aggregation("brier_score")
+def brier_score(items):  # This is a passthrough function
+    return np.mean(_brier_per_doc(items))
+
+
+def brier_score_stderr(items):
+    # The Brier score is a plain mean of per-document scores, so its standard
+    # error has a closed form and needs no bootstrap.
+    return mean_stderr(_brier_per_doc(items))
 
 
 @register_metric(
@@ -614,7 +624,6 @@ def stderr_for_metric(
         perplexity,
         weighted_perplexity,
         bits_per_byte,
-        brier_score,
         bleu,
         chrf,
         chrfpp,
@@ -625,7 +634,11 @@ def stderr_for_metric(
     if bootstrap_iters > 1 and metric in bootstrappable:
         return lambda x: bootstrap_stderr(metric, x, iters=bootstrap_iters)
 
-    stderr = {mean: mean_stderr, acc_all: acc_all_stderr}
+    stderr = {
+        mean: mean_stderr,
+        acc_all: acc_all_stderr,
+        brier_score: brier_score_stderr,
+    }
 
     return stderr.get(metric, None)
 
