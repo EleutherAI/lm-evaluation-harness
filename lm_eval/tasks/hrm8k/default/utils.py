@@ -111,7 +111,9 @@ def parse_math_answer(raw_string):
         return retval
 
     def get_answer_with_dollar_sign(s):
-        first_pattern = r"\$(.*)\$"
+        # Shortest span between dollar signs, so that two spans on one line
+        # ("$12$ and $14$") are read as two spans, and $$...$$ as one.
+        first_pattern = r"\$+(.*?)\$+"
         last_match = None
         matches = re.findall(first_pattern, s)
         if matches:

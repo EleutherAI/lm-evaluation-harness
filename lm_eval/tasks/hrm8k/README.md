@@ -56,3 +56,4 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 - 2025-07-22: v1.1: increased `max_gen_toks` to 2048
+- 2026-12-12: v1.2: an answer in dollar signs is the last `$...$` span; two spans on one line were read as one
