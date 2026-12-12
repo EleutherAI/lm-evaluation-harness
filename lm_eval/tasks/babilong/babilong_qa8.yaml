@@ -1,6 +1,9 @@
 include: _babilong_common_yaml
 task: babilong_qa8
 test_split: qa8
+process_results: !function common_utils.process_results_qa8
+metadata:
+  version: 0.1
 custom_dataset: !function common_utils.load_dataset
 dataset_kwargs:
   qa_split: qa8
