@@ -116,3 +116,7 @@ None.
 - `agieval_sat_en_without_passage`
 - `agieval_sat_math`
 - `agieval_math`
+
+### Changelog
+
+- Version 2.0 of `agieval_math` and `agieval_gaokao_mathcloze` compares the complete reference answer with the model's answer. Version 1.0 could reduce a fraction to its denominator or an interval to its last endpoint, and could count a missing answer as correct. Scores from the two versions are not directly comparable. Multiple-choice tasks are unchanged.
