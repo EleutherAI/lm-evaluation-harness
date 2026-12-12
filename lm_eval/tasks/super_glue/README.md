@@ -84,6 +84,9 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
+* `super_glue-record-t5-prompt` v1.0 scores each question once against all accepted answers, following [T5](https://github.com/google-research/text-to-text-transfer-transformer/blob/42909aa15d1fbd16c69333aa474a00ae8ed9fde4/t5/data/glue_utils.py#L166). Version 0.0 weighted exact match by the number of answers and could drop valid answers at a sample limit. The table above reports v0.0 results.
+  * `--limit` and `--samples` now select original questions. If you cached requests for v0.0, run once with `--cache_requests refresh` before reusing the cache.
+
 * `multirc` v3.0 (2026-12-09, PR #4229): fixed inverted gold labels. Before 3.0, a correct candidate answer was scored against "Is the answer correct? no" and an incorrect one against "Is the answer correct? yes", so a model was rewarded for the wrong judgement.
   * Cause: the dataset label is `1` when the candidate answer is correct and it indexes `doc_to_choice`, but the choices were listed `yes` then `no`. They are now listed `no` then `yes`.
   * Effect: every `multirc` score from lm_eval v0.4.0 up to (not including) task version 3.0 is inverted. The corrected score is `1 - acc`. Do not mix pre-3.0 and 3.0 numbers in a comparison.

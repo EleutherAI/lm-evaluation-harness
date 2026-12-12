@@ -2,9 +2,6 @@ import collections
 import re
 import string
 
-import numpy as np
-from datasets import Dataset
-
 from lm_eval.api.metrics import metric_max_over_ground_truths
 
 
@@ -23,28 +20,6 @@ def doc_to_text(doc):
             passage,
         ]
     )
-
-
-def process_docs(dataset):
-    def split_answers(doc):
-        split_doc = {
-            **{k: [] for k in doc.keys()},
-        }
-        answers = doc.pop("answers")
-        for idx, answer in enumerate(answers):
-            for key in split_doc.keys():
-                if key in doc:
-                    split_doc[key].append(doc[key])
-
-            split_doc["answers"].append(answer)
-        return split_doc
-
-    dataset = dataset.map(split_answers)
-    new_dataset = {}
-    for key in dataset.features.keys():
-        new_dataset[key] = [x for row in dataset[key] for x in row]
-
-    return Dataset.from_dict(new_dataset)
 
 
 def normalize_squad(answer):
@@ -73,60 +48,23 @@ def normalize_squad(answer):
     return _normalize_answer(answer, punc_chars=string.punctuation, punc_repl="")
 
 
-def em(predictions, references):  # This is a passthrough function
-    return (predictions[0], references[0])
+def _f1_score(prediction, target):
+    prediction_tokens = prediction.split()
+    target_tokens = target.split()
+    common = collections.Counter(prediction_tokens) & collections.Counter(target_tokens)
+    num_same = sum(common.values())
+    if num_same == 0:
+        return 0
+    precision = num_same / len(prediction_tokens)
+    recall = num_same / len(target_tokens)
+    return 2 * precision * recall / (precision + recall)
 
 
-def f1(predictions, references):  # This is a passthrough function
-    return (predictions[0], references[0])
-
-
-def squad_em_agg(items):
-    def _exact_match_score(prediction, target):
-        return target == prediction
-
-    grouped_values = collections.defaultdict(lambda: ([], []))
-    for prediction, reference in items:
-        group, reference = reference.split("_")
-        # if group not in grouped_values:
-        grouped_values[group][0].append(normalize_squad(prediction))
-        grouped_values[group][1].append(normalize_squad(reference))
-
-    em = []
-    for group in grouped_values.keys():
-        predictions, targets = grouped_values[group]
-        for p in predictions:
-            em.append(metric_max_over_ground_truths(_exact_match_score, p, targets))
-
-    return np.mean(em)
-
-
-def squad_f1_agg(items):
-    def _f1_score(prediction, target):
-        """Computes token f1 score for a single target and prediction."""
-        prediction_tokens = prediction.split()
-        target_tokens = target.split()
-        common = collections.Counter(prediction_tokens) & collections.Counter(
-            target_tokens
-        )
-        num_same = sum(common.values())
-        if num_same == 0:
-            return 0
-        precision = 1.0 * num_same / len(prediction_tokens)
-        recall = 1.0 * num_same / len(target_tokens)
-        f1 = (2 * precision * recall) / (precision + recall)
-        return f1
-
-    grouped_values = collections.defaultdict(lambda: ([], []))
-    for prediction, reference in items:
-        group, reference = reference.split("_")
-        if group not in grouped_values:
-            grouped_values[group][0].append(normalize_squad(prediction))
-        grouped_values[group][1].append(normalize_squad(reference))
-
-    f1 = []
-    for group in grouped_values.keys():
-        p, t = grouped_values[group]
-        f1.append(metric_max_over_ground_truths(_f1_score, p[0], t))
-
-    return np.mean(f1)
+def process_results(doc, results):
+    """Score one prediction against all accepted answers for this query."""
+    prediction = normalize_squad(results[0])
+    targets = [normalize_squad(answer) for answer in doc["answers"]]
+    return {
+        "em": int(prediction in targets),
+        "f1": metric_max_over_ground_truths(_f1_score, prediction, targets),
+    }
