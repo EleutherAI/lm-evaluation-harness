@@ -187,11 +187,11 @@ def robustness_doc_to_text(doc: Dataset) -> str:
 
 
 def __postprocess_pred(pred):
-    if "the best answer is" not in pred.lower():
+    parts = re.split(r"the best answer is\s+", pred, flags=re.IGNORECASE)
+    if len(parts) == 1:
         return pred
-    pred_proc = (
-        pred.lower().split("the best answer is ")[-1].split("\n")[0].split(" ")[0]
-    )
+    tokens = parts[-1].split(maxsplit=1)
+    pred_proc = tokens[0] if tokens else ""
     pred_proc = re.sub(r"[^a-zA-Z0-9]", "", pred_proc).strip()
     return pred_proc.upper()
 
