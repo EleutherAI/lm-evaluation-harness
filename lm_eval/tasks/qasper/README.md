@@ -62,7 +62,9 @@ train and validation selections, preprocessing, prompts, and metrics.
 * Dec 12, 2026 ([#4827](https://github.com/EleutherAI/lm-evaluation-harness/issues/4827))
   — `qasper_bool` v2.0 uses each annotated answer for scoring and few-shot
   examples. Version 1.0 treated every answer as `yes`, so its F1 scores are
-  not directly comparable with v2.0 scores.
+  not directly comparable with v2.0 scores. If you cached few-shot requests
+  with v1.0, run each affected configuration once with `--cache_requests refresh`
+  to rebuild prompts that still label negative examples as `yes`.
 
 ### Checklist
 
