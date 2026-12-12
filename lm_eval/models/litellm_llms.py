@@ -136,8 +136,8 @@ class LiteLLMChatCompletion(LocalChatCompletion):
                     if res is not None:
                         self.cache_hook.add_partial(cache_method, cache, res)
             return answers
-        except BaseException as e:
-            eval_logger.error("LiteLLM async completion failed: %r, retrying.", e)
+        except Exception as e:
+            eval_logger.error("LiteLLM async completion failed: %r", e)
             raise
         finally:
             if acquired:
