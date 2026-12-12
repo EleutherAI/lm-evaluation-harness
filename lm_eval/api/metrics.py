@@ -5,6 +5,7 @@ import random
 import re
 import string
 from collections.abc import Iterable
+from itertools import zip_longest
 from typing import Callable, List, Optional, Sequence, TypeVar
 
 import numpy as np
@@ -490,12 +491,10 @@ def _sacreformat(refs, preds):
 
     # We expect refs to be List[str] or List[List[str]], the outer list corresponding to preds
     # Must become List[List[str]] with the inner list corresponding to preds
-    if not is_non_str_iterable(refs):
-        refs = list(refs)
-    if not is_non_str_iterable(refs[0]):
-        refs = [[ref] for ref in refs]
-    refs = list(zip(*refs))
-    # Note the number of refs in each ref list much match the number of preds
+    refs = [ref if is_non_str_iterable(ref) else [ref] for ref in refs]
+    # SacreBLEU skips None cells in a reference stream. Using zip would
+    # instead discard every reference beyond the shortest row.
+    refs = list(zip_longest(*refs))
 
     # We expect preds to be List[str] or List[List[str]]. Must become List[str]
     if not is_non_str_iterable(preds):
