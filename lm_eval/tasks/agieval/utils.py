@@ -6,6 +6,10 @@ import re
 import numpy as np
 
 
+_ANSWER_CUE = re.compile(r"\banswer(?:\s+is\b|\s*:)|答案\s*[是为:：]", re.IGNORECASE)
+_PROSE_WORD = re.compile(r"(?:^|\s)[^\W\d_]{2,}")
+
+
 def _last_boxed_answer(text: str) -> str | None:
     start = text.rfind(r"\boxed")
     if start < 0 or not text.startswith(r"\boxed{", start):
@@ -23,6 +27,34 @@ def _last_boxed_answer(text: str) -> str | None:
     return None
 
 
+def _answer_text(response: str) -> str:
+    # Both prompts end in an answer cue. A direct answer takes precedence over
+    # numbers, math and repeated cues in a subsequent explanation.
+    lines = response.strip().lstrip(":：").strip().splitlines()
+    if not lines:
+        return ""
+    first = lines[0]
+    if len(lines) == 1 or ";" in first:
+        return first
+
+    # A chain of calculations or introductory prose can precede a separate
+    # answer. A single equation can itself be the answer.
+    if first.count("=") > 1 or _PROSE_WORD.match(first):
+        for i, line in enumerate(lines):
+            if _ANSWER_CUE.search(line) or r"\boxed{" in line:
+                lines = lines[i:]
+                break
+
+    # The cue or opening brace may sit on a line of its own.
+    if (cue := _ANSWER_CUE.search(lines[0])) and not lines[0][cue.end() :].strip():
+        lines = [line for line in lines[1:] if line.strip()]
+        if not lines:
+            return ""
+    if r"\boxed{" in lines[0] and _last_boxed_answer(lines[0]) is None:
+        return "\n".join(lines)
+    return lines[0]
+
+
 def parse_math_answer(raw_string: str) -> str | None:
     """Extract a final answer from free-form model output."""
     if r"\boxed" in raw_string:
@@ -30,9 +62,7 @@ def parse_math_answer(raw_string: str) -> str | None:
 
     # The two task prompts end in "The answer is" and "答案：" respectively.
     # Models sometimes repeat this cue before an unboxed expression.
-    answer = re.split(
-        r"\banswer(?:\s+is\b|\s*:)|答案\s*[是为:：]", raw_string, flags=re.IGNORECASE
-    )[-1].strip()
+    answer = _ANSWER_CUE.split(raw_string)[-1].strip()
 
     # MathCloze may have several blanks, only some of which use dollar signs.
     if ";" in answer:
@@ -43,7 +73,7 @@ def parse_math_answer(raw_string: str) -> str | None:
 
     # Restrict the numeric fallback to prose such as "We get 42 meters".
     # A LaTeX command or a single variable does not count as a word.
-    has_words = re.search(r"(?:^|\s)[^\W\d_]{2,}", answer)
+    has_words = _PROSE_WORD.search(answer)
     lhs, sep, rhs = answer.rpartition("=")
     # A calculation like 2 + 4 = 6 ends in a result. An equation like
     # 2x + y = 6 can itself be the answer.
@@ -206,6 +236,10 @@ def _normalize_answer(answer: str | None) -> str:
     if not answer:
         return ""
     answer = answer.strip().removesuffix(".").removesuffix("。")
+    if (answer.startswith(r"\(") and answer.endswith(r"\)")) or (
+        answer.startswith("**") and answer.endswith("**")
+    ):
+        answer = answer[2:-2].strip()
     try:
         return _strip_string(answer)
     except (AssertionError, IndexError):
@@ -224,6 +258,8 @@ def is_equiv(str1, str2, verbose=False):
     if not reference:
         return False
 
+    # Select the answer before normalization removes line breaks.
+    str1 = _answer_text(str1)
     # Accept a complete answer before interpreting the response as prose.
     prediction = _normalize_answer(str1)
     if prediction != reference:

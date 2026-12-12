@@ -120,3 +120,5 @@ None.
 ### Changelog
 
 - Version 2.0 of `agieval_math` and `agieval_gaokao_mathcloze` compares the complete reference answer with the model's answer. Version 1.0 could reduce a fraction to its denominator or an interval to its last endpoint, and could count a missing answer as correct. Scores from the two versions are not directly comparable. Multiple-choice tasks are unchanged.
+  Both prompts ask for a direct answer. The grader uses the first nonempty line so that later explanations do not overwrite the answer. If the model starts with prose or a chain of calculations, the grader can use a later explicit answer.
+  A single-variable assignment such as `x = 6` matches `6`. The grader keeps equations such as `f(2) = 6` and `a+b = 12` intact, so their right-hand sides alone do not count as matches.
