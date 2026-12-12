@@ -60,3 +60,14 @@ def process_results(doc: dict, results: list[str]) -> dict[str, float]:
     score = 1.0 if target.lower() in pred[0].lower() else 0.0
 
     return {"acc": score}
+
+
+def process_results_qa8(doc: dict, results: list[str]) -> dict[str, float]:
+    """Score the set of carried objects, following BABILong's compare_answers."""
+    # https://github.com/booydar/babilong/blob/7a6efee29f5cac03c3c410e6799c80fd2ffe3610/babilong/metrics.py
+    labels = ("apple", "football", "milk", "nothing")
+    answer = re.split(r"\.|<context>|<example>", results[0].lower(), maxsplit=1)[0]
+    question = doc["question"].lower()
+    predicted = {label for label in labels if label in answer and label not in question}
+    target = {item.strip() for item in doc["target"].lower().split(",")}
+    return {"acc": float(predicted == target)}
