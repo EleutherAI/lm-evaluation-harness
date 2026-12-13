@@ -18,6 +18,18 @@ from lm_eval.tasks.hrm8k.en import utils as en_utils
         # A single span is unchanged.
         ("The answer is $7$.", "7"),
         ("$\\frac{1}{2}$", "\\frac{1}{2}"),
+        # An escaped dollar sign inside a span does not close it.
+        ("She pays $\\$50$.", "\\$50"),
+        ("The total is $x = \\$50$.", "\\$50"),
+        # A span closes with the delimiter it opened with, so an unclosed $$
+        # does not pair with the next single $.
+        (
+            (
+                "$$Expanding gives $65(a^2+c^2) = 65(1+b^2)$. "
+                "So $a^2 + c^2 = 1 + b^2$, and $a^2-b^2+c^2 = 1$."
+            ),
+            "1",
+        ),
     ],
 )
 def test_last_dollar_span_is_the_answer(utils, response, expected):
@@ -29,6 +41,8 @@ def test_last_dollar_span_scores_as_exact_match(utils):
     response = "넓이는 $12$이고 둘레는 $14$입니다."
     assert utils.process_results({"answer": 14}, [response]) == {"exact_match": 1}
     assert utils.process_results({"answer": 12}, [response]) == {"exact_match": 0}
+    money = "She pays $\\$50$."
+    assert utils.process_results({"answer": 50}, [money]) == {"exact_match": 1}
 
 
 @pytest.mark.parametrize("utils", [ko_utils, en_utils])
