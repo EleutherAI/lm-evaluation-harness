@@ -36,6 +36,9 @@ cp -r templates/new_yaml_task lm_eval/tasks/
 
 and rename the folders and YAML file(s) as desired.
 
+> [!NOTE]
+> Each YAML file has one top-level schema. A task config defines one task with a single `task` name, while a group config defines one group with a single `group` name and lists its members under `task`. A list under `group` does not define multiple groups. See [the group schema rules](./task_guide.md#one-group-per-yaml-file) and [Advanced Group Configs](#advanced-group-configs).
+
 ### Selecting and configuring a dataset
 
 All data downloading and management is handled through the HuggingFace (**HF**) [`datasets`](https://github.com/huggingface/datasets) API. So, the first thing you should do is check to see if your task's dataset is already provided in their catalog [here](https://huggingface.co/datasets). If it's not in there, please consider adding it to their Hub to make it accessible to a wider user base by following their [new dataset guide](https://github.com/huggingface/datasets/blob/main/ADD_NEW_DATASET.md)
