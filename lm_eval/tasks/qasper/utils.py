@@ -3,7 +3,7 @@ from functools import partial
 from datasets import Dataset
 
 
-def process_docs(dataset, set_answer_type="bool"):
+def process_docs(dataset, set_answer_type="bool", *, group_references=False):
     FEATURES = ["title", "abstract", "question", "answer", "answer_type"]
 
     def _categorise_answer(answer_blob):
@@ -29,11 +29,7 @@ def process_docs(dataset, set_answer_type="bool"):
             return answer, answer_type
 
     def _flatten(doc):
-        """Given a `doc`, flatten it out so that each JSON blob
-        contains exactly one question and one answer. Logic taken from
-        the reference implementation available at
-        https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py
-        """
+        """Keep matching annotations together only for free-form evaluation."""
         obs_list = {
             "title": [],
             "abstract": [],
@@ -43,17 +39,25 @@ def process_docs(dataset, set_answer_type="bool"):
         }
         title = doc.pop("title")
         abstract = doc.pop("abstract")
-        for question, answer_list in zip(doc["qas"]["question"], doc["qas"]["answers"]):
+        for question, answer_list in zip(
+            doc["qas"]["question"], doc["qas"]["answers"], strict=False
+        ):
+            answers = []
             for answer_blob in answer_list["answer"]:
                 answer, answer_type = _categorise_answer(answer_blob)
                 if answer_type == set_answer_type:
-                    obs_list["title"].append(title)
-                    obs_list["abstract"].append(abstract)
-                    obs_list["question"].append(question)
-                    obs_list["answer_type"].append(answer_type)
                     if isinstance(answer, list):
                         answer = ", ".join(answer)
-                    obs_list["answer"].append(answer)
+                    answers.append(answer)
+
+            if group_references and answers:
+                answers = [answers]
+            for answer in answers:
+                obs_list["title"].append(title)
+                obs_list["abstract"].append(abstract)
+                obs_list["question"].append(question)
+                obs_list["answer_type"].append(set_answer_type)
+                obs_list["answer"].append(answer)
 
         return obs_list
 
@@ -70,3 +74,4 @@ def process_docs(dataset, set_answer_type="bool"):
 
 process_docs_bool = partial(process_docs, set_answer_type="bool")
 process_docs_freeform = partial(process_docs, set_answer_type="free form answer")
+process_docs_freeform_questions = partial(process_docs_freeform, group_references=True)
