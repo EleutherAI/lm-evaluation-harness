@@ -29,6 +29,15 @@ def test_multi_choice_regex_all_empty_capture_groups_falls_back_to_bare_letter()
     assert filt.apply(resps, docs) == [["(B)"]]
 
 
+@pytest.mark.parametrize("label", ["ORGANISATION", "Organization", "ORG"])
+def test_format_span_organisation_aliases(label):
+    # MasakhaNER prompt 1 uses both spellings. Preserve the entity itself.
+    resps = [[f"{label}: World Health Organisation $ LOCATION: Nairobi"]]
+    assert SPANFilter().apply(resps, [{}]) == [
+        ["org: world health organisation $ loc: nairobi"]
+    ]
+
+
 def test_format_span_normalizes_label_only():
     # Labels are normalized, but entity text containing label-words as
     # substrings (e.g. "Company", "Country", "George") must be left intact.
