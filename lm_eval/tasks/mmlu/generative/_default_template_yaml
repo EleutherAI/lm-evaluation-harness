@@ -26,7 +26,9 @@ filter_list:
         # MultiChoiceRegexFilter.ignore_case affects its choice-text fallback,
         # not this regex; the general standalone branch must stay uppercase-only
         # so prose articles such as "a" cannot become answer A.
-        regex_pattern: "(?:(?s:^.*)(?i:\\banswer\\b(?:\\s+is\\s*:?\\s*|\\s*:\\s*))(?:\\(([A-Da-d])\\)|([A-Da-d])(?!\\w))(?s:.*$)|(?<!\\w)([A-D])(?!\\w)|^\\s*(?:(?i:answer)\\s*:?\\s+)?([a-d])(?:\\.\\s*\\d+)?\\s*$)"
+        # A bare lowercase a after an answer marker is also ambiguous before
+        # a noun: require punctuation/end or an explicit "because" explanation.
+        regex_pattern: "(?:(?s:^.*)(?i:\\banswer\\b(?:\\s+is\\s*:?\\s*|\\s*:\\s*))(?:\\(([A-Da-d])\\)|([A-Db-d])(?!\\w)|(a)(?=\\s*(?:[.,;:!?)]|$)|\\s+(?i:because)\\b))(?s:.*$)|(?<!\\w)([A-D])(?!\\w)|^\\s*(?:(?i:answer)\\s*:?\\s+)?([a-d])(?:\\.\\s*\\d+)?\\s*$)"
         group_select: -1
         ignore_case: true
       - function: take_first
