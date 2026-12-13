@@ -57,6 +57,37 @@ ALL_OUTPUT_TYPES = [
 
 eval_logger = logging.getLogger(__name__)
 
+_warned_dropped_metric_values: set[tuple[str, str]] = set()
+
+
+def _scalar_metric_values(metric: str, values: Mapping[str, Any]) -> dict[str, Any]:
+    """Make the entries of a dict-returning metric usable as per-sample scores.
+
+    Metrics from HF ``evaluate`` return per-batch results, e.g. ``bertscore`` gives
+    ``{"f1": [0.7], "hashcode": "bert-base-uncased_L5_..."}``. The harness scores one
+    sample at a time, so a one-item list or array is unwrapped to its number, and text
+    entries are dropped: they cannot be averaged, and keeping them makes the final
+    aggregation fail after the whole evaluation has already run.
+    """
+    scores: dict[str, Any] = {}
+    for key, value in values.items():
+        if isinstance(value, (list, tuple, np.ndarray)) and len(value) == 1:
+            item = value[0]
+            if isinstance(item, np.generic):
+                item = item.item()
+            if isinstance(item, (int, float)):
+                value = item
+        if isinstance(value, (str, bytes)):
+            if (metric, key) not in _warned_dropped_metric_values:
+                _warned_dropped_metric_values.add((metric, key))
+                eval_logger.warning(
+                    f"Metric '{metric}' returned a text value for '{key}'; "
+                    "ignoring it because it cannot be aggregated."
+                )
+            continue
+        scores[key] = value
+    return scores
+
 
 TaskConfig = TaskConfig
 
@@ -1642,7 +1673,7 @@ class ConfigurableTask(Task):
                 if isinstance(result_score, dict):
                     # TODO: this handles the case where HF evaluate returns a dict.
                     # This allows for multiple metrics to be returned from the same function
-                    for k, v in result_score.items():
+                    for k, v in _scalar_metric_values(metric, result_score).items():
                         result_dict[k] = v
                         # Propagate a custom aggregation registered under the source metric
                         # name (e.g. "pass_at_k") to each expanded key (e.g. "pass@1").
