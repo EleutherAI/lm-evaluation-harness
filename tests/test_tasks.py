@@ -148,11 +148,8 @@ class BaseTasks:
     # ToDO: Add proper testing
     def test_construct_requests(self, task_class, limit):
         task = task_class
-        arr = (
-            list(islice(task.test_docs(), limit))
-            if task.has_test_docs()
-            else list(islice(task.validation_docs(), limit))
-        )
+        docs = task.eval_docs
+        arr = list(islice(docs, limit))
         # ctx is "" for multiple input tasks
         requests = [
             task.construct_requests(
@@ -160,7 +157,11 @@ class BaseTasks:
             )
             for doc in arr
         ]
-        assert len(requests) == limit if limit else True
+        # The limit is an upper bound. Some tasks batch many items in one prompt.
+        assert requests
+        expected = min(len(docs), limit) if limit is not None else len(docs)
+        assert len(requests) == expected
+        assert all(request is not None for request in requests)
 
 
 @pytest.mark.parametrize(
