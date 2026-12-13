@@ -1,0 +1,7 @@
+include: _medroundsqa_template_yaml
+task: medroundsqa_llm_judged
+process_results: !function utils.process_results_llm_judged
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
