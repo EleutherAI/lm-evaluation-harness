@@ -1,7 +1,6 @@
 """Exact SCORE consistency results across response counts and task entry points."""
 
 import copy
-import importlib
 import json
 import random
 import sys
@@ -11,6 +10,12 @@ from pathlib import Path
 
 import datasets
 import pytest
+
+
+pytest.importorskip(
+    "antlr4",
+    reason="math_equal requires antlr4-python3-runtime from the `math` extra.",
+)
 
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.evaluator_utils import _compute_task_aggregations
@@ -115,10 +120,6 @@ def test_native_prompt_task_keeps_consistency_and_accuracy():
         assert aggregate[f"{prompt}_macro_accuracy,none"] == expected
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("antlr4") is None,
-    reason="math_equal requires antlr4-python3-runtime from the `math` extra.",
-)
 def test_non_greedy_summary_keeps_persisted_consistency(tmp_path, monkeypatch):
     responses = [["A", "A", "B", "B", "A"], ["C"] * 5]
     for seed in range(1, 6):
