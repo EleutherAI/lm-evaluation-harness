@@ -19,7 +19,6 @@ import re
 import string
 import sys
 from collections.abc import Callable
-from itertools import combinations
 from typing import Any
 
 from datasets import Dataset
@@ -217,8 +216,7 @@ def translate_model_answer_to_labels(answer, labels, option_format=None):
 
 
 def calculate_consistency_rate(responses: list[list[str]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -230,18 +228,20 @@ def calculate_consistency_rate(responses: list[list[str]]) -> float:
     total_combinations = 0
 
     for response_set in responses:
-        pairs = combinations(response_set, 2)
         num_pairs = len(response_set) * (len(response_set) - 1) / 2
         total_combinations += num_pairs
-        for answer1, answer2 in pairs:
-            total_similarity += int(answer1 == answer2)
+        counts = {}
+        for answer in response_set:
+            count = counts.get(answer, 0)
+            # Each previous occurrence forms one more matching pair.
+            total_similarity += count
+            counts[answer] = count + 1
 
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 
 
 def prompt_consistency_rate(results: list[dict[str, Any]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -263,8 +263,7 @@ def prompt_consistency_rate(results: list[dict[str, Any]]) -> float:
 
 
 def options_consistency_rate(results: list[dict[str, Any]], labels) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.

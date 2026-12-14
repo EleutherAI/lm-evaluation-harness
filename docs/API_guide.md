@@ -90,7 +90,8 @@ When initializing a `TemplateAPI` instance or a subclass, you can provide severa
   - Default is 1234.
 
 - `add_bos_token` (bool, optional):
-  - Whether to add the beginning-of-sequence token to inputs (when tokenizing).
+  - For generation requests using Hugging Face token IDs, prepend the tokenizer's BOS token if it is defined and the prompt does not already start with it.
+  - For raw text and chat requests, the server's tokenizer or chat template controls BOS insertion.
   - Default is False.
 
 - `custom_prefix_token_id` (int, optional):
