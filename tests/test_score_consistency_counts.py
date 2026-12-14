@@ -114,6 +114,10 @@ def test_native_prompt_task_keeps_consistency_and_accuracy():
         assert aggregate[f"{prompt}_macro_accuracy,none"] == expected
 
 
+@pytest.importorskip(
+    "(antlr4",
+    reason=" math_equal requires antlr4-python3-runtime from the `math` extra.",
+)
 def test_non_greedy_summary_keeps_persisted_consistency(tmp_path, monkeypatch):
     responses = [["A", "A", "B", "B", "A"], ["C"] * 5]
     for seed in range(1, 6):
