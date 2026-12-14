@@ -1,0 +1,37 @@
+task: mttv_flp_t4
+dataset_path: girard444/mttv-flp-eval
+dataset_name: t4_v1
+dataset_kwargs:
+  revision: 8702a18ed00fe3bad716c70e74e89559f5c9cf51
+training_split: null
+validation_split: dev
+test_split: test
+fewshot_split: dev
+num_fewshot: 0
+output_type: generate_until
+doc_to_text: "{{prompt}}"
+doc_to_target: "{{gold_state}}"
+generation_kwargs:
+  until:
+    - "\n\n"
+    - "</s>"
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 256
+filter_list:
+  - name: raw
+    filter:
+      - function: take_first
+process_results: !function utils.process_results
+metric_list:
+  - metric: mttv_t4_exact
+    aggregation: mean
+    higher_is_better: true
+  - metric: mttv_t4_macro_ba
+    aggregation: !function utils.mttv_t4_macro_ba
+    higher_is_better: true
+  - metric: mttv_t4_json_valid
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
