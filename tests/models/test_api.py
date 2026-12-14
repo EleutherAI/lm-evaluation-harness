@@ -421,3 +421,77 @@ def test_localchatcompletion_remote_tokenizer_unauthenticated(monkeypatch):
     assert captured["verify_certificate"] is False
     assert captured["ca_cert_path"] is None
     assert captured["auth_token"] is None
+
+
+_STOP_TEST_UNTIL = ["\nclass", "\ndef", "\n#", "\nif", "\nprint"]
+_STOP_TEST_CONTENT = "    return a + b\nprint(add(1, 2))\n"
+
+
+def _chat_stop_request():
+    from lm_eval.models.api_models import JsonChatStr
+
+    return Instance(
+        request_type="generate_until",
+        doc={},
+        arguments=(
+            JsonChatStr(json.dumps([{"role": "user", "content": "def add(a, b):"}])),
+            {"until": list(_STOP_TEST_UNTIL), "do_sample": False},
+        ),
+        idx=0,
+    )
+
+
+@pytest.mark.parametrize(
+    "model_cls, model_name",
+    [
+        ("LocalChatCompletion", "test-model"),  # payload keeps only 4 stops
+        ("OpenAIChatCompletion", "o3-mini"),  # payload drops `stop` entirely
+    ],
+)
+def test_chat_generate_until_applies_every_stop_sequence(
+    monkeypatch, model_cls, model_name
+):
+    import lm_eval.models.openai_completions as oc
+
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    model = getattr(oc, model_cls)(
+        base_url="http://test-url.com/v1/chat/completions", model=model_name
+    )
+    with patch("requests.post") as mock_post:
+        mock_response = MagicMock(ok=True)
+        mock_response.json.return_value = {
+            "choices": [{"index": 0, "message": {"content": _STOP_TEST_CONTENT}}]
+        }
+        mock_post.return_value = mock_response
+        out = model.generate_until([_chat_stop_request()])
+
+    sent_stop = mock_post.call_args.kwargs["json"].get("stop")
+    assert sent_stop is None or "\nprint" not in sent_stop
+    assert out == ["    return a + b"]
+
+
+def test_chat_generate_until_applies_every_stop_sequence_concurrent():
+    from lm_eval.models.openai_completions import LocalChatCompletion
+
+    model = LocalChatCompletion(
+        base_url="http://test-url.com/v1/chat/completions",
+        model="test-model",
+        num_concurrent=2,
+    )
+    with patch("lm_eval.models.api_models.ClientSession", autospec=True) as session:
+        mock_session_instance = AsyncMock()
+        mock_post_response = AsyncMock()
+        mock_post_response.ok = True
+        mock_post_response.json = AsyncMock(
+            return_value={
+                "choices": [{"index": 0, "message": {"content": _STOP_TEST_CONTENT}}]
+            }
+        )
+        mock_post_response.raise_for_status = lambda: None
+        mock_session_instance.post = lambda *args, **kwargs: DummyAsyncContextManager(
+            mock_post_response
+        )
+        session.return_value.__aenter__.return_value = mock_session_instance
+        out = model.generate_until([_chat_stop_request()])
+
+    assert out == ["    return a + b"]

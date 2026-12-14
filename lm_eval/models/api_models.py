@@ -32,7 +32,12 @@ from io import BytesIO
 from lm_eval import utils
 from lm_eval.api.instance import Instance
 from lm_eval.api.model import TemplateLM
-from lm_eval.models.utils import Collator, chunks, configure_pad_token
+from lm_eval.models.utils import (
+    Collator,
+    chunks,
+    configure_pad_token,
+    postprocess_generated_text,
+)
 
 
 if TYPE_CHECKING:
@@ -501,6 +506,8 @@ class TemplateAPI(TemplateLM):
     ) -> list[str] | list[tuple[float, bool]] | None:
         # !!! Copy: shared dict for each request, need new object !!!
         gen_kwargs = copy.deepcopy(gen_kwargs)
+        # `_create_payload` pops `until`, so keep the task's stop sequences here.
+        until = gen_kwargs.get("until") if gen_kwargs else None
         payload = self._create_payload(
             self.create_message(messages),
             generate=generate,
@@ -526,8 +533,11 @@ class TemplateAPI(TemplateLM):
                 response.raise_for_status()
                 outputs = await response.json()
             tmp_answers = (
-                self.parse_generations(
-                    outputs=outputs,
+                self._truncate_at_stop_sequences(
+                    self.parse_generations(
+                        outputs=outputs,
+                    ),
+                    until,
                 )
                 if generate
                 else self.parse_logprobs(
@@ -561,6 +571,30 @@ class TemplateAPI(TemplateLM):
         finally:
             if acquired:
                 sem.release()
+
+    @staticmethod
+    def _truncate_at_stop_sequences(
+        generations: list[str | None], until: str | list[str] | None
+    ) -> list[str | None]:
+        """Cut each generation at the first occurrence of any of the task's stop sequences.
+
+        The payload builders cannot always forward every stop sequence: chat
+        completions keeps only the first four (the OpenAI limit), and reasoning
+        models get no `stop` at all. Applying `until` to the returned text keeps
+        the task's stop semantics regardless of what the server was sent. For
+        backends that already honoured every stop this is a no-op.
+        """
+        if isinstance(until, str):
+            until = [until]
+        stops = [s for s in until or [] if isinstance(s, str) and s]
+        if not stops:
+            return generations
+        return [
+            postprocess_generated_text(g, stop=stops, think_end_token=None)
+            if isinstance(g, str)
+            else g
+            for g in generations
+        ]
 
     def batch_loglikelihood_requests(
         self, chunks: Iterable[list[LogLikelihoodInputs]]
@@ -790,9 +824,12 @@ class TemplateAPI(TemplateLM):
                     gen_kwargs=copy.deepcopy(all_gen_kwargs[0]),
                 )
                 for generated_text, context in zip(
-                    self.parse_generations(
-                        outputs=outputs,
-                        contexts=contexts,
+                    self._truncate_at_stop_sequences(
+                        self.parse_generations(
+                            outputs=outputs,
+                            contexts=contexts,
+                        ),
+                        all_gen_kwargs[0].get("until"),
                     ),
                     contexts,
                     strict=False,
