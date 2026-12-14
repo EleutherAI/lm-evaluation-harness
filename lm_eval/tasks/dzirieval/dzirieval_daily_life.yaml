@@ -1,0 +1,7 @@
+task: dzirieval_daily_life
+task_alias: "DziriEval Daily Life"
+tag: dzirieval_tasks
+include: _dzirieval_mcq_template_yaml
+metadata:
+  version: 0.0
+  category: "Vie Quotidienne & Sens Commun (3 domaines)"

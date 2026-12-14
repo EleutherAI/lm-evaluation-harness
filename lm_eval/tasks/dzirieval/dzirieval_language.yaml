@@ -1,0 +1,7 @@
+task: dzirieval_language
+task_alias: "DziriEval Language"
+tag: dzirieval_tasks
+include: _dzirieval_mcq_template_yaml
+metadata:
+  version: 0.0
+  category: "Maîtrise de la Langue & Lexique (6 domaines)"

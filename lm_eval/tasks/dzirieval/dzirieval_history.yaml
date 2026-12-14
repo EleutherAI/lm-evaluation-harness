@@ -1,0 +1,7 @@
+task: dzirieval_history
+task_alias: "DziriEval History"
+tag: dzirieval_tasks
+include: _dzirieval_mcq_template_yaml
+metadata:
+  version: 0.0
+  category: "Histoire & Mémoire (4 domaines)"

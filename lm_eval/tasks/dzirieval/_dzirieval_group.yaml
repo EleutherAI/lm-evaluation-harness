@@ -1,0 +1,17 @@
+group: dzirieval
+group_alias: DziriEval
+task:
+  - dzirieval_culture
+  - dzirieval_geography
+  - dzirieval_history
+  - dzirieval_language
+  - dzirieval_daily_life
+aggregate_metric_list:
+  - metric: acc
+    aggregation: mean
+    weight_by_size: true
+  - metric: acc_norm
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 0.0

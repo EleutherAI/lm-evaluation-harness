@@ -1,0 +1,7 @@
+task: dzirieval_geography
+task_alias: "DziriEval Geography"
+tag: dzirieval_tasks
+include: _dzirieval_mcq_template_yaml
+metadata:
+  version: 0.0
+  category: "Géographie & Identité Locale (4 domaines)"

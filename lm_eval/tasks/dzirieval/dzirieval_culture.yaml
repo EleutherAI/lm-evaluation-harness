@@ -1,0 +1,7 @@
+task: dzirieval_culture
+task_alias: "DziriEval Culture"
+tag: dzirieval_tasks
+include: _dzirieval_mcq_template_yaml
+metadata:
+  version: 0.0
+  category: "Culture Populaire, Art & Médias (3 domaines)"
