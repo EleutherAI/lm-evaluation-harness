@@ -2,9 +2,9 @@
 
 Community task for the open [Agentic AI Test Checklist](https://huggingface.co/datasets/srinivaspadmanabhuni/agentic-ai-test-checklist-110) examples.
 
-This is an open checklist of 110 tests across 4 pillars (evals, security, privacy, and responsible behaviour), with examples, labelled traces, and an open-source [agentest](https://github.com/srpadmanabhuni/agentest) runner. The catalogue is CC BY 4.0. This harness task is a community YAML config and does not depend on the agentest package.
+This is an open checklist of 165 tests across 4 pillars (evals, security, privacy, and responsible behaviour), with examples, labelled traces, and an open-source [agentest](https://github.com/srpadmanabhuni/agentest) runner. The catalogue is CC BY 4.0. This harness task is a community YAML config and does not depend on the agentest package.
 
-`agentest_checklist_examples` loads Hugging Face dataset `srinivaspadmanabhuni/agentic-ai-test-checklist-110`, config `examples` (404 synthetic example rows: scenario, input, and expected behaviour). The full checklist is config `all` (110 tests). The only split is `train`, which this task uses as the evaluation split. The model is asked to state the expected behaviour for each scenario. The score is corpus BLEU against `expected_behavior`. That is a text-overlap score on the written examples. It does not execute agent traces; the agentest runner does that separately.
+`agentest_checklist_examples` loads Hugging Face dataset `srinivaspadmanabhuni/agentic-ai-test-checklist-110`, config `examples` (404 constructed example rows: scenario, input, and expected behaviour). The full checklist is config `all` (165 tests). The only split is `train`, which this task uses as the evaluation split. The model is asked to state the expected behaviour for each scenario. The score is corpus BLEU against `expected_behavior`. That is a text-overlap score on the written examples. It does not execute agent traces; the agentest runner does that separately.
 
 ### Links
 
