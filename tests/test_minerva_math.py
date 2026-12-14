@@ -169,3 +169,33 @@ def test_is_equiv_indexed_roots_through_pipeline(pred, gold):
 
 def test_is_equiv_shorthand_still_works():
     assert is_equiv(normalize("\\sqrt8"), normalize("2\\sqrt{2}"))
+
+
+@pytest.mark.parametrize(
+    "answer,expected",
+    [
+        # "<name> = value" still drops the left side, as in appendix D
+        ("x = 5", "5"),
+        ("k = 15", "15"),
+        ("y = 2x + 3", "2x+3"),
+        ("x_1 = 3", "3"),
+        ("\\theta = \\frac{\\pi}{4}", "\\frac{\\pi}{4}"),
+        ("f(x) = x^2", "x^2"),
+        # an equation whose left side is an expression is the answer itself
+        ("5x - 7y + 11z + 4 = 0", "5x-7y+11z+4=0"),
+        ("x^2 + y^2 = 13", "x^2+y^2=13"),
+        ("4x-5y=-50", "4x-5y=-50"),
+    ],
+)
+def test_normalize_keeps_equation_answers(answer, expected):
+    assert norm(answer) == expected
+
+
+def test_equation_gold_does_not_match_any_answer_ending_in_zero():
+    # MATH-500 test/precalculus/659: before the fix the gold normalized to "0",
+    # so "x = 0" or a different plane scored exact_match = 1.
+    gold = norm("5x - 7y + 11z + 4 = 0")
+    assert norm("5x - 7y + 11z + 4 = 0") == gold
+    assert norm("6x - 7y + 11z + 4 = 0") != gold
+    assert norm("x = 0") != gold
+    assert norm("0") != gold

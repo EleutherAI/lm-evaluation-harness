@@ -101,3 +101,7 @@ If other tasks on this dataset are already supported:
     `01` (#4039)
   - unit-word stripping no longer corrupts LaTeX command names (`\left` -> `\le`, `\infty` -> `\iny`), and
     `\sqrt[n]{...}` survives the sqrt shorthand rule (#4037)
+- version 3.2 (02-Dec-2026); `normalize_final_answer` keeps an equation answer whole instead of cutting it to the
+  text after the last `=`. Only a lone name on the left (`x = 5`, `y = 2x + 3`, `f(x) = ...`) is still dropped. Before,
+  gold answers such as the plane `5x - 7y + 11z + 4 = 0` normalized to `0`, so any answer ending in `= 0` scored
+  `exact_match = 1`. Affects 9 of the 5,500 MATH test gold answers (#4701)

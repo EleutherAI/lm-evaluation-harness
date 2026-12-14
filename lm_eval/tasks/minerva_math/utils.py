@@ -278,12 +278,21 @@ REMOVED_EXPRESSIONS = [
 ]
 
 
+_NAME_EQUALS = re.compile(r"^\s*\$?\s*\\?[a-zA-Z]+(?:_\{?\w+\}?)?(?:\([^()=]*\))?\s*=")
+
+
 def normalize_final_answer(final_answer: str) -> str:
     """Normalize a final answer to a quantitative reasoning question.
 
-    Copied character for character from appendix D of Lewkowycz et al. (2022)
+    Based on appendix D of Lewkowycz et al. (2022)
     """
-    final_answer = final_answer.split("=")[-1]
+    # Appendix D keeps only the text after the last "=". That is right for
+    # "x = 5", but when the answer is itself an equation (a line or a plane,
+    # e.g. "5x - 7y + 11z + 4 = 0") both gold and prediction collapse to the
+    # right-hand side, so any answer ending in "= 0" would match. Only strip
+    # the left side when it is a lone name such as x, x_1, \theta or f(x).
+    if _NAME_EQUALS.match(final_answer):
+        final_answer = final_answer.split("=")[-1]
 
     # Remove unit words while whitespace still delimits them, so that
     # "2\pi cm" loses "cm" and "\left" keeps its "ft" (word boundaries
