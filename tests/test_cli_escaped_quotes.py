@@ -26,6 +26,30 @@ def test_escaped_quotes_preserve_argument_boundaries(value, expected):
     assert key_val_to_dict(value) == expected
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        r'path="C:\models\",dtype=auto',
+        r"path='C:\models\',dtype=auto",
+        'note="never closed,seed=3',
+        "stop=don't,seed=3",
+    ],
+)
+def test_unterminated_quote_raises_instead_of_swallowing_arguments(value):
+    with pytest.raises(ValueError, match="unterminated"):
+        key_val_to_dict(value)
+
+
+def test_merge_dict_action_reports_unterminated_quote_as_usage_error(capsys):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model_args", nargs="+", action=MergeDictAction)
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--model_args", r'path="C:\models\",dtype=auto'])
+
+    assert "unterminated" in capsys.readouterr().err
+
+
 def test_merge_dict_action_preserves_escaped_stop_text():
     parser = argparse.ArgumentParser()
     parser.add_argument("--gen_kwargs", nargs="+", action=MergeDictAction)
