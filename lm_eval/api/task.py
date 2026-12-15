@@ -1476,9 +1476,10 @@ class ConfigurableTask(Task):
             if byte_metrics or "word_perplexity" in use_metric:
                 target = self.doc_to_target(doc)
                 if "word_perplexity" in use_metric:
+                    stripped_target = target.strip()
                     result_dict["word_perplexity"] = (
                         loglikelihood,
-                        self.count_words(target),
+                        self.count_words(stripped_target) if stripped_target else 0,
                     )
                 if byte_metrics:
                     byte_count = self.count_bytes(target)

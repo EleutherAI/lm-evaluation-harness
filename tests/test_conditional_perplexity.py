@@ -8,7 +8,7 @@ from lm_eval.api.task import ConfigurableTask
 
 def test_conditional_perplexity_uses_target_lengths():
     docs = [
-        {"prompt": "A long prompt with several words", "answer": "été"},
+        {"prompt": "A long prompt with several words", "answer": " été\t"},
         {"prompt": "Q", "answer": "two words"},
     ]
     metrics = [
@@ -39,13 +39,16 @@ def test_conditional_perplexity_uses_target_lengths():
         name: task.aggregation()[name]([sample[name] for sample in samples])
         for name in metrics
     }
-    # Joint probability is 1/16 across two answers, three words and 14 UTF-8 bytes.
+    # Joint probability is 1/16 across two answers, three words and 16 UTF-8 bytes.
     assert aggregates == pytest.approx(
         {
             "acc": 0.5,
             "perplexity": 4,
             "word_perplexity": 16 ** (1 / 3),
-            "byte_perplexity": 16 ** (1 / 14),
-            "bits_per_byte": 4 / 14,
+            "byte_perplexity": 16 ** (1 / 16),
+            "bits_per_byte": 4 / 16,
         }
     )
+    blank = task.process_results({"prompt": "Q", "answer": " \t"}, [(-1, False)])
+    assert blank["word_perplexity"] == (-1, 0)
+    assert blank["byte_perplexity"] == (-1, 2)
