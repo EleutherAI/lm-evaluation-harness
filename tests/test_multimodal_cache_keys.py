@@ -8,11 +8,14 @@ content digests via a JSON `default` handler.
 
 import hashlib
 import json
+from unittest.mock import Mock
 
+import numpy as np
 import pytest
 from PIL import Image
 
-from lm_eval.api.model import hash_args
+from lm_eval.api.instance import Instance
+from lm_eval.api.model import CachingLM, hash_args
 
 
 def _img(color, size=(2, 2)):
@@ -48,6 +51,53 @@ def test_bytearray_matches_equivalent_bytes():
     assert hash_args("generate_until", ([b"xyz"],)) == hash_args(
         "generate_until", ([bytearray(b"xyz")],)
     )
+
+
+def test_audio_waveform_cache_key_depends_on_samples_shape_and_dtype():
+    def key(waveform):
+        audio = {"array": waveform, "sampling_rate": 16000}
+        return hash_args("generate_until", ("<audio>", {}, {"audio": [audio]}))
+
+    samples = np.arange(6, dtype=np.float32).reshape(2, 3)
+    assert key(samples) == key(np.asfortranarray(samples))
+    assert key(samples) != key(samples + 1)
+    assert key(samples) != key(samples.reshape(3, 2))
+    assert key(samples) != key(samples.view(np.int32))
+
+
+def test_object_arrays_are_not_cacheable():
+    with pytest.raises(TypeError, match="ndarray"):
+        hash_args("generate_until", (np.array([object()], dtype=object),))
+
+
+@pytest.mark.parametrize("mask", [[False, True], [True, False]])
+def test_masked_arrays_are_not_cacheable(mask):
+    masked_samples = np.ma.array([0.0, 0.1], mask=mask)
+    with pytest.raises(TypeError, match="MaskedArray"):
+        hash_args("generate_until", (masked_samples,))
+
+
+def test_audio_request_reuses_persisted_response(tmp_path):
+    def request(samples):
+        audio = {"array": np.array(samples, dtype=np.float32), "sampling_rate": 16000}
+        return Instance("generate_until", {}, ("<audio>", {}, {"audio": [audio]}), 0)
+
+    model = Mock()
+    model.generate_until.side_effect = [["first"], ["second"]]
+    cache_file = str(tmp_path / "responses.sqlite")
+    cache = CachingLM(model, cache_file)
+    try:
+        assert cache.generate_until([request([0.0, 0.1])]) == ["first"]
+    finally:
+        cache.dbdict.close()
+
+    reopened = CachingLM(model, cache_file)
+    try:
+        assert reopened.generate_until([request([0.0, 0.1])]) == ["first"]
+        assert reopened.generate_until([request([0.0, 0.2])]) == ["second"]
+    finally:
+        reopened.dbdict.close()
+    assert model.generate_until.call_count == 2
 
 
 def test_text_only_keys_remain_compatible():
