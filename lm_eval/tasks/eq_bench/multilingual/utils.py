@@ -5,14 +5,15 @@ import re
 
 def calculate_score_fullscale(docs, results):
     reference = ast.literal_eval(docs["reference_answer_fullscale"])
-    user = dict(re.findall(r"(\w+):\s+(\d+)", results[0]))
+    # The Catalan middle dot in labels like "Rebel·lió" is not a \w character.
+    user = dict(re.findall(r"(\w+(?:·\w+)*):\s+(\d+)", results[0]))
     # First check that the emotions specified in the answer match those in the reference
     if len(user.items()) != 4:
         # print('! Error: 4 emotions were not returned')
         # print(user)
         return {"eqbench": 0, "percent_parseable": 0}
     emotions_dict = {}
-    for emotion, _user_emotion_score in user.items():
+    for emotion in user:
         for i in range(1, 5):
             if emotion == reference[f"emotion{i}"]:
                 emotions_dict[emotion] = True
