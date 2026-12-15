@@ -1,9 +1,15 @@
 import asyncio
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from lm_eval.api.instance import Instance
+from lm_eval.models.api_models import create_image_prompt
 from lm_eval.models.openai_completions import LocalCompletionsAPI
+
+
+TEST_AUTH_TOKEN = "secure-token"  # noqa: S105 - fixed test sentinel
 
 
 @pytest.fixture
@@ -14,11 +20,12 @@ def api():
 
 
 @pytest.fixture
-def api_tokenized():
+def api_tokenized(request):
     return LocalCompletionsAPI(
         base_url="http://test-url.com",
         model="EleutherAI/pythia-1b",
         tokenizer_backend="huggingface",
+        add_bos_token=getattr(request, "param", False),
     )
 
 
@@ -121,6 +128,47 @@ def test_model_generate_call_usage(
         assert result == {"result": "success"}
 
 
+def test_model_call_passes_configured_timeout():
+    api = LocalCompletionsAPI(
+        base_url="http://test-url.com",
+        tokenizer_backend=None,
+        model="gpt-3.5-turbo",
+        timeout=17,
+    )
+
+    with patch("requests.post") as mock_post:
+        mock_response = MagicMock()
+        mock_response.json.return_value = {"result": "success"}
+        mock_post.return_value = mock_response
+
+        api.model_call(["Hello"], generate=True, gen_kwargs={})
+
+        assert mock_post.call_args.kwargs["timeout"] == 17
+
+
+@pytest.mark.parametrize(
+    "api_tokenized", [False, True], indirect=True, ids=["off", "on"]
+)
+def test_local_completions_hf_bos_in_request(api_tokenized):
+    tokenizer = api_tokenized.tokenizer
+    prompt = "Hello"
+    bare_ids = tokenizer.encode(prompt, add_special_tokens=False)
+    prefixed_ids = [tokenizer.bos_token_id, *bare_ids]
+    requests = [
+        Instance("generate_until", {}, (tokenizer.bos_token + prompt, {}), 0),
+        Instance("generate_until", {}, (prompt, {}), 1),
+    ]
+    with patch("requests.post") as mock_post:
+        mock_post.return_value.json.return_value = {
+            "choices": [{"index": 0, "text": "done"}]
+        }
+        api_tokenized.generate_until(requests)
+
+    sent_prompts = [call.kwargs["json"]["prompt"] for call in mock_post.call_args_list]
+    expected = prefixed_ids if api_tokenized.add_bos_token else bare_ids
+    assert sent_prompts == [[prefixed_ids], [expected]]
+
+
 @pytest.mark.parametrize(
     "input_messages, generate, gen_kwargs, expected_payload",
     [
@@ -159,6 +207,57 @@ def test_model_tokenized_call_usage(
         assert "json" in kwargs
         assert kwargs["json"] == expected_payload
         assert result == {"result": "success"}
+
+
+@pytest.mark.parametrize(
+    "model_cls",
+    [
+        pytest.param(
+            "LocalChatCompletion",
+            id="local-chat-completions",
+        ),
+        pytest.param(
+            "OpenAIChatCompletion",
+            id="openai-chat-completions",
+        ),
+    ],
+)
+def test_chat_template_payload_does_not_add_top_level_type(model_cls):
+    from lm_eval.models import openai_completions
+
+    model = getattr(openai_completions, model_cls)(
+        base_url="http://test-url.com",
+        model="test-model",
+    )
+    chat = [{"role": "user", "content": "Reply with one word: hello"}]
+
+    messages = model.create_message((model.apply_chat_template(chat),))
+    payload = model._create_payload(messages, generate=True, gen_kwargs={})
+
+    assert payload["messages"] == chat
+    assert "type" not in payload["messages"][0]
+
+
+@pytest.mark.parametrize("include_legacy_type", [False, True])
+def test_create_image_prompt_uses_content_parts_without_top_level_type(
+    include_legacy_type,
+):
+    class DummyImage:
+        def save(self, buf, format):
+            buf.write(b"image-bytes")
+
+    chat = [{"role": "user", "content": "Describe this image"}]
+    if include_legacy_type:
+        chat[0]["type"] = "text"
+
+    messages = create_image_prompt([DummyImage()], json.loads(json.dumps(chat)))
+
+    assert "type" not in messages[-1]
+    assert messages[-1]["content"][0]["type"] == "image_url"
+    assert messages[-1]["content"][1] == {
+        "type": "text",
+        "text": "Describe this image",
+    }
 
 
 class DummyAsyncContextManager:
@@ -243,12 +342,12 @@ def test_local_completionsapi_remote_tokenizer_authenticated(monkeypatch):
         tokenizer_backend="remote",
         verify_certificate=True,
         ca_cert_path="secure.crt",
-        auth_token="secure-token",
+        auth_token=TEST_AUTH_TOKEN,
     )
     assert captured["base_url"] == "https://secure-server"
     assert captured["verify_certificate"] is True
     assert captured["ca_cert_path"] == "secure.crt"
-    assert captured["auth_token"] == "secure-token"
+    assert captured["auth_token"] == TEST_AUTH_TOKEN
 
 
 def test_local_completionsapi_remote_tokenizer_unauthenticated(monkeypatch):
@@ -291,12 +390,12 @@ def test_localchatcompletion_remote_tokenizer_authenticated(monkeypatch):
         tokenizer_backend="remote",
         verify_certificate=True,
         ca_cert_path="secure.crt",
-        auth_token="secure-token",
+        auth_token=TEST_AUTH_TOKEN,
     )
     assert captured["base_url"] == "https://secure-server"
     assert captured["verify_certificate"] is True
     assert captured["ca_cert_path"] == "secure.crt"
-    assert captured["auth_token"] == "secure-token"
+    assert captured["auth_token"] == TEST_AUTH_TOKEN
 
 
 def test_localchatcompletion_remote_tokenizer_unauthenticated(monkeypatch):
