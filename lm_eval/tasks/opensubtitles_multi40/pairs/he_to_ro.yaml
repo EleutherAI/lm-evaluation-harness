@@ -8,7 +8,7 @@ tag:
   - opensubtitles_src_he
   - opensubtitles_tgt_ro
 metadata:
-  version: 1
+  version: 2
   dataset_dir: "Helsinki-NLP/OpenSubtitles2024-40-langs-15-movies"
   split: "devtest"
   src_lang: "he"

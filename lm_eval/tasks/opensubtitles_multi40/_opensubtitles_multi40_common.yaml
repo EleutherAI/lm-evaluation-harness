@@ -6,9 +6,15 @@ doc_to_text: !function utils.doc_to_text
 doc_to_target: !function utils.doc_to_target
 test_split: devtest
 target_delimiter: ''
+# The dataset only ships a `devtest` split, so there is no clean pool of
+# few-shot examples. Pinning num_fewshot to 0 makes the harness ignore
+# `--num_fewshot` instead of silently sampling examples from the test set.
+num_fewshot: 0
 generation_kwargs:
+  # No "\n" stop sequence: it would cut reasoning models off right after
+  # `<think>`. The `extract_translation` filter keeps the first non-empty line
+  # after any reasoning block instead.
   until:
-    - "\n"
     - "<|im_end|>"
     - "</s>"
     - "<|endoftext|>"
@@ -16,15 +22,23 @@ generation_kwargs:
     - "<|end_of_text|>"
   do_sample: false
   temperature: 0.0
-  max_gen_toks: 128
+  max_gen_toks: 256
+filter_list:
+  - name: extract_translation
+    filter:
+      - function: custom
+        filter_fn: !function utils.extract_translation
+      - function: take_first
+process_results: !function utils.process_results
 metric_list:
+  # BLEU uses sacrebleu's `zh` tokenizer for Chinese targets and `13a` otherwise.
   - metric: bleu
-    aggregation: bleu
+    aggregation: !function utils.agg_bleu
     higher_is_better: true
   - metric: chrf
     aggregation: chrf
     higher_is_better: true
 metadata:
-  version: 1
+  version: 2
   dataset_dir: Helsinki-NLP/OpenSubtitles2024-40-langs-15-movies
   split: devtest

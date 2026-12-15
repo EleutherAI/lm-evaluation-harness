@@ -1,6 +1,8 @@
 """Generate OpenSubtitles multilingual translation task YAMLs."""
 
 import argparse
+import json
+import os
 from pathlib import Path
 
 
@@ -49,8 +51,10 @@ DEFAULT_LANGUAGES = [
 
 PAIRS_SUBDIR = "pairs"
 GROUPS_SUBDIR = "groups"
-COMMON_TEMPLATE_FILE = "../_opensubtitles_multi40_common.yaml"
-TASK_VERSION = "1"
+TASK_DIR = Path(__file__).resolve().parent
+COMMON_TEMPLATE_PATH = TASK_DIR / "_opensubtitles_multi40_common.yaml"
+DEFAULT_PREFIX = "opensubtitles_multi40"
+TASK_VERSION = "2"
 
 
 def slug_lang(lang):
@@ -58,125 +62,99 @@ def slug_lang(lang):
 
 
 def task_name(prefix, src, tgt):
-    return "{}_{}_to_{}".format(prefix, slug_lang(src), slug_lang(tgt))
+    return f"{prefix}_{slug_lang(src)}_to_{slug_lang(tgt)}"
 
 
 def parse_languages(args):
     if args.languages:
         langs = [s.strip() for s in args.languages.split(",") if s.strip()]
         if not langs:
-            raise ValueError("--languages was provided but no valid language codes were found.")
+            raise ValueError(
+                "--languages was provided but no valid language codes were found."
+            )
         return langs
 
     if args.dataset_name:
         langs = [s.strip() for s in args.dataset_name.split("-") if s.strip()]
         if not langs:
-            raise ValueError("--dataset_name was provided but parsing yielded no language codes.")
+            raise ValueError(
+                "--dataset_name was provided but parsing yielded no language codes."
+            )
         return langs
 
     if args.dataset_dir:
+        # Reuse the task's own loader so both agree on splits and languages.
+        # Imported lazily: only this branch needs `datasets`.
         try:
-            import datasets
-            from huggingface_hub import snapshot_download
+            from utils import _infer_languages, _load_split
         except ImportError as exc:
             raise ImportError(
-                "datasets/huggingface_hub is not installed. Either install them, or pass --languages/--dataset_name."
+                "datasets/huggingface_hub is not installed. Either install them, "
+                "or pass --languages/--dataset_name."
             ) from exc
-
-        try:
-            obj = datasets.load_from_disk(args.dataset_dir)
-        except Exception:
-            try:
-                snapshot_path = snapshot_download(repo_id=args.dataset_dir, repo_type="dataset")
-                obj = datasets.load_from_disk(snapshot_path)
-            except Exception:
-                obj = datasets.load_dataset(args.dataset_dir)
-        if isinstance(obj, datasets.DatasetDict):
-            if args.split in obj:
-                dataset = obj[args.split]
-            elif len(obj) == 1:
-                only_split = next(iter(obj.keys()))
-                print(
-                    "[warn] Requested split '{}' not found; using only split '{}'".format(
-                        args.split, only_split
-                    )
-                )
-                dataset = obj[only_split]
-            else:
-                raise ValueError(
-                    "Split '{}' not found. Available splits: {}".format(
-                        args.split, list(obj.keys())
-                    )
-                )
-        elif isinstance(obj, datasets.Dataset):
-            print("[warn] Loaded Dataset (not DatasetDict); using it directly.")
-            dataset = obj
-        else:
-            raise TypeError("Unsupported dataset type: {}".format(type(obj)))
-
-        if "translation" in dataset.column_names:
-            feat = dataset.features.get("translation")
-            if hasattr(feat, "keys"):
-                return sorted(list(feat.keys()))
-            if len(dataset) == 0:
-                raise ValueError("Dataset is empty; cannot infer language keys.")
-            first = dataset[0].get("translation", {})
-            if not isinstance(first, dict) or not first:
-                raise ValueError("'translation' column is not a non-empty dict.")
-            return sorted(first.keys())
-
-        meta_columns = {
-            "id",
-            "movie_id",
-            "segment_id",
-            "doc_id",
-            "line_number",
-            "source",
-            "timestamp_start",
-            "timestamp_end",
-            "speaker",
-            "translation",
-        }
-        return sorted([c for c in dataset.column_names if c not in meta_columns])
+        return _infer_languages(_load_split(args.dataset_dir, args.split))
 
     return DEFAULT_LANGUAGES
 
 
-def write_direction_yaml(path, prefix, src, tgt, dataset_dir, split):
+def direction_tags(prefix, src, tgt):
+    # The official prefix keeps its historical tag names; a custom prefix gets
+    # its own tags so custom tasks never join the official tag groups.
+    tag_base = "opensubtitles" if prefix == DEFAULT_PREFIX else prefix
+    return [
+        prefix,
+        f"{tag_base}_{slug_lang(src)}_to_xx",
+        f"{tag_base}_src_{slug_lang(src)}",
+        f"{tag_base}_tgt_{slug_lang(tgt)}",
+    ]
+
+
+def common_template_ref(pairs_dir):
+    # Relative path inside the task folder (portable with the repo); absolute
+    # path for configs generated elsewhere, so they survive being moved.
+    pairs_dir = Path(pairs_dir).resolve()
+    if TASK_DIR in pairs_dir.parents or pairs_dir == TASK_DIR:
+        return Path(os.path.relpath(COMMON_TEMPLATE_PATH, pairs_dir)).as_posix()
+    return COMMON_TEMPLATE_PATH.as_posix()
+
+
+def unescape_cli_text(text):
+    r"""Turn the two-character sequences \n and \t typed on a shell into a
+    real newline / tab, since shells pass them through literally.
+    """
+    return text.replace("\\n", "\n").replace("\\t", "\t")
+
+
+def write_direction_yaml(path, prefix, src, tgt, dataset_dir, split, doc_to_text=None):
     tname = task_name(prefix, src, tgt)
-    content = """# Auto-generated by _generate_configs.py
-include: {common_template}
-task: {task}
+    tag_block = "\n".join([f"  - {tag}" for tag in direction_tags(prefix, src, tgt)])
+    # json.dumps yields a double-quoted string that is also valid YAML. Keep
+    # non-ASCII as is: YAML rejects JSON's surrogate-pair escapes (e.g. emoji).
+    doc_to_text_line = (
+        f"doc_to_text: {json.dumps(doc_to_text, ensure_ascii=False)}\n"
+        if doc_to_text
+        else ""
+    )
+    content = f"""# Auto-generated by _generate_configs.py
+include: {common_template_ref(path.parent)}
+task: {tname}
 task_alias: opensubtitles {src}->{tgt}
 tag:
-  - opensubtitles_multi40
-  - opensubtitles_{src_slug}_to_xx
-  - opensubtitles_src_{src_slug}
-  - opensubtitles_tgt_{tgt_slug}
-metadata:
-  version: {version}
+{tag_block}
+{doc_to_text_line}metadata:
+  version: {TASK_VERSION}
   dataset_dir: "{dataset_dir}"
   split: "{split}"
   src_lang: "{src}"
   tgt_lang: "{tgt}"
-""".format(
-        common_template=COMMON_TEMPLATE_FILE,
-        task=tname,
-        src=src,
-        tgt=tgt,
-        src_slug=slug_lang(src),
-        tgt_slug=slug_lang(tgt),
-        version=TASK_VERSION,
-        dataset_dir=dataset_dir,
-        split=split,
-    )
+"""
     path.write_text(content, encoding="utf-8")
     return tname
 
 
 def write_group_yaml(path, group_name, tasks, group_alias):
-    task_block = "\n".join(["  - {}".format(task) for task in tasks])
-    content = """# Auto-generated by _generate_configs.py
+    task_block = "\n".join([f"  - {task}" for task in tasks])
+    content = f"""# Auto-generated by _generate_configs.py
 group: {group_name}
 group_alias: {group_alias}
 task:
@@ -189,18 +167,15 @@ aggregate_metric_list:
     aggregation: mean
     weight_by_size: true
 metadata:
-  version: {version}
-""".format(
-        group_name=group_name,
-        group_alias=group_alias,
-        task_block=task_block,
-        version=TASK_VERSION,
-    )
+  version: {TASK_VERSION}
+"""
     path.write_text(content, encoding="utf-8")
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Generate OpenSubtitles multi40 task YAMLs.")
+    parser = argparse.ArgumentParser(
+        description="Generate OpenSubtitles multi40 task YAMLs."
+    )
     parser.add_argument(
         "--dataset_dir",
         type=str,
@@ -236,8 +211,34 @@ def parse_args():
     parser.add_argument(
         "--prefix",
         type=str,
-        default="opensubtitles_multi40",
-        help="Task name prefix.",
+        default=DEFAULT_PREFIX,
+        help=(
+            "Task and group name prefix. Use a custom prefix together with "
+            "--output_dir when generating a custom prompt variant."
+        ),
+    )
+    parser.add_argument(
+        "--output_dir",
+        type=str,
+        default=None,
+        help=(
+            "Directory to write pairs/ and groups/ into. Defaults to this task "
+            "folder (overwrites the official configs). Point it elsewhere for "
+            "custom variants and load them with --include_path."
+        ),
+    )
+    parser.add_argument(
+        "--doc_to_text",
+        type=str,
+        default=None,
+        help=(
+            "Optional Jinja prompt template written into every generated task, "
+            "overriding the default prompt in utils.doc_to_text. Available fields: "
+            "src, tgt, src_lang, tgt_lang, src_lang_name, tgt_lang_name, "
+            "movie_id, segment_id. A literal \\n or \\t is converted to a "
+            "newline or tab. Example: "
+            "'{{src_lang_name}}: {{src}}\\n{{tgt_lang_name}}:'"
+        ),
     )
     parser.add_argument(
         "--languages",
@@ -279,7 +280,9 @@ def resolve_sources(args, languages):
     if args.src_langs:
         srcs = [s.strip() for s in args.src_langs.split(",") if s.strip()]
         if not srcs:
-            raise ValueError("--src_langs was provided but no valid source languages were found.")
+            raise ValueError(
+                "--src_langs was provided but no valid source languages were found."
+            )
         return srcs
 
     return [args.src_lang]
@@ -287,7 +290,24 @@ def resolve_sources(args, languages):
 
 def main():
     args = parse_args()
-    out_dir = Path(__file__).resolve().parent
+    if args.doc_to_text:
+        args.doc_to_text = unescape_cli_text(args.doc_to_text)
+    out_dir = (
+        Path(args.output_dir).expanduser().resolve() if args.output_dir else TASK_DIR
+    )
+    # File names do not contain the prefix, so a custom set written into the task
+    # folder would overwrite the official configs.
+    if (out_dir == TASK_DIR) != (args.prefix == DEFAULT_PREFIX):
+        raise ValueError(
+            "Custom tasks need both --prefix and --output_dir: a new prefix keeps "
+            "task names unique, and a separate directory keeps the official "
+            "configs from being overwritten."
+        )
+    if args.doc_to_text and args.prefix == DEFAULT_PREFIX:
+        raise ValueError(
+            "--doc_to_text requires a custom --prefix so that custom-prompt results "
+            "are never reported under the official task names."
+        )
     pairs_dir = out_dir / PAIRS_SUBDIR
     groups_dir = out_dir / GROUPS_SUBDIR
     pairs_dir.mkdir(parents=True, exist_ok=True)
@@ -298,9 +318,7 @@ def main():
     invalid_sources = [src for src in sources if src not in languages]
     if invalid_sources:
         raise ValueError(
-            "Source language(s) not found in detected languages: {}. Available: {}".format(
-                invalid_sources, languages
-            )
+            f"Source language(s) not found in detected languages: {invalid_sources}. Available: {languages}"
         )
 
     generated_total = 0
@@ -309,14 +327,16 @@ def main():
 
     if args.core_en_bidirectional:
         if "en" not in languages:
-            raise ValueError("`--core_en_bidirectional` requires 'en' to be in detected languages.")
+            raise ValueError(
+                "`--core_en_bidirectional` requires 'en' to be in detected languages."
+            )
 
         en_to_xx_tasks = []
         xx_to_en_tasks = []
         non_en_languages = [lang for lang in languages if lang != "en"]
 
         for tgt_lang in non_en_languages:
-            task_file = pairs_dir / "en_to_{}.yaml".format(slug_lang(tgt_lang))
+            task_file = pairs_dir / f"en_to_{slug_lang(tgt_lang)}.yaml"
             tname = write_direction_yaml(
                 task_file,
                 prefix=args.prefix,
@@ -324,11 +344,12 @@ def main():
                 tgt=tgt_lang,
                 dataset_dir=args.dataset_dir,
                 split=args.split,
+                doc_to_text=args.doc_to_text,
             )
             en_to_xx_tasks.append(tname)
 
         for src_lang in non_en_languages:
-            task_file = pairs_dir / "{}_to_en.yaml".format(slug_lang(src_lang))
+            task_file = pairs_dir / f"{slug_lang(src_lang)}_to_en.yaml"
             tname = write_direction_yaml(
                 task_file,
                 prefix=args.prefix,
@@ -336,27 +357,30 @@ def main():
                 tgt="en",
                 dataset_dir=args.dataset_dir,
                 split=args.split,
+                doc_to_text=args.doc_to_text,
             )
             xx_to_en_tasks.append(tname)
 
         write_group_yaml(
             groups_dir / "en_xx.yaml",
-            "{}_en_xx".format(args.prefix),
+            f"{args.prefix}_en_xx",
             en_to_xx_tasks,
             "opensubtitles en->xx",
         )
         write_group_yaml(
             groups_dir / "xx_en.yaml",
-            "{}_xx_en".format(args.prefix),
+            f"{args.prefix}_xx_en",
             xx_to_en_tasks,
             "opensubtitles xx->en",
         )
 
         generated_total = len(en_to_xx_tasks) + len(xx_to_en_tasks)
-        print("Detected languages ({}): {}".format(len(languages), ", ".join(languages)))
+        print(
+            "Detected languages ({}): {}".format(len(languages), ", ".join(languages))
+        )
         print("Core benchmark mode enabled: en<->xx")
-        print("Generated {} translation task yaml files.".format(generated_total))
-        print("Group tasks: {}_en_xx, {}_xx_en".format(args.prefix, args.prefix))
+        print(f"Generated {generated_total} translation task yaml files.")
+        print(f"Group tasks: {args.prefix}_en_xx, {args.prefix}_xx_en")
         return
 
     for src_lang in sources:
@@ -364,7 +388,7 @@ def main():
         generated_tasks = []
 
         for tgt_lang in targets:
-            file_name = "{}_to_{}.yaml".format(slug_lang(src_lang), slug_lang(tgt_lang))
+            file_name = f"{slug_lang(src_lang)}_to_{slug_lang(tgt_lang)}.yaml"
             task_file = pairs_dir / file_name
             tname = write_direction_yaml(
                 task_file,
@@ -373,17 +397,18 @@ def main():
                 tgt=tgt_lang,
                 dataset_dir=args.dataset_dir,
                 split=args.split,
+                doc_to_text=args.doc_to_text,
             )
             generated_tasks.append(tname)
             tasks_by_tgt.setdefault(tgt_lang, []).append(tname)
 
-        group_name = "{}_{}_xx".format(args.prefix, slug_lang(src_lang))
-        group_file = groups_dir / "{}_xx.yaml".format(slug_lang(src_lang))
+        group_name = f"{args.prefix}_{slug_lang(src_lang)}_xx"
+        group_file = groups_dir / f"{slug_lang(src_lang)}_xx.yaml"
         write_group_yaml(
             group_file,
             group_name,
             generated_tasks,
-            "opensubtitles {}->xx".format(src_lang),
+            f"opensubtitles {src_lang}->xx",
         )
 
         generated_total += len(generated_tasks)
@@ -391,18 +416,20 @@ def main():
 
     write_target_groups = args.write_target_groups or args.all_sources
     if write_target_groups:
-        for tgt_lang, tgt_tasks in sorted(tasks_by_tgt.items(), key=lambda x: slug_lang(x[0])):
-            group_name = "{}_xx_{}".format(args.prefix, slug_lang(tgt_lang))
-            group_file = groups_dir / "xx_{}.yaml".format(slug_lang(tgt_lang))
+        for tgt_lang, tgt_tasks in sorted(
+            tasks_by_tgt.items(), key=lambda x: slug_lang(x[0])
+        ):
+            group_name = f"{args.prefix}_xx_{slug_lang(tgt_lang)}"
+            group_file = groups_dir / f"xx_{slug_lang(tgt_lang)}.yaml"
             write_group_yaml(
                 group_file,
                 group_name,
                 tgt_tasks,
-                "opensubtitles xx->{}".format(tgt_lang),
+                f"opensubtitles xx->{tgt_lang}",
             )
 
     if args.write_all_pairs_group and len(sources) > 1:
-        all_pairs_group_name = "{}_all_pairs".format(args.prefix)
+        all_pairs_group_name = f"{args.prefix}_all_pairs"
         all_pairs_group_file = groups_dir / "all_pairs.yaml"
         write_group_yaml(
             all_pairs_group_file,
@@ -413,20 +440,15 @@ def main():
 
     print("Detected languages ({}): {}".format(len(languages), ", ".join(languages)))
     print("Sources used ({}): {}".format(len(sources), ", ".join(sources)))
-    print("Generated {} translation task yaml files.".format(generated_total))
+    print(f"Generated {generated_total} translation task yaml files.")
     if len(sources) == 1:
-        print(
-            "Group task: {}_{}_xx".format(
-                args.prefix,
-                slug_lang(sources[0]),
-            )
-        )
+        print(f"Group task: {args.prefix}_{slug_lang(sources[0])}_xx")
     else:
         print("Per-source group tasks generated: <src>_xx.yaml")
         if write_target_groups:
             print("Per-target group tasks generated: xx_<tgt>.yaml")
         if args.write_all_pairs_group:
-            print("All-pairs group task: {}_all_pairs".format(args.prefix))
+            print(f"All-pairs group task: {args.prefix}_all_pairs")
 
 
 if __name__ == "__main__":

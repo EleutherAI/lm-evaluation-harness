@@ -8,7 +8,7 @@ tag:
   - opensubtitles_src_zh_cn
   - opensubtitles_tgt_sl
 metadata:
-  version: 1
+  version: 2
   dataset_dir: "Helsinki-NLP/OpenSubtitles2024-40-langs-15-movies"
   split: "devtest"
   src_lang: "zh_CN"
