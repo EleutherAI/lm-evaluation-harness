@@ -123,7 +123,7 @@ def option_order_robustness_process_results(doc, results) -> dict[str, float]:
 def per_prompt_macro_accuracy(results: list[dict[str, Any]], p_id=0) -> float:
     accuracies = {}
     for result in results:
-        question_id, prompt_id, final_answer, gt, category = result
+        _question_id, prompt_id, final_answer, gt, category = result
         if prompt_id != p_id:
             continue
         if category not in accuracies:
@@ -139,7 +139,7 @@ def per_prompt_macro_accuracy(results: list[dict[str, Any]], p_id=0) -> float:
             accuracies[key],
         )
 
-    return np.round(np.mean([v for v in accuracies.values()]), 4)
+    return np.round(np.mean(list(accuracies.values())), 4)
 
 
 per_prompt_accuracy_0 = partial(per_prompt_macro_accuracy, p_id=0)
@@ -157,7 +157,7 @@ per_prompt_accuracy_9 = partial(per_prompt_macro_accuracy, p_id=9)
 def per_option_macro_accuracy(results: list[dict[str, Any]], always_opt="a") -> float:
     accuracies = {}
     for result in results:
-        question_id, always_same_option, final_answer, gt, category = result
+        _question_id, always_same_option, final_answer, gt, category = result
         if always_opt != always_same_option:
             continue
         if category not in accuracies:
@@ -173,7 +173,7 @@ def per_option_macro_accuracy(results: list[dict[str, Any]], always_opt="a") -> 
             accuracies[key],
         )
 
-    return np.round(np.mean([v for v in accuracies.values()]), 4)
+    return np.round(np.mean(list(accuracies.values())), 4)
 
 
 per_option_macro_accuracy_a = partial(per_option_macro_accuracy, always_opt="A")
@@ -193,7 +193,7 @@ options_consistency_rate = partial(utils.options_consistency_rate, labels=LABELS
 def non_greedy_macro_accuracy(results: list[dict[str, Any]]) -> float:
     accuracies = {}
     for result in results:
-        question_id, final_answer, gt, category = result
+        _question_id, final_answer, gt, category = result
         if category not in accuracies:
             accuracies[category] = []
         accuracies[category].append(final_answer == gt)
@@ -201,9 +201,9 @@ def non_greedy_macro_accuracy(results: list[dict[str, Any]]) -> float:
     for key in accuracies:
         accuracies[key] = sum(accuracies[key]) / len(accuracies[key])
         eval_logger.info(
-            "Non Greedy - %s, category - %s accuracy: %s",
+            "Non Greedy -, category - %s accuracy: %s",
             key,
             accuracies[key],
         )
 
-    return np.round(np.mean([v for v in accuracies.values()]), 4)
+    return np.round(np.mean(list(accuracies.values())), 4)

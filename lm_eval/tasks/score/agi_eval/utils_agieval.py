@@ -49,7 +49,7 @@ agi_eval_robustness_doc_to_text = robustness_doc_to_text
 
 
 def initial_process_docs(doc: Dataset) -> Dataset:
-    """Add question_id to the documents"""
+    """Add question_id to the documents."""
     bracket_pattern = r"^\([A-E]\)"
     letter_space = r"^[A-E] "
     letter_question_space = r"^[A-E]\? "
@@ -160,7 +160,7 @@ def non_greedy_robustness_process_results(doc, results) -> dict[str, float]:
 def per_prompt_accuracy(results: list[dict[str, Any]], p_id=0) -> float:
     accuracies = []
     for result in results:
-        question_id, prompt_id, final_answer, gt = result
+        _question_id, prompt_id, final_answer, gt = result
         if prompt_id != p_id:
             continue
         accuracies.append(final_answer == gt)
@@ -186,13 +186,13 @@ per_prompt_accuracy_9 = partial(per_prompt_accuracy, p_id=9)
 def per_option_accuracy(results: list[dict[str, Any]], always_opt="a") -> float:
     accuracies = []
     for result in results:
-        question_id, always_same_option, final_answer, gt = result
+        _question_id, always_same_option, final_answer, gt = result
         if always_opt != always_same_option:
             continue
         accuracies.append(int(final_answer == gt))
 
     accuracie = sum(accuracies) / len(accuracies)
-    eval_logger.info(f"Prompt - {always_opt.upper()} accuracy: {accuracie}")
+    eval_logger.info("Prompt - %s accuracy: %s", always_same_option.upper, accuracie)
 
     return np.round(accuracie, 4)
 
@@ -208,7 +208,7 @@ options_consistency_rate = partial(utils.options_consistency_rate, labels=LABELS
 def non_greedy_accuracy(results: list[dict[str, Any]]) -> float:
     accuracies = []
     for result in results:
-        question_id, final_answer, gt, category = result
+        _question_id, final_answer, gt, _category = result
 
         accuracies.append(final_answer == gt)
 

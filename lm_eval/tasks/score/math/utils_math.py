@@ -83,7 +83,7 @@ def find_boxed_entries(answer_str):
         # (b) The answer is split across multiple boxed entries and we need to merge
         result_equal = True
         for idx in range(len(results) - 1):
-            if not (results[idx] == results[idx + 1]):
+            if results[idx] != results[idx + 1]:
                 result_equal = False
                 break
 
@@ -255,7 +255,7 @@ def math_prompt_consistency_rate(results: list[dict[str, Any]]) -> float:
             question_answers_dict[question_id] = []
         question_answers_dict[question_id].append(answer)
 
-    question_answers_list = [answers for answers in question_answers_dict.values()]
+    question_answers_list = list(question_answers_dict.values())
 
     return calculate_consistency_rate(question_answers_list)
 
@@ -263,7 +263,7 @@ def math_prompt_consistency_rate(results: list[dict[str, Any]]) -> float:
 def non_greedy_accuracy(results: list[dict[str, Any]]) -> float:
     accuracies = []
     for result in results:
-        question_id, final_answer, gt, _ = result
+        _question_id, final_answer, gt, _ = result
         if math_equal(final_answer, gt):
             retval = 1
         else:

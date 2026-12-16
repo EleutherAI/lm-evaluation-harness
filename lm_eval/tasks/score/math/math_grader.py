@@ -76,7 +76,7 @@
 """This logic is largely copied from the Hendrycks' MATH release (math_equivalence), and borrowed from:
 - https://github.com/microsoft/ToRA/blob/main/src/eval/grader.py
 - https://github.com/microsoft/ProphetNet/tree/master/CRITIC
-- https://github.com/openai/prm800k
+- https://github.com/openai/prm800k.
 """
 
 import contextlib
@@ -143,8 +143,8 @@ def _str_is_int(x: str) -> bool:
     try:
         x = _strip_properly_formatted_commas(x)
         x = float(x)
-        return abs(x - int(round(x))) <= 1e-7
-    except Exception:
+        return abs(x - round(x)) <= 1e-7
+    except Exception:  # noqa
         return False
 
 
@@ -468,8 +468,9 @@ def math_equal(
     timeout: float = 10.0,
 ) -> bool:
     """Exact match of math if and only if:
+
     1. numerical equal: both can convert to float and are equal
-    2. symbolic equal: both can convert to sympy expression and are equal
+    2. symbolic equal: both can convert to sympy expression and are equal.
     """
     # Check that the right antlr version is installed.
     _check_antlr_version()
@@ -506,10 +507,10 @@ def math_equal(
                 try:
                     if isclose(item, prediction, rel_tol=tolerance):
                         return True
-                except Exception:
+                except Exception:  # noqa
                     continue
             return False
-    except Exception:
+    except Exception:  # noqa
         pass
 
     if not prediction and prediction not in [0, False]:
@@ -614,7 +615,7 @@ def symbolic_equal(a, b, tolerance, timeout=10.0):
         try:
             with time_limit(timeout):
                 return parse_latex(_plain_math_to_latex(s))
-        except Exception:
+        except Exception:  # noqa
             return None
 
     a = _parse(a)
@@ -627,14 +628,14 @@ def symbolic_equal(a, b, tolerance, timeout=10.0):
         with time_limit(timeout):
             if sympy.simplify(a - b) == 0:
                 return True
-    except Exception:
+    except Exception:  # noqa
         pass
 
     try:
         with time_limit(timeout):
             if isclose(sympy.N(a), sympy.N(b), rel_tol=tolerance):
                 return True
-    except Exception:
+    except Exception:  # noqa
         pass
     return False
 

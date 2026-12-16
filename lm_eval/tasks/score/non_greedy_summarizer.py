@@ -16,7 +16,7 @@ import argparse
 import glob
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from itertools import combinations
 from pathlib import Path
 
@@ -299,7 +299,7 @@ def main():
     path = Path(args.log_dir)
     path.mkdir(parents=True, exist_ok=True)
 
-    date_id = datetime.now().isoformat().replace(":", "-")
+    date_id = datetime.now(timezone.utc).isoformat().replace(":", "-")
     file_results_aggregated = path.joinpath(f"{args.dataset}_results_{date_id}.json")
     file_results_aggregated.open("w", encoding="utf-8").write(dumped)
 
