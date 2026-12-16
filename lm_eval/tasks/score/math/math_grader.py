@@ -219,6 +219,79 @@ def _fix_sqrt(string):
     return _string
 
 
+# Plain-text function names and the LaTeX commands `parse_latex` understands.
+_LATEX_FUNCTIONS = {
+    **{
+        name: f"\\{name}"
+        for name in (
+            "sqrt log ln exp sin cos tan sec csc cot sinh cosh tanh "
+            "arcsin arccos arctan"
+        ).split()
+    },
+    "asin": r"\arcsin",
+    "acos": r"\arccos",
+    "atan": r"\arctan",
+}
+_PLAIN_FUNCTION = re.compile(rf"(?<![A-Za-z\\])({'|'.join(_LATEX_FUNCTIONS)})\(")
+_EXPONENT_ATOM = re.compile(r"\d+(?:\.\d+)?|\.\d+|[A-Za-z]|\\[A-Za-z]+")
+
+
+def _group_end(expr: str, start: int) -> int:
+    """Return the index just past the bracket group opening at `start`."""
+    opening = expr[start]
+    closing = {"(": ")", "{": "}"}[opening]
+    depth = 0
+    for i in range(start, len(expr)):
+        depth += (expr[i] == opening) - (expr[i] == closing)
+        if depth == 0:
+            return i + 1
+    raise ValueError(f"Unbalanced brackets in {expr!r}")
+
+
+def _exponent_end(expr: str, start: int) -> int:
+    """Return the index just past the exponent starting at `start`."""
+    i = start
+    if expr[i : i + 1] in ("+", "-"):
+        i += 1
+    if expr[i : i + 1] == "(":
+        i = _group_end(expr, i)
+    else:
+        atom = _EXPONENT_ATOM.match(expr, i)
+        if atom is None:
+            raise ValueError(f"Cannot read exponent in {expr!r}")
+        i = atom.end()
+        if atom.group().startswith("\\"):
+            while expr[i : i + 1] in ("{", "("):
+                i = _group_end(expr, i)
+    # Exponents are right-associative: 2^x^2 is 2^{x^{2}}.
+    if expr.startswith("^{", i):
+        i = _group_end(expr, i + 1)
+    return i
+
+
+def _plain_math_to_latex(expr: str) -> str:
+    r"""Rewrite plain-text functions and powers as LaTeX, without evaluating them.
+
+    `parse_latex` reads `sqrt(2)` as a product of letters, and silently drops
+    everything after an exponent it cannot read (`5**2` and `5^-2` both become 5).
+    Raises ValueError if an exponent or bracket group is malformed.
+    """
+    while match := _PLAIN_FUNCTION.search(expr):
+        name, start = match.group(1), match.end() - 1
+        end = _group_end(expr, start)
+        argument = expr[start:end]
+        if name == "sqrt":
+            argument = "{" + argument[1:-1] + "}"
+        expr = expr[: match.start()] + _LATEX_FUNCTIONS[name] + argument + expr[end:]
+
+    expr = expr.replace("**", "^")
+    # Right to left, so that nested exponents are already braced.
+    for i in reversed([m.end() for m in re.finditer(r"\^(?!\{)", expr)]):
+        end = _exponent_end(expr, i)
+        expr = expr[:i] + "{" + expr[i:end] + "}" + expr[end:]
+    return expr
+
+
 def _fix_interval(expr):
     """Fix interval expression."""
     if "\\in " in expr:
@@ -391,8 +464,6 @@ def math_equal(
     # Check that the right antlr version is installed.
     _check_antlr_version()
 
-    from sympy.parsing.sympy_parser import parse_expr
-
     prediction = normalize(prediction)
     reference = normalize(reference)
 
@@ -511,19 +582,25 @@ def math_equal(
 
     # if reference is a matrix
     if reference.startswith("\\begin{pmatrix}") and prediction.startswith("Matrix"):
-        try:
-            pred_matrix = parse_expr(prediction)
-            ref_matrix_items = reference.split()[1:-1:2]
-            if len(pred_matrix) == len(ref_matrix_items):
-                if all(
-                    [
-                        math_equal(ref, pred, include_percentage, tolerance)
-                        for ref, pred in zip(ref_matrix_items, pred_matrix)
-                    ]
-                ):
-                    return True
-        except Exception:
-            pass
+        # Accept only numeric entries, without evaluating the Matrix expression.
+        number = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+        row = rf"\[{number}(?:,{number})*\]"
+        if not re.fullmatch(rf"Matrix\(\[{row}(?:,{row})*\]\)", prediction):
+            return False
+        if not reference.endswith("\\end{pmatrix}"):
+            return False
+        pred_rows = re.findall(r"\[([^\[\]]+)\]", prediction)
+        ref_rows = reference[len("\\begin{pmatrix}") : -len("\\end{pmatrix}")].split(
+            r"\\"
+        )
+        return len(pred_rows) == len(ref_rows) and all(
+            len(pred.split(",")) == len(ref.split("&"))
+            and all(
+                math_equal(p, r, include_percentage, tolerance)
+                for p, r in zip(pred.split(","), ref.split("&"), strict=True)
+            )
+            for pred, ref in zip(pred_rows, ref_rows, strict=True)
+        )
 
     return symbolic_equal(prediction, reference, tolerance, timeout)
 
@@ -531,19 +608,19 @@ def math_equal(
 def symbolic_equal(a, b, tolerance, timeout=10.0):
     import sympy
     from sympy.parsing.latex import parse_latex
-    from sympy.parsing.sympy_parser import parse_expr
 
     def _parse(s):
-        for f in [parse_expr, parse_latex]:
-            try:
-                with time_limit(timeout):
-                    return f(s)
-            except Exception:
-                pass
-        return s
+        try:
+            with time_limit(timeout):
+                return parse_latex(_plain_math_to_latex(s))
+        except Exception:
+            return None
 
     a = _parse(a)
     b = _parse(b)
+    # sympy.N would sympify an unparsed string, evaluating it as Python.
+    if a is None or b is None:
+        return False
 
     try:
         with time_limit(timeout):
