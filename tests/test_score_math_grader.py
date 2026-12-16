@@ -100,3 +100,53 @@ def test_numeric_matrices_match_without_python_parsing(answer, gold, no_python_p
 )
 def test_invalid_matrices_do_not_match(answer, no_python_parsing):
     assert not math_grader.math_equal(answer, r"\begin{pmatrix}1\\2\end{pmatrix}")
+
+
+@pytest.mark.parametrize(
+    "answer, gold",
+    [
+        ("5**2", "25"),
+        ("2*10**3", "2000"),
+        ("x**2+1", "x^2+1"),
+        ("2**-1", r"\frac{1}{2}"),
+        ("10^-3", "0.001"),
+        ("4**(1/2)", "2"),
+        ("2**3**2", "512"),
+        ("sqrt(13)", r"\sqrt{13}"),
+        ("2*sqrt(3)", r"2\sqrt{3}"),
+        ("sqrt((x+1)*(x+2))", r"\sqrt{(x+1)(x+2)}"),
+        ("sqrt(2+sqrt(3))", r"\sqrt{2+\sqrt{3}}"),
+        ("(-sqrt(3),sqrt(3))", r"(-\sqrt{3},\sqrt{3})"),
+        ("log(2)", r"\log 2"),
+        ("sin(x)**2", r"\sin^2(x)"),
+        ("asin(x)", r"\arcsin(x)"),
+    ],
+)
+def test_plain_text_math_matches_latex(answer, gold):
+    assert math_grader.math_equal(answer, gold)
+
+
+@pytest.mark.parametrize(
+    "answer, gold",
+    [
+        # parse_latex drops an exponent it cannot read, leaving only the base.
+        ("5**2", "5"),
+        ("x**2+1", "x"),
+        ("2*10**3", "20"),
+        ("10^-3", "10"),
+        ("10^(1/2)", "10"),
+        ("5**", "5"),
+        ("5**'unknown'", "5"),
+        ("sqrt(13", r"\sqrt{13}"),
+    ],
+)
+def test_powers_are_not_truncated_to_their_base(answer, gold):
+    assert not math_grader.math_equal(answer, gold)
+
+
+@pytest.mark.parametrize("template", ["{}", "sqrt({})", "log({})", "2**({})"])
+def test_plain_text_rewrite_does_not_execute_answers(template, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    payload = "__import__('pathlib').Path('executed').touch()"
+    assert not math_grader.math_equal(template.format(payload), "5")
+    assert list(tmp_path.iterdir()) == []

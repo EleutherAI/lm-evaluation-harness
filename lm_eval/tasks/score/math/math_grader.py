@@ -219,6 +219,79 @@ def _fix_sqrt(string):
     return _string
 
 
+# Plain-text function names and the LaTeX commands `parse_latex` understands.
+_LATEX_FUNCTIONS = {
+    **{
+        name: f"\\{name}"
+        for name in (
+            "sqrt log ln exp sin cos tan sec csc cot sinh cosh tanh "
+            "arcsin arccos arctan"
+        ).split()
+    },
+    "asin": r"\arcsin",
+    "acos": r"\arccos",
+    "atan": r"\arctan",
+}
+_PLAIN_FUNCTION = re.compile(rf"(?<![A-Za-z\\])({'|'.join(_LATEX_FUNCTIONS)})\(")
+_EXPONENT_ATOM = re.compile(r"\d+(?:\.\d+)?|\.\d+|[A-Za-z]|\\[A-Za-z]+")
+
+
+def _group_end(expr: str, start: int) -> int:
+    """Return the index just past the bracket group opening at `start`."""
+    opening = expr[start]
+    closing = {"(": ")", "{": "}"}[opening]
+    depth = 0
+    for i in range(start, len(expr)):
+        depth += (expr[i] == opening) - (expr[i] == closing)
+        if depth == 0:
+            return i + 1
+    raise ValueError(f"Unbalanced brackets in {expr!r}")
+
+
+def _exponent_end(expr: str, start: int) -> int:
+    """Return the index just past the exponent starting at `start`."""
+    i = start
+    if expr[i : i + 1] in ("+", "-"):
+        i += 1
+    if expr[i : i + 1] == "(":
+        i = _group_end(expr, i)
+    else:
+        atom = _EXPONENT_ATOM.match(expr, i)
+        if atom is None:
+            raise ValueError(f"Cannot read exponent in {expr!r}")
+        i = atom.end()
+        if atom.group().startswith("\\"):
+            while expr[i : i + 1] in ("{", "("):
+                i = _group_end(expr, i)
+    # Exponents are right-associative: 2^x^2 is 2^{x^{2}}.
+    if expr.startswith("^{", i):
+        i = _group_end(expr, i + 1)
+    return i
+
+
+def _plain_math_to_latex(expr: str) -> str:
+    r"""Rewrite plain-text functions and powers as LaTeX, without evaluating them.
+
+    `parse_latex` reads `sqrt(2)` as a product of letters, and silently drops
+    everything after an exponent it cannot read (`5**2` and `5^-2` both become 5).
+    Raises ValueError if an exponent or bracket group is malformed.
+    """
+    while match := _PLAIN_FUNCTION.search(expr):
+        name, start = match.group(1), match.end() - 1
+        end = _group_end(expr, start)
+        argument = expr[start:end]
+        if name == "sqrt":
+            argument = "{" + argument[1:-1] + "}"
+        expr = expr[: match.start()] + _LATEX_FUNCTIONS[name] + argument + expr[end:]
+
+    expr = expr.replace("**", "^")
+    # Right to left, so that nested exponents are already braced.
+    for i in reversed([m.end() for m in re.finditer(r"\^(?!\{)", expr)]):
+        end = _exponent_end(expr, i)
+        expr = expr[:i] + "{" + expr[i:end] + "}" + expr[end:]
+    return expr
+
+
 def _fix_interval(expr):
     """Fix interval expression."""
     if "\\in " in expr:
@@ -537,13 +610,11 @@ def symbolic_equal(a, b, tolerance, timeout=10.0):
     from sympy.parsing.latex import parse_latex
 
     def _parse(s):
-        for f in [parse_latex]:
-            try:
-                with time_limit(timeout):
-                    return f(s)
-            except Exception:
-                pass
-        return None
+        try:
+            with time_limit(timeout):
+                return parse_latex(_plain_math_to_latex(s))
+        except Exception:
+            return None
 
     a = _parse(a)
     b = _parse(b)
