@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 
 # Keep signs, thousands separators, decimal places and exponents with their number.
 _NUMBER = re.compile(
-    r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
+    r"(?:(?<![\d.])[+-])?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
 )
 
 
