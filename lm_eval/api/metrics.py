@@ -555,8 +555,25 @@ class _bootstrap_internal:
         rnd.seed(i)
         res = []
         for _ in range(self.n):
-            res.append(self.f(rnd.choices(xs, k=len(xs))))
+            res.append(_bootstrap_draw(self.f, xs, rnd))
         return res
+
+
+def _bootstrap_draw(
+    f: Callable[[Sequence[T]], float], xs: Sequence[T], rnd: random.Random
+) -> float:
+    """One bootstrap replicate, or `nan` when the statistic is undefined for it.
+
+    A weighted statistic has no value when a resample happens to contain only
+    items whose weight is zero, since `sum(weights)` is then zero: perplexity
+    over a document with no tokens is the reachable case. Such a draw is
+    undefined rather than fatal, so it is recorded as `nan` and left out of the
+    estimate instead of aborting the eval.
+    """
+    try:
+        return f(rnd.choices(xs, k=len(xs)))
+    except ZeroDivisionError:
+        return math.nan
 
 
 def _bootstrap_internal_no_mp(
@@ -576,7 +593,7 @@ def _bootstrap_internal_no_mp(
     for i in tqdm(range(iters // chunk_size)):
         rnd = random.Random(i)
         for _ in range(chunk_size):
-            res.append(f(rnd.choices(xs, k=len(xs))))
+            res.append(_bootstrap_draw(f, xs, rnd))
 
     return res
 
@@ -617,6 +634,11 @@ def bootstrap_stderr(
     else:
         res = _bootstrap_internal_no_mp(f, xs, iters)
 
+    # draws where the statistic is undefined carry no information about the spread
+    res = [x for x in res if not (isinstance(x, float) and math.isnan(x))]
+    if len(res) < 2:
+        return math.nan
+
     return sample_stddev(res)
 
 
@@ -641,6 +663,9 @@ def stderr_for_metric(
         matthews_corrcoef,
         f1_score,
         perplexity,
+        weighted_perplexity,
+        bits_per_byte,
+        brier_score,
         bleu,
         chrf,
         chrfpp,
