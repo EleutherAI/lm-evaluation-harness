@@ -27,9 +27,19 @@ def test_integers_off_by_one_are_not_equal(prediction, reference):
         ("3628800", "3628800"),
         ("10000", "10000"),
         ("1,000,000", "1000000"),
-        ("1.0001", "1.0"),  # float tolerance is kept
+    ],
+)
+def test_exact_integers_still_match(prediction, reference):
+    assert math_equal(prediction, reference) is True
+
+
+@pytest.mark.parametrize(
+    "prediction, reference",
+    [
+        ("1.0001", "1.0"),
         ("10000.5", "10000.0"),
     ],
 )
-def test_exact_integers_and_float_tolerance_still_match(prediction, reference):
+def test_decimal_golds_keep_main_tolerance(prediction, reference):
+    """Decimal golds keep main's rel_tol=1e-4; this PR changes integer golds only."""
     assert math_equal(prediction, reference) is True
