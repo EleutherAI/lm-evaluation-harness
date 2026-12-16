@@ -12,17 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from __future__ import annotations
+
 import logging
 import os
 import re
 from functools import partial
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from datasets import Dataset
 
 from lm_eval.tasks.score import utils
 from lm_eval.tasks.score.utils import prompt_consistency_rate, robustness_doc_to_text
+
+
+if TYPE_CHECKING:
+    from datasets import Dataset
 
 
 eval_logger = logging.getLogger(__name__)
@@ -44,10 +49,7 @@ agi_eval_robustness_doc_to_text = robustness_doc_to_text
 
 
 def initial_process_docs(doc: Dataset) -> Dataset:
-    """
-    add question_id to the documents
-    """
-
+    """Add question_id to the documents"""
     bracket_pattern = r"^\([A-E]\)"
     letter_space = r"^[A-E] "
     letter_question_space = r"^[A-E]\? "
@@ -55,8 +57,7 @@ def initial_process_docs(doc: Dataset) -> Dataset:
     def __process(_doc, idx):
         if "question" not in _doc:
             question = _doc[QUESTION_KEY].split(" Answer Choices:")[0]
-            if question.startswith("Q: "):
-                question = question[3:]
+            question = question.removeprefix("Q: ")
             _doc["question"] = question
         if "question_id" not in _doc:
             _doc["question_id"] = idx
@@ -104,7 +105,7 @@ non_greedy_robustness_process_docs = partial(
 )
 
 
-def prompt_robustness_process_results(doc, results) -> Dict[str, float]:
+def prompt_robustness_process_results(doc, results) -> dict[str, float]:
     final_answer = utils.__postprocess_pred(results[0])
     final_answer = utils.translate_model_answer_to_labels(
         final_answer, option_format=doc["options_format"], labels=LABELS
@@ -118,7 +119,7 @@ def prompt_robustness_process_results(doc, results) -> Dict[str, float]:
     }
 
 
-def option_order_robustness_process_results(doc, results) -> Dict[str, float]:
+def option_order_robustness_process_results(doc, results) -> dict[str, float]:
     final_answer = utils.__postprocess_pred(results[0])
     final_answer = utils.translate_model_answer_to_labels(
         final_answer, option_format=doc["options_format"], labels=LABELS
@@ -145,7 +146,7 @@ def option_order_robustness_process_results(doc, results) -> Dict[str, float]:
     }
 
 
-def non_greedy_robustness_process_results(doc, results) -> Dict[str, float]:
+def non_greedy_robustness_process_results(doc, results) -> dict[str, float]:
     final_answer = utils.__postprocess_pred(results[0])
     final_answer = utils.translate_model_answer_to_labels(
         final_answer, option_format=doc["options_format"], labels=LABELS
@@ -156,7 +157,7 @@ def non_greedy_robustness_process_results(doc, results) -> Dict[str, float]:
     return {"non_greedy_accuracy": (question_id, final_answer, gt, None)}
 
 
-def per_prompt_accuracy(results: List[Dict[str, Any]], p_id=0) -> float:
+def per_prompt_accuracy(results: list[dict[str, Any]], p_id=0) -> float:
     accuracies = []
     for result in results:
         question_id, prompt_id, final_answer, gt = result
@@ -165,7 +166,7 @@ def per_prompt_accuracy(results: List[Dict[str, Any]], p_id=0) -> float:
         accuracies.append(final_answer == gt)
 
     accuracie = sum(accuracies) / len(accuracies)
-    eval_logger.info(f"Prompt - {prompt_id} accuracy: {accuracie}")
+    eval_logger.info("Prompt - %s accuracy: %s", prompt_id, accuracie)
 
     return np.round(accuracie, 4)
 
@@ -182,7 +183,7 @@ per_prompt_accuracy_8 = partial(per_prompt_accuracy, p_id=8)
 per_prompt_accuracy_9 = partial(per_prompt_accuracy, p_id=9)
 
 
-def per_option_accuracy(results: List[Dict[str, Any]], always_opt="a") -> float:
+def per_option_accuracy(results: list[dict[str, Any]], always_opt="a") -> float:
     accuracies = []
     for result in results:
         question_id, always_same_option, final_answer, gt = result
@@ -204,7 +205,7 @@ per_option_accuracy_d = partial(per_option_accuracy, always_opt="D")
 options_consistency_rate = partial(utils.options_consistency_rate, labels=LABELS)
 
 
-def non_greedy_accuracy(results: List[Dict[str, Any]]) -> float:
+def non_greedy_accuracy(results: list[dict[str, Any]]) -> float:
     accuracies = []
     for result in results:
         question_id, final_answer, gt, category = result
@@ -212,6 +213,6 @@ def non_greedy_accuracy(results: List[Dict[str, Any]]) -> float:
         accuracies.append(final_answer == gt)
 
     accuracy = sum(accuracies) / len(accuracies)
-    eval_logger.info(f"Non greedy accuracy: {accuracy}")
+    eval_logger.info("Non greedy accuracy: %s", accuracy)
 
     return np.round(accuracy, 4)
