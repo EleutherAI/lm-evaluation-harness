@@ -121,6 +121,9 @@ class Task(abc.ABC):
         self.fewshot_rnd: random.Random | None = (
             None  # purposely induce errors in case of improper usage
         )
+        # The seed the few-shot sampler was given, kept so the request cache key can
+        # record it (see build_all_requests).
+        self._fewshot_seed: int | None = None
 
     def download(
         self,
@@ -294,6 +297,17 @@ class Task(abc.ABC):
             else ""
         )
         cache_key += f"-tokenizer{tokenizer_name}"
+        # The few-shot sampling state decides which examples end up in the prompt, so
+        # it belongs in the key: two runs that differ only in the seed, or in the
+        # pinned indices, ask the model a different set of questions and must not
+        # share cached instances.
+        if self.config.num_fewshot:
+            cache_key += f"-fewshot_seed{self._fewshot_seed}"
+            fewshot_indices = getattr(self.fewshot_cfg, "fewshot_indices", None)
+            if fewshot_indices:
+                cache_key += (
+                    f"-fewshot_indices{utils.hash_string(repr(fewshot_indices))}"
+                )
 
         cached_instances = load_from_cache(file_name=cache_key, cache=cache_requests)
 
@@ -559,6 +573,7 @@ class Task(abc.ABC):
 
     def set_fewshot_seed(self, seed: int | None = None) -> None:
         self.fewshot_rnd = random.Random(seed)
+        self._fewshot_seed = seed
         if hasattr(self, "sampler"):
             self.sampler.set_rnd(seed)
 
