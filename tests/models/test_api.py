@@ -495,3 +495,30 @@ def test_chat_generate_until_applies_every_stop_sequence_concurrent():
         out = model.generate_until([_chat_stop_request()])
 
     assert out == ["    return a + b"]
+
+
+@pytest.mark.parametrize(
+    "model_cls, model_name",
+    [
+        ("LocalChatCompletion", "test-model"),
+        ("OpenAIChatCompletion", "o3-mini"),
+    ],
+)
+def test_chat_generate_until_applies_eos_string(monkeypatch, model_cls, model_name):
+    import lm_eval.models.openai_completions as oc
+
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    model = getattr(oc, model_cls)(
+        base_url="http://test-url.com/v1/chat/completions",
+        model=model_name,
+        eos_string="<PROBE_EOS>",
+    )
+    with patch("requests.post") as mock_post:
+        mock_response = MagicMock(ok=True)
+        mock_response.json.return_value = {
+            "choices": [{"index": 0, "message": {"content": "42<PROBE_EOS> debug 7"}}]
+        }
+        mock_post.return_value = mock_response
+        out = model.generate_until([_chat_stop_request()])
+
+    assert out == ["42"]

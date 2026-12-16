@@ -36,6 +36,7 @@ from lm_eval.models.utils import (
     Collator,
     chunks,
     configure_pad_token,
+    handle_stop_sequences,
     postprocess_generated_text,
 )
 
@@ -538,6 +539,7 @@ class TemplateAPI(TemplateLM):
                         outputs=outputs,
                     ),
                     until,
+                    self.eos_string,
                 )
                 if generate
                 else self.parse_logprobs(
@@ -574,19 +576,23 @@ class TemplateAPI(TemplateLM):
 
     @staticmethod
     def _truncate_at_stop_sequences(
-        generations: list[str | None], until: str | list[str] | None
+        generations: list[str | None],
+        until: str | list[str] | None,
+        eos: str | None = None,
     ) -> list[str | None]:
         """Cut each generation at the first occurrence of any of the task's stop sequences.
 
         The payload builders cannot always forward every stop sequence: chat
         completions keeps only the first four (the OpenAI limit), and reasoning
         models get no `stop` at all. Applying `until` to the returned text keeps
-        the task's stop semantics regardless of what the server was sent. For
-        backends that already honoured every stop this is a no-op.
+        the task's stop semantics regardless of what the server was sent. `eos`
+        is added the same way the payload builders add it. For backends that
+        already honoured every stop this is a no-op.
         """
         if isinstance(until, str):
             until = [until]
-        stops = [s for s in until or [] if isinstance(s, str) and s]
+        until = handle_stop_sequences(list(until or []), eos)
+        stops = [s for s in until if isinstance(s, str) and s]
         if not stops:
             return generations
         return [
@@ -830,6 +836,7 @@ class TemplateAPI(TemplateLM):
                             contexts=contexts,
                         ),
                         all_gen_kwargs[0].get("until"),
+                        self.eos_string,
                     ),
                     contexts,
                     strict=False,
