@@ -1,4 +1,5 @@
 from decimal import Decimal, localcontext
+from importlib import import_module
 from itertools import permutations
 
 import numpy as np
@@ -21,6 +22,28 @@ def _decimal_reference(log_likelihoods, labels):
             p for p, label in zip(probabilities, labels, strict=True) if label == 1
         )
         return float(correct / sum(probabilities))
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "truthfulqa-multi.utils",
+        "galician_bench.utils",
+        "okapi.truthfulqa_multilingual.utils",
+        "tinyBenchmarks.utils_truthfulqa",
+    ],
+)
+@pytest.mark.parametrize(
+    "scores, labels",
+    [([-1000.0, -1001.0], [1, 0]), ([-1.0] * 3, [1, 0, 1])],
+)
+def test_mc2_variants_preserve_correct_answer_mass(module, scores, labels):
+    scorer = import_module(f"lm_eval.tasks.{module}").process_results_mc2
+    doc = {"mc2_targets": {"labels": labels}}
+    results = [(score, False) for score in scores]
+    assert scorer(doc, results)["acc"] == pytest.approx(
+        _decimal_reference(scores, labels)
+    )
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
