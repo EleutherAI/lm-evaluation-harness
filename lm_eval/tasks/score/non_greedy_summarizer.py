@@ -16,10 +16,9 @@ import argparse
 import glob
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from itertools import combinations
 from pathlib import Path
-from typing import List
 
 import pandas as pd
 
@@ -32,8 +31,7 @@ N_SEEDS = 5
 
 
 def load_json_logs(file_paths, subtasks):
-    """
-    Loads JSON logs of jsonl format from file paths into a single DataFrame.
+    """Loads JSON logs of jsonl format from file paths into a single DataFrame.
 
     Args:
         file_paths: List of file paths to the JSON logs.
@@ -50,7 +48,7 @@ def load_json_logs(file_paths, subtasks):
     _search_key = None
     for i in range(len(file_paths)):
         file_path = file_paths[i]
-        with open(file_path, "r") as f:
+        with open(file_path) as f:
             for line in f:
                 datapoint = json.loads(line)
                 if _search_key is None:
@@ -69,9 +67,8 @@ def load_json_logs(file_paths, subtasks):
     return df
 
 
-def calculate_consistency_rate(responses: List[List[str]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def calculate_consistency_rate(responses: list[list[str]]) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -95,9 +92,8 @@ def calculate_consistency_rate(responses: List[List[str]]) -> float:
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 
 
-def calculate_math_consistency_rate(responses: List[List[str]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def calculate_math_consistency_rate(responses: list[list[str]]) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -274,7 +270,7 @@ def main():
     metrics = [f"seed_{seed}_accuracy" for seed in range(1, N_SEEDS + 1)] + [
         "consistency_rate"
     ]
-    higher_is_better = {metric: True for metric in metrics}
+    higher_is_better = dict.fromkeys(metrics, True)
 
     task_name = results["alias"]
     config_dir = "agi_eval" if args.dataset == "agieval" else args.dataset
@@ -303,7 +299,7 @@ def main():
     path = Path(args.log_dir)
     path.mkdir(parents=True, exist_ok=True)
 
-    date_id = datetime.now().isoformat().replace(":", "-")
+    date_id = datetime.now(timezone.utc).isoformat().replace(":", "-")
     file_results_aggregated = path.joinpath(f"{args.dataset}_results_{date_id}.json")
     file_results_aggregated.open("w", encoding="utf-8").write(dumped)
 

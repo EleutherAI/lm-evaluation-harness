@@ -73,11 +73,10 @@
 # SOFTWARE.
 
 
-"""
-This logic is largely copied from the Hendrycks' MATH release (math_equivalence), and borrowed from:
+"""This logic is largely copied from the Hendrycks' MATH release (math_equivalence), and borrowed from:
 - https://github.com/microsoft/ToRA/blob/main/src/eval/grader.py
 - https://github.com/microsoft/ProphetNet/tree/master/CRITIC
-- https://github.com/openai/prm800k
+- https://github.com/openai/prm800k.
 """
 
 import contextlib
@@ -85,11 +84,10 @@ import re
 import signal
 from importlib.metadata import PackageNotFoundError, version
 from math import isclose
-from typing import Union
 
 
 def _check_antlr_version():
-    "Function for checking the antlr package version."
+    """Function for checking the antlr package version."""
     # Check antlr version
     PACKAGE_NAME = "antlr4-python3-runtime"
     REQUIRED_VERSION = "4.11.0"
@@ -100,10 +98,10 @@ def _check_antlr_version():
             raise RuntimeError(
                 f"Package {PACKAGE_NAME} version mismatch: {installed_version} (required: {REQUIRED_VERSION})"
             )
-    except PackageNotFoundError:
+    except PackageNotFoundError as exc:
         raise RuntimeError(
             f"Package {PACKAGE_NAME} not found. Please install antlr4-python3-runtime==4.11.0."
-        )
+        ) from exc
 
 
 def _fix_fracs(string):
@@ -145,8 +143,8 @@ def _str_is_int(x: str) -> bool:
     try:
         x = _strip_properly_formatted_commas(x)
         x = float(x)
-        return abs(x - int(round(x))) <= 1e-7
-    except Exception:
+        return abs(x - round(x)) <= 1e-7
+    except Exception:  # noqa
         return False
 
 
@@ -160,8 +158,8 @@ def _str_to_int(x: str) -> bool:
 
 
 def _inject_implicit_mixed_number(step: str):
-    """
-    Automatically make a mixed number evalable
+    """Automatically make a mixed number evalable.
+
     e.g. 7 3/4 => 7+3/4
     """
     p1 = re.compile("([0-9]) +([0-9])")
@@ -223,10 +221,24 @@ def _fix_sqrt(string):
 _LATEX_FUNCTIONS = {
     **{
         name: f"\\{name}"
-        for name in (
-            "sqrt log ln exp sin cos tan sec csc cot sinh cosh tanh "
-            "arcsin arccos arctan"
-        ).split()
+        for name in [
+            "sqrt",
+            "log",
+            "ln",
+            "exp",
+            "sin",
+            "cos",
+            "tan",
+            "sec",
+            "csc",
+            "cot",
+            "sinh",
+            "cosh",
+            "tanh",
+            "arcsin",
+            "arccos",
+            "arctan",
+        ]
     },
     "asin": r"\arcsin",
     "acos": r"\arccos",
@@ -301,9 +313,9 @@ def _fix_interval(expr):
 
 
 def _inject_implicit_mixed_fraction(step: str):
-    """
-    Automatically make a mixed number evalable
-    e.g. 7 \\frac{3}{4} => 7+3/4
+    r"""Automatically make a mixed number evalable.
+
+    e.g. 7 \\frac{3}{4} => 7+3/4.
     """
     p1 = re.compile(r"(\d+) *\\frac{(\d+)}{(\d+)}")
 
@@ -449,18 +461,17 @@ def normalize(answer) -> str:
 
 
 def math_equal(
-    prediction: Union[bool, float, str],
-    reference: Union[float, str],
+    prediction: bool | float | str,
+    reference: float | str,
     include_percentage: bool = True,
     tolerance: float = 1e-4,
     timeout: float = 10.0,
 ) -> bool:
-    """
-    Exact match of math if and only if:
-    1. numerical equal: both can convert to float and are equal
-    2. symbolic equal: both can convert to sympy expression and are equal
-    """
+    """Exact match of math if and only if:
 
+    1. numerical equal: both can convert to float and are equal
+    2. symbolic equal: both can convert to sympy expression and are equal.
+    """
     # Check that the right antlr version is installed.
     _check_antlr_version()
 
@@ -496,10 +507,10 @@ def math_equal(
                 try:
                     if isclose(item, prediction, rel_tol=tolerance):
                         return True
-                except Exception:
+                except Exception:  # noqa
                     continue
             return False
-    except Exception:
+    except Exception:  # noqa
         pass
 
     if not prediction and prediction not in [0, False]:
@@ -541,44 +552,35 @@ def math_equal(
     ):
         pred_parts = prediction[1:-1].split(",")
         ref_parts = reference[1:-1].split(",")
-        if len(pred_parts) == len(ref_parts):
-            if all(
-                [
-                    math_equal(pred_pt, ref_pt, include_percentage, tolerance)
-                    for pred_pt, ref_pt in zip(pred_parts, ref_parts)
-                ]
-            ):
-                return True
+        if len(pred_parts) == len(ref_parts) and all(
+            math_equal(pred_pt, ref_pt, include_percentage, tolerance)
+            for pred_pt, ref_pt in zip(pred_parts, ref_parts, strict=True)
+        ):
+            return True
 
     if "," in prediction and "," in reference:
         pred_parts = [item.strip() for item in prediction.split(",")]
         ref_parts = [item.strip() for item in reference.split(",")]
 
         if len(pred_parts) == len(ref_parts):
-            if all(
-                [
+            return bool(
+                all(
                     math_equal(
                         pred_parts[i], ref_parts[i], include_percentage, tolerance
                     )
                     for i in range(len(pred_parts))
-                ]
-            ):
-                return True
-            else:
-                return False
+                )
+            )
 
     # if we have point == tuple of values
     if prediction.startswith("Point") and reference[0] == "(" and reference[-1] == ")":
         pred_parts = prediction[prediction.find("(") + 1 : -1].split(",")
         ref_parts = reference[1:-1].split(",")
-        if len(pred_parts) == len(ref_parts):
-            if all(
-                [
-                    math_equal(pred_pt, ref_pt, include_percentage, tolerance)
-                    for pred_pt, ref_pt in zip(pred_parts, ref_parts)
-                ]
-            ):
-                return True
+        if len(pred_parts) == len(ref_parts) and all(
+            math_equal(pred_pt, ref_pt, include_percentage, tolerance)
+            for pred_pt, ref_pt in zip(pred_parts, ref_parts, strict=True)
+        ):
+            return True
 
     # if reference is a matrix
     if reference.startswith("\\begin{pmatrix}") and prediction.startswith("Matrix"):
@@ -613,7 +615,7 @@ def symbolic_equal(a, b, tolerance, timeout=10.0):
         try:
             with time_limit(timeout):
                 return parse_latex(_plain_math_to_latex(s))
-        except Exception:
+        except Exception:  # noqa
             return None
 
     a = _parse(a)
@@ -626,14 +628,14 @@ def symbolic_equal(a, b, tolerance, timeout=10.0):
         with time_limit(timeout):
             if sympy.simplify(a - b) == 0:
                 return True
-    except Exception:
+    except Exception:  # noqa
         pass
 
     try:
         with time_limit(timeout):
             if isclose(sympy.N(a), sympy.N(b), rel_tol=tolerance):
                 return True
-    except Exception:
+    except Exception:  # noqa
         pass
     return False
 
@@ -643,7 +645,7 @@ def extract_answer(
     extract_from_boxed: bool = True,
     extract_regex: str = r"The final answer is (.+)$",
 ):
-    """Extract Answer String from \\boxed expression or based on regex"""
+    r"""Extract Answer String from \\boxed expression or based on regex."""
     if not extract_from_boxed:
         match = re.search(extract_regex, string)
         if match:
