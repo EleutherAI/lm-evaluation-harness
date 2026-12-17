@@ -74,6 +74,10 @@ $CR = \frac{1}{|Q|} \sum_{Q_k \in Q} \sum_{y_i \in Y_k} \sum_{\substack{y_j \in 
 - All tasks are designed for **Instruct** models for which we recommend to pass "`--apply_chat_template`" flag.
 
 
+## Changelog
+
+- SCORE MATH 1.0 → 2.0 ([#4693](https://github.com/EleutherAI/lm-evaluation-harness/pull/4693)): numeric `Matrix([[...]])` answers can now match equivalent LaTeX matrices. Answers are parsed as LaTeX only, never evaluated as Python. Plain-text powers (`5**2`) and common functions (`sqrt(13)`, `log(2)`) are rewritten to LaTeX first; other Python syntax is no longer recognized. `^` now always means a power. Do not compare MATH scores across these versions without regrading the same outputs.
+
 ## References
 <a name=mmlu_pro></a>[1] Wang, et al. "Mmlu-pro: A more robust and challenging multi-task language understanding benchmark." arXiv preprint arXiv:2406.01574 (2024).
 
@@ -95,3 +99,9 @@ If other tasks on this dataset are already supported:
 * [x] Is the "Main" variant of this task clearly denoted?
 * [x] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [x] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+
+## Changelog
+
+- v2.0 (2026-12-14, PR #4336): `option_order_robustness_agieval_*` and `score_option_order_robustness_mmlu_pro`.
+  Fixed `options_consistency_rate`, which mapped both swapped labels back to the original gold label instead of swapping them. Before the fix, a model that always repeated the original gold letter scored 1.0, and a model that consistently chose the same wrong option was penalised. Consistency Rate values for these tasks are not comparable with v1.0; per-option accuracy is unchanged.
