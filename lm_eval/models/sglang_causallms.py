@@ -1,4 +1,3 @@
-import copy
 import logging
 from importlib.util import find_spec
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
@@ -11,6 +10,7 @@ from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
     handle_stop_sequences,
+    normalize_gen_kwargs,
     postprocess_generated_text,
 )
 from lm_eval.utils import (
@@ -235,19 +235,20 @@ class SGLangLM(TemplateLM):
             context_encoding_truncated = []
             sampling_params = []
             for x, gen_kwargs in zip(context_encoding, all_gen_kwargs):
-                # unpack our keyword arguments.
-                if isinstance(gen_kwargs, dict):
-                    kwargs = copy.deepcopy(gen_kwargs)  # edge case for repeats > 1
-                    # add EOS token to stop sequences
-                    until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
-                else:
+                if not isinstance(gen_kwargs, dict):
                     raise ValueError(
                         f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                     )
-                if "max_gen_toks" in kwargs.keys():
-                    max_gen_toks = kwargs.pop("max_gen_toks")
-                else:
-                    max_gen_toks = self.max_gen_toks
+                kwargs = normalize_gen_kwargs(
+                    gen_kwargs, default_max_gen_toks=self.max_gen_toks
+                )
+                max_gen_toks = kwargs.pop("max_gen_toks")
+                # Append EOS to the copied list, but validate other inputs as supplied.
+                raw_until = gen_kwargs.get("until")
+                stops = kwargs.pop("until")
+                until = handle_stop_sequences(
+                    stops if isinstance(raw_until, list) else raw_until, eos=eos
+                )
 
                 # set the max length in tokens of inputs ("context_enc")
                 # max len for inputs = max length, minus room to generate the max new tokens
@@ -519,12 +520,7 @@ class SGLangLM(TemplateLM):
     def modify_gen_kwargs(kwargs: dict) -> dict:
         # sampling_params
         kwargs["temperature"] = kwargs.get("temperature", 0.0)
-        do_sample = kwargs.pop("do_sample", None)
-        if do_sample is False and "temperature" not in kwargs:
-            eval_logger.debug(
-                "Got `do_sample=False` and no temperature value, setting VLLM temperature to 0.0 ..."
-            )
-            kwargs["temperature"] = 0.0
+        kwargs.pop("do_sample", None)  # SGLang uses the normalized temperature
         # hf defaults
         kwargs["skip_special_tokens"] = kwargs.get("skip_special_tokens", False)
         kwargs["spaces_between_special_tokens"] = kwargs.get(
