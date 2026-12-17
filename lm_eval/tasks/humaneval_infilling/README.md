@@ -49,3 +49,7 @@ If other tasks on this dataset are already supported:
 - [ ] Is the "Main" variant of this task clearly denoted?
 - [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 - [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+v2 17-DEC-2026: a candidate now fails when it returns anything other than built-in data, as in `humaneval` v2. See issue [#4585](https://github.com/EleutherAI/lm-evaluation-harness/issues/4585).
