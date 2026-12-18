@@ -48,3 +48,8 @@ If other tasks on this dataset are already supported:
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
 
 ### Changelog
+
+- [Dec 14, 2026] Version 1.0 compares complete numeric values in the
+  `anywhere_accuracy` fallback across all three ChartQA tasks. For example,
+  a response containing only 114 no longer earns credit for 14. Explicit
+  final answers retain the same 5% relative tolerance.
