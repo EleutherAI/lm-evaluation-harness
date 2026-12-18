@@ -2,7 +2,7 @@ group: afrimgsm_tt-irokobench
 task:
   - afrimgsm_tt_tasks
 aggregate_metric_list:
-  - metric: acc
+  - metric: exact_match
     aggregation: mean
     weight_by_size: true
 metadata:
