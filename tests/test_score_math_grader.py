@@ -150,3 +150,40 @@ def test_plain_text_rewrite_does_not_execute_answers(template, monkeypatch, tmp_
     payload = "__import__('pathlib').Path('executed').touch()"
     assert not math_grader.math_equal(template.format(payload), "5")
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "prediction, reference",
+    [
+        ("3628801", "3628800"),
+        ("10001", "10000"),
+        ("9999", "10000"),
+        ("1,000,001", "1000000"),
+    ],
+)
+def test_integers_off_by_one_are_not_equal(prediction, reference):
+    assert math_grader.math_equal(prediction, reference) is False
+
+
+@pytest.mark.parametrize(
+    "prediction, reference",
+    [
+        ("3628800", "3628800"),
+        ("10000", "10000"),
+        ("1,000,000", "1000000"),
+    ],
+)
+def test_exact_integers_still_match(prediction, reference):
+    assert math_grader.math_equal(prediction, reference) is True
+
+
+@pytest.mark.parametrize(
+    "prediction, reference",
+    [
+        ("1.0001", "1.0"),
+        ("10000.5", "10000.0"),
+    ],
+)
+def test_decimal_golds_keep_main_tolerance(prediction, reference):
+    """Decimal golds keep main's rel_tol=1e-4; this PR changes integer golds only."""
+    assert math_grader.math_equal(prediction, reference) is True
