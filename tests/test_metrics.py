@@ -274,6 +274,28 @@ def test_chrfpp_perfect_match():
     assert chrfpp(items) == 100.0
 
 
+def test_exact_match_numeric_ignores_formatting_but_keeps_sign_and_decimal():
+    """Numeric answers: strip currency/thousands/trailing period, keep - and .
+
+    MGSM-style tasks set `regexes_to_ignore` instead of `ignore_punctuation`,
+    because the latter also deletes `-` and `.` (issue #4753). So `-3` must not
+    match `3`, and `1.8` must not match `18`, while `$1,000` should still match
+    `1000` and a trailing sentence period should be ignored.
+    """
+    from lm_eval.api.metrics import exact_match_hf_evaluate
+
+    kwargs = {"ignore_case": True, "regexes_to_ignore": [r"[$,]", r"\.$"]}
+
+    def score(pred, ref):
+        return exact_match_hf_evaluate([pred], [ref], **kwargs)["exact_match"]
+
+    assert score("-3", "3") == 0.0
+    assert score("1.8", "18") == 0.0
+    assert score("$1,000", "1000") == 1.0
+    assert score("42.", "42") == 1.0
+    assert score("42", "42") == 1.0
+
+
 if __name__ == "__main__":
     test_acc_mutual_info_slicing()
     test_acc_mutual_info_different_predictions()
