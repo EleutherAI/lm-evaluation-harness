@@ -49,6 +49,19 @@ Homepage: https://allenai.org/data/qasper
 * `qasper_bool`: Multiple choice task that evaluates the task with `answer_type="bool"`
 * `qasper_freeform`: Greedy generation task that evaluates the samples from the task with `answer_type="free form answer"`
 
+### Free-form scoring
+
+Starting with version 3.0, `qasper_freeform` generates once per question and
+uses the highest token F1 across its free-form references, following the
+[QASPER evaluator](https://github.com/allenai/qasper-led-baseline/blob/main/scripts/evaluator.py)
+within this task's answer-type subset. Boolean, extractive, and unanswerable
+annotations are not additional references. The few-shot pool still uses
+individual training annotations.
+
+Validation now scores 355 questions instead of 431 annotations. Scores are not
+directly comparable with version 2.0. If you cached requests, rebuild them
+with `--cache_requests refresh`.
+
 ### Dataset loading
 
 Both tasks read Allen AI's QASPER Parquet export at revision

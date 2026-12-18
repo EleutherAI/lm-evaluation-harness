@@ -39,3 +39,14 @@ def f1_abstractive(predictions, references):
     recall = 1.0 * num_same / len(references_tokens)
     f1 = (2 * precision * recall) / (precision + recall)
     return f1
+
+
+def process_results(doc, results):
+    # The generic multiple-target path converts nonzero scores to 1. Keep
+    # fractional credit and take the best token F1 for this question instead.
+    return {
+        "f1_abstractive": max(
+            f1_abstractive(predictions=results, references=[answer])
+            for answer in doc["answer"]
+        )
+    }
