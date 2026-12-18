@@ -23,6 +23,9 @@ Adding New Models
 """
 
 MODEL_MAPPING = {
+    "aimlapi": "lm_eval.models.aimlapi:AIMLAPIChatCompletion",
+    "aimlapi-chat": "lm_eval.models.aimlapi:AIMLAPIChatCompletion",
+    "aimlapi-chat-completions": "lm_eval.models.aimlapi:AIMLAPIChatCompletion",
     "anthropic-chat": "lm_eval.models.anthropic_llms:AnthropicChat",
     "anthropic-chat-completions": "lm_eval.models.anthropic_llms:AnthropicChat",
     "anthropic-completions": "lm_eval.models.anthropic_llms:AnthropicLM",
