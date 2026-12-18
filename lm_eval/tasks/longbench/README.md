@@ -42,6 +42,8 @@ Homepage: `https://github.com/THUDM/LongBench`
 
 #### Groups
 
+Use `longbench` for all 21 tasks or `longbench_e` for the [13 LongBench-E tasks](https://github.com/THUDM/LongBench/blob/2e00731f8d0bff23dc4325161044d0ed8af94c1e/LongBench/README.md#L99-L108). Both groups cover six categories.
+
 * `longbench_single`: Single-Document QA tasks requiring comprehension of individual documents
 * `longbench_multi`: Multi-Document QA tasks requiring information synthesis across multiple documents
 * `longbench_summarization`: Summarization tasks for long documents and conversations
@@ -114,3 +116,5 @@ v4: fixed special characters in prompts; use greedy decoding by default.
 v5: added `longbench_*` task groups and their `_e` counterparts; standardized the reported metric as `score` alongside each task's native metric.
 
 v6 (`lcc`, `lcc_e`, `repobench-p`, `repobench-p_e` only): `code_sim_score` now skips blank/whitespace-only lines when selecting the first line of the completion.
+
+`longbench_e` group v1.0 includes the summarization and synthetic subgroups. The v0.0 group score covered nine tasks and omitted `gov_report_e`, `multi_news_e`, `passage_count_e` and `passage_retrieval_en_e`. Individual task scores are unchanged.
