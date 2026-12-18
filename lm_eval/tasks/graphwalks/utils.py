@@ -1,5 +1,4 @@
 import re
-from typing import List, Tuple
 
 import datasets
 
@@ -24,7 +23,7 @@ def load_dataset(**kwargs):
     return {"train": dataset}
 
 
-def extract_answer_list(response: str) -> Tuple[List[str], bool]:
+def extract_answer_list(response: str) -> tuple[list[str], bool]:
     """
     Extract the answer list from a model response.
 
@@ -62,7 +61,7 @@ def extract_answer_list(response: str) -> Tuple[List[str], bool]:
         return [], True
 
 
-def extract_answer_list_flexible(response: str) -> Tuple[List[str], bool]:
+def extract_answer_list_flexible(response: str) -> tuple[list[str], bool]:
     """
     Extract the answer list from a model response (flexible version).
     Searches backwards through all lines to find "Final Answer:" pattern.
@@ -97,6 +96,23 @@ def extract_answer_list_flexible(response: str) -> Tuple[List[str], bool]:
     return [], True
 
 
+def _set_f1(truth: set[str], parsed: tuple[list[str], bool]) -> float:
+    # Both a parse failure and a valid empty answer yield an empty node list.
+    nodes, failed_to_parse = parsed
+    if failed_to_parse:
+        return 0.0
+    predicted = set(nodes)
+    if not predicted and not truth:
+        return 1.0
+
+    overlap = len(predicted & truth)
+    if not overlap:
+        return 0.0
+    recall = overlap / len(truth)
+    precision = overlap / len(predicted)
+    return 2 * (recall * precision) / (recall + precision)
+
+
 def process_results(doc, results):
     """
     Process results and compute set-based F1 scores.
@@ -109,53 +125,9 @@ def process_results(doc, results):
     Returns:
         Dictionary with f1 and flexible_f1 scores
     """
-    # Extract model response (first element of results)
-    response = results[0]
-
-    # Get ground truth nodes
-    gold_nodes = doc["answer_nodes"]
-
-    # Parse the response using strict extraction
-    predicted_nodes_strict, _ = extract_answer_list(response)
-    sampled_set_strict = set(predicted_nodes_strict)
-    truth_set = set(gold_nodes)
-
-    # Calculate strict F1
-    n_overlap_strict = len(sampled_set_strict & truth_set)
-    n_sampled_strict = len(sampled_set_strict)
-    n_golden = len(truth_set)
-
-    recall_strict = n_overlap_strict / n_golden if n_golden > 0 else 0.0
-    precision_strict = (
-        n_overlap_strict / n_sampled_strict if n_sampled_strict > 0 else 0.0
-    )
-    f1_strict = (
-        2 * (recall_strict * precision_strict) / (recall_strict + precision_strict)
-        if (recall_strict + precision_strict) > 0
-        else 0.0
-    )
-
-    # Parse the response using flexible extraction
-    predicted_nodes_flexible, _ = extract_answer_list_flexible(response)
-    sampled_set_flexible = set(predicted_nodes_flexible)
-
-    # Calculate flexible F1
-    n_overlap_flexible = len(sampled_set_flexible & truth_set)
-    n_sampled_flexible = len(sampled_set_flexible)
-
-    recall_flexible = n_overlap_flexible / n_golden if n_golden > 0 else 0.0
-    precision_flexible = (
-        n_overlap_flexible / n_sampled_flexible if n_sampled_flexible > 0 else 0.0
-    )
-    f1_flexible = (
-        2
-        * (recall_flexible * precision_flexible)
-        / (recall_flexible + precision_flexible)
-        if (recall_flexible + precision_flexible) > 0
-        else 0.0
-    )
-
+    response = results[0] if results and isinstance(results[0], str) else ""
+    truth = set(doc["answer_nodes"])
     return {
-        "f1": f1_strict,
-        "flexible_f1": f1_flexible,
+        "f1": _set_f1(truth, extract_answer_list(response)),
+        "flexible_f1": _set_f1(truth, extract_answer_list_flexible(response)),
     }

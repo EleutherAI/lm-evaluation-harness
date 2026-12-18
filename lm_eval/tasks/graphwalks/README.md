@@ -19,6 +19,9 @@ HuggingFace: https://huggingface.co/datasets/openai/graphwalks
 > [!NOTE]
 > Please note that `max_gen_toks` is set to `16384`, but non-reasoning models do not need this many tokens.
 
+### Changelog
+
+* \[Dec 16, 2026\] Version 1.0: For `graphwalks_128k`, `graphwalks_1M` and their group, a successfully parsed empty answer (e.g. `Final Answer: []`) now scores 1 against an empty gold set, following the [GraphWalks grading rule](https://huggingface.co/datasets/openai/graphwalks#extraction-and-grading). Each metric still scores a failed parse as 0. Extraction is unchanged: `f1` checks the final line and `flexible_f1` searches backwards through the response.
 
 ### Checklist
 
