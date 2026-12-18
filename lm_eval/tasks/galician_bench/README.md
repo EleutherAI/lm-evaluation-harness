@@ -115,3 +115,4 @@ If other tasks on this dataset are already supported:
 ### Changelog
 
 * v1.1 (2026-01-16, PR #3465): excluded line breaks from stop criteria in `mgsm_direct_gl`
+* v2.0 (2026-12-16, PR #4878): `truthfulqa_gl_mc2` now counts correct answers in any order and avoids underflow when normalizing log-likelihoods.
