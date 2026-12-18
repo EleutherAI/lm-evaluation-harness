@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import sys
 import textwrap
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -340,6 +342,28 @@ class EvaluatorConfig:
         if self.tasks is None:
             raise ValueError("Need to specify task to evaluate.")
 
+        # limit must be a finite number greater than 0; values in (0, 1) are
+        # percentages and are valid. The integer count passed to islice must not
+        # exceed sys.maxsize.
+        if self.limit is not None and (
+            not isinstance(self.limit, (int, float))
+            or not math.isfinite(self.limit)
+            or self.limit <= 0
+            or int(self.limit) > sys.maxsize
+        ):
+            raise ValueError(
+                f"--limit must be a finite number in (0, {sys.maxsize}], "
+                f"got {self.limit!r}"
+            )
+
+        # num_fewshot may be unset (None), but must not be negative.
+        if self.num_fewshot is not None and self.num_fewshot < 0:
+            raise ValueError(
+                f"--num_fewshot must be non-negative, got {self.num_fewshot!r}"
+            )
+
+        self._validate_batch_size()
+
         if self.limit:
             eval_logger.warning(
                 "--limit SHOULD ONLY BE USED FOR TESTING. "
@@ -373,6 +397,43 @@ class EvaluatorConfig:
             raise ValueError("If --samples is not None, then --limit must be None.")
 
         return self
+
+    def _validate_batch_size(self):
+        """Validate `batch_size` and reject malformed or non-positive values."""
+        batch_size = self.batch_size
+        msg = (
+            f"--batch_size must be a positive integer, 'auto', or 'auto:N' "
+            f"(N > 0), got {batch_size!r}"
+        )
+
+        if isinstance(batch_size, int):
+            if batch_size <= 0:
+                raise ValueError(msg)
+            return
+
+        if not isinstance(batch_size, str):
+            raise TypeError(msg)
+
+        value = batch_size.strip()
+        self.batch_size = value
+        if value == "auto":
+            return
+
+        if value.startswith("auto:"):
+            try:
+                schedule = float(value.split(":", 1)[1])
+            except ValueError:
+                raise ValueError(msg) from None
+            if not math.isfinite(schedule) or schedule <= 0:
+                raise ValueError(msg)
+            return
+
+        try:
+            parsed = int(value)
+        except ValueError:
+            raise ValueError(msg) from None
+        if parsed <= 0:
+            raise ValueError(msg)
 
     def _process_arguments(self):
         """Process samples argument - load from a file if needed."""
