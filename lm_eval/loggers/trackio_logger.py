@@ -2,7 +2,9 @@ import copy
 import logging
 from typing import Any
 
-from lm_eval.loggers.utils import (  # noqa: F401
+import numpy as np
+
+from lm_eval.loggers.utils import (
     _handle_non_serializable,
     remove_none_pattern,
 )
@@ -56,8 +58,6 @@ def _sample_to_trace(
         )
         filt = sample.get("filtered_resps") or []
         try:
-            import numpy as np
-
             choice_idx = int(
                 np.argmax([n[0] if isinstance(n, (list, tuple)) else n for n in filt])
             )
@@ -149,6 +149,8 @@ class TrackioLogger:
                 continue
             for k, v in metrics.items():
                 key, _ = remove_none_pattern(k)
+                if isinstance(v, (np.bool_, np.integer, np.floating)):
+                    v = _handle_non_serializable(v)
                 if isinstance(v, (int, float)):
                     flat[f"{task_name}/{key}"] = v
         return flat
