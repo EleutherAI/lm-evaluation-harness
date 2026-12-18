@@ -1,7 +1,13 @@
 task: ja_leaderboard_marc_ja
 
-dataset_path: Rakuten/JGLUE
-dataset_name: MARC-ja
+# Rakuten/JGLUE only ships a loading script, which `datasets` no longer runs. The script
+# reads these preprocessed Parquet files and yields their rows unchanged.
+dataset_path: shunk031/JGLUE
+dataset_kwargs:
+  revision: 3a4a622d8ae03c700184c17da7afa1d3dc870cd3  # refs/convert/parquet
+  data_files:
+    train: MARC-ja/jglue-train.parquet
+    validation: MARC-ja/jglue-validation.parquet
 training_split: train
 validation_split: validation
 test_split: null
