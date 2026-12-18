@@ -310,6 +310,20 @@ lm_eval --model steered \
     --batch_size 8
 ```
 
+### Diffusion language models
+
+Diffusion LMs such as LLaDA, Dream or Nemotron-Labs-Diffusion ship their own samplers instead of a `transformers`-compatible `generate`. Use `--model dllm`: it loads the model like `hf` and runs generation through the model's native sampler, picking the adapter from the model config.
+
+```bash
+lm_eval --model dllm \
+    --model_args pretrained=inclusionAI/LLaDA2.2-mini,dtype=bfloat16,trust_remote_code=True \
+    --tasks gsm8k \
+    --apply_chat_template \
+    --batch_size 1
+```
+
+Only `generate_until` tasks are supported. See the [diffusion LM guide](docs/diffusion_lm.md) for the supported models, adapters and sampler options.
+
 ### NVIDIA `nemo` models
 
 [NVIDIA NeMo Framework](https://github.com/NVIDIA/NeMo) is a generative AI framework built for researchers and pytorch developers working on language models.
@@ -621,6 +635,7 @@ Note that for externally hosted models, configs such as `--device` which relate 
 | Cohere                                                                                                                    | [:hourglass: - blocked on Cohere API bug](https://github.com/EleutherAI/lm-evaluation-harness/pull/395) | N/A                                                   | [All `cohere.generate()` engines](https://docs.cohere.com/docs/models)                                                                                          | `generate_until`, `loglikelihood`, `loglikelihood_rolling`                     |
 | [Llama.cpp](https://github.com/ggerganov/llama.cpp) (via [llama-cpp-python](https://github.com/abetlen/llama-cpp-python)) | :heavy_check_mark:                                                                                      | `gguf`, `ggml`                                        | [All models supported by llama.cpp](https://github.com/ggerganov/llama.cpp)                                                                                     | `generate_until`, `loglikelihood`, (perplexity evaluation not yet implemented) |
 | vLLM                                                                                                                      | :heavy_check_mark:                                                                                      | `vllm`                                                | [Most HF Causal Language Models](https://docs.vllm.ai/en/latest/models/supported_models.html)                                                                   | `generate_until`, `loglikelihood`, `loglikelihood_rolling`                     |
+| Diffusion LMs (LLaDA, Dream, Nemotron-Labs-Diffusion, ...)                                                                | :heavy_check_mark:                                                                                      | `dllm`, `hf-diffusion`                                | [Diffusion LMs on the HF Hub with their own samplers](docs/diffusion_lm.md)                                                                                     | `generate_until`                                                               |
 | Mamba                                                                                                                     | :heavy_check_mark:                                                                                      | `mamba_ssm`                                           | [Mamba architecture Language Models via the `mamba_ssm` package](https://huggingface.co/state-spaces)                                                           | `generate_until`, `loglikelihood`, `loglikelihood_rolling`                     |
 | Huggingface Optimum (Causal LMs)                                                                                          | :heavy_check_mark:                                                                                      | `openvino`                                            | Any decoder-only AutoModelForCausalLM converted with Huggingface Optimum into OpenVINO™ Intermediate Representation (IR) format                                 | `generate_until`, `loglikelihood`, `loglikelihood_rolling`                     |
 | Huggingface Optimum-intel IPEX (Causal LMs)                                                                               | :heavy_check_mark:                                                                                      | `ipex`                                                | Any decoder-only AutoModelForCausalLM                                                                                                                           | `generate_until`, `loglikelihood`, `loglikelihood_rolling`                     |
