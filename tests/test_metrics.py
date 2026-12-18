@@ -1,5 +1,7 @@
 import unittest.mock as mock
 
+import pytest
+
 from lm_eval.api.metrics import _bootstrap_internal_no_mp, mean
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
@@ -32,6 +34,7 @@ class MockConfigurableTask(ConfigurableTask):
         self._metric_fn_kwargs = {"acc": {}, "acc_mutual_info": {}}
         self._aggregation_list = {}
         self._higher_is_better = {}
+        self._bootstrap_stderr = set()
 
     def doc_to_choice(self, doc):
         return ["A", "B", "C"]
@@ -272,6 +275,90 @@ def test_chrfpp_perfect_match():
 
     items = [("the cat sat on the mat", "the cat sat on the mat")]
     assert chrfpp(items) == 100.0
+
+
+def test_custom_aggregation_bootstrap_stderr(monkeypatch):
+    """A custom aggregation gets a bootstrap stderr only when asked for one.
+
+    Checked on a custom aggregation that is just the mean: the bootstrap stderr
+    of a mean is sqrt((n - 1) / n) * sample_stddev / sqrt(n).
+    """
+    import math
+
+    from lm_eval.api.metrics import mean_stderr, stderr_for_metric
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    def custom_mean(arr):
+        return sum(arr) / len(arr)
+
+    data = [1, 0, 1, 1, 0, 1, 1, 1, 0, 1] * 5
+    assert stderr_for_metric(custom_mean, bootstrap_iters=2000) is None
+    stderr_fn = stderr_for_metric(custom_mean, bootstrap_iters=2000, bootstrap=True)
+    assert stderr_fn is not None
+    with mock.patch("builtins.print"):
+        result = stderr_fn(data)
+    n = len(data)
+    assert result == pytest.approx(math.sqrt((n - 1) / n) * mean_stderr(data), rel=0.1)
+    # a closed form, when there is one, is still used
+    assert stderr_for_metric(mean, bootstrap_iters=2000, bootstrap=True) is mean_stderr
+    # bootstrap_iters <= 1 still means no bootstrap
+    assert stderr_for_metric(custom_mean, bootstrap_iters=1, bootstrap=True) is None
+
+
+def test_cb_f1_reports_bootstrap_stderr(monkeypatch):
+    """super_glue CB's F1 uses a custom aggregation and used to report "N/A".
+
+    Reference: scipy.stats.bootstrap((preds, golds), cb_multi_fi, paired=True,
+    n_resamples=10000, random_state=1).standard_error = 0.0726 on these 56 docs.
+    """
+    from collections import defaultdict
+    from pathlib import Path
+
+    import datasets
+    import numpy as np
+
+    from lm_eval.evaluator_utils import _compute_task_aggregations
+    from lm_eval.tasks._yaml_loader import load_yaml
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+    rng = np.random.default_rng(0)
+    golds = rng.choice([0, 1, 2], size=56, p=[0.41, 0.5, 0.09])
+    preds = np.where(rng.random(56) < 0.7, golds, rng.choice([0, 1, 2], size=56))
+    docs = [
+        {"premise": "p", "hypothesis": "h", "idx": i, "label": int(gold)}
+        for i, gold in enumerate(golds)
+    ]
+
+    config = load_yaml(
+        Path(__file__).parents[1]
+        / "lm_eval"
+        / "tasks"
+        / "super_glue"
+        / "cb"
+        / "default.yaml"
+    )
+    config["custom_dataset"] = lambda **kwargs: datasets.DatasetDict(
+        {
+            "train": datasets.Dataset.from_list(docs),
+            "validation": datasets.Dataset.from_list(docs),
+        }
+    )
+    task = ConfigurableTask(config=config)
+    assert task.bootstrap_stderr_metrics() == {"f1"}
+
+    raw_metrics = defaultdict(list)
+    for doc, pred in zip(docs, preds, strict=True):
+        results = [(0.0 if i == pred else -5.0, False) for i in range(3)]
+        for key, value in task.process_results(doc, results).items():
+            raw_metrics[(key, "none")].append(value)
+
+    with mock.patch("builtins.print"):
+        agg_metrics, _ = _compute_task_aggregations(
+            task, raw_metrics, bootstrap_iters=2000
+        )
+    assert agg_metrics["f1,none"] == pytest.approx(0.6633757495977769)
+    assert agg_metrics["f1_stderr,none"] == pytest.approx(0.0726, rel=0.1)
 
 
 if __name__ == "__main__":

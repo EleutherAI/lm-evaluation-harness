@@ -592,7 +592,9 @@ def bootstrap_stderr(
 
 
 def stderr_for_metric(
-    metric: Callable[[Sequence[T]], float], bootstrap_iters: int
+    metric: Callable[[Sequence[T]], float],
+    bootstrap_iters: int,
+    bootstrap: bool = False,
 ) -> Optional[Callable[[Sequence[T]], float]]:
     """
     Return a function that estimates the standard error of `metric(xs)`.
@@ -600,6 +602,9 @@ def stderr_for_metric(
     * If `bootstrap_iters > 1` and the metric is in the pre-approved
       bootstrappable list, use `bootstrap_stderr` with that many draws.
     * If the metric has a closed-form SE (e.g. `mean`, `acc_all`), use it.
+    * If `bootstrap_iters > 1` and `bootstrap` is set (e.g. a custom
+      aggregation with `stderr: bootstrap` in the task's `metric_list`),
+      use `bootstrap_stderr`.
     * Otherwise, return `None`.
     """
 
@@ -623,6 +628,9 @@ def stderr_for_metric(
         return lambda x: bootstrap_stderr(metric, x, iters=bootstrap_iters)
 
     stderr = {mean: mean_stderr, acc_all: acc_all_stderr}
+
+    if bootstrap_iters > 1 and bootstrap and metric not in stderr:
+        return lambda x: bootstrap_stderr(metric, x, iters=bootstrap_iters)
 
     return stderr.get(metric, None)
 

@@ -217,6 +217,15 @@ metric_list:
       - "\\$"
 ```
 
+The standard error of a metric is reported for the built-in aggregations. A custom `aggregation: !function ...` has no known standard error, so it is reported as `N/A`. Add `stderr: bootstrap` to get a bootstrap estimate instead, computed from `bootstrap_iters` resamples of the documents (an argument of `simple_evaluate`, 100000 by default). Only use it for aggregations that are cheap and deterministic, since the aggregation is called once per resample.
+
+```yaml
+metric_list:
+  - metric: f1
+    aggregation: !function utils.macro_f1_score
+    stderr: bootstrap
+```
+
 ### Natively Supported Metrics
 
 Here we list all metrics currently supported natively in `lm-eval`:

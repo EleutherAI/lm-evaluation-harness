@@ -217,6 +217,7 @@ def _compute_task_aggregations(
                 bootstrap_iters=min(bootstrap_iters, 100)
                 if metric in ["bleu", "chrf", "chrf++", "ter"]
                 else bootstrap_iters,
+                bootstrap=metric in task.bootstrap_stderr_metrics(),
             )
             agg_metrics[f"{metric}_stderr,{filter_key}"] = (
                 stderr_fn(items) if (stderr_fn and len(items) > 1) else "N/A"

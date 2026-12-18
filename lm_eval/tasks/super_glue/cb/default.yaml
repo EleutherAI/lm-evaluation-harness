@@ -13,5 +13,6 @@ metric_list:
   - metric: acc
   - metric: f1
     aggregation: !function "aggregate.cb_multi_fi"
+    stderr: bootstrap
 metadata:
   version: 1.0

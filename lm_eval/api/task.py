@@ -430,6 +430,14 @@ class Task(abc.ABC):
         """
         pass
 
+    def bootstrap_stderr_metrics(self) -> set[str]:
+        """
+        :returns: {str}
+            Names of submetrics whose aggregation has no built-in stderr and
+            should get a bootstrap estimate instead of "N/A"
+        """
+        return set()
+
     def get_config(self, key: str) -> Any:
         return getattr(self._config, key, None)
 
@@ -676,6 +684,7 @@ class ConfigurableTask(Task):
         self._metric_fn_kwargs = {}
         self._aggregation_list = {}
         self._higher_is_better = {}
+        self._bootstrap_stderr = set()
 
         if self.config.metric_list is None:
             # TODO: handle this in TaskConfig.__post_init__ ?
@@ -699,7 +708,13 @@ class ConfigurableTask(Task):
                     key: metric_config[key]
                     for key in metric_config
                     if key
-                    not in ["metric", "aggregation", "higher_is_better", "hf_evaluate"]
+                    not in [
+                        "metric",
+                        "aggregation",
+                        "higher_is_better",
+                        "hf_evaluate",
+                        "stderr",
+                    ]
                 }
                 hf_evaluate_metric = (
                     "hf_evaluate" in metric_config
@@ -749,6 +764,15 @@ class ConfigurableTask(Task):
                         f"higher_is_better={is_higher_better(metric_name)}"
                     )
                     self._higher_is_better[metric_name] = is_higher_better(metric_name)
+
+                if "stderr" in metric_config:
+                    if metric_config["stderr"] != "bootstrap":
+                        raise ValueError(
+                            f"[Task: {self.config.task}] metric {metric_name} has "
+                            f"stderr: {metric_config['stderr']}, the only supported "
+                            "value is 'bootstrap'"
+                        )
+                    self._bootstrap_stderr.add(metric_name)
 
         self.download(self.config.dataset_kwargs)
         self._training_docs = None
@@ -1663,10 +1687,18 @@ class ConfigurableTask(Task):
                         # Without this, _compute_task_aggregations falls back to mean()
                         # because it looks up the aggregation by the result-dict key, not
                         # by the originating callable's __name__.
-                        if metric in self._aggregation_list and k not in self._aggregation_list:
+                        if (
+                            metric in self._aggregation_list
+                            and k not in self._aggregation_list
+                        ):
                             self._aggregation_list[k] = self._aggregation_list[metric]
-                        if metric in self._higher_is_better and k not in self._higher_is_better:
+                        if (
+                            metric in self._higher_is_better
+                            and k not in self._higher_is_better
+                        ):
                             self._higher_is_better[k] = self._higher_is_better[metric]
+                        if metric in self._bootstrap_stderr:
+                            self._bootstrap_stderr.add(k)
                 else:
                     result_dict[metric] = result_score
         else:
@@ -1682,6 +1714,9 @@ class ConfigurableTask(Task):
 
     def higher_is_better(self) -> dict:
         return self._higher_is_better
+
+    def bootstrap_stderr_metrics(self) -> set[str]:
+        return self._bootstrap_stderr
 
     def get_config(self, key: str) -> Any:
         return getattr(self._config, key, None)
