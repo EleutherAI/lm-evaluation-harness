@@ -522,3 +522,34 @@ def test_chat_generate_until_applies_eos_string(monkeypatch, model_cls, model_na
         out = model.generate_until([_chat_stop_request()])
 
     assert out == ["42"]
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["reason</think>\n\n42", "reason</think>42\n\nnext"],
+)
+def test_chat_generate_until_matches_local_backends_after_think_end_token(content):
+    # vLLM, HF and SGLang strip the thinking block (and the whitespace after it)
+    # before applying the task's stops; the API path must give the same text.
+    from lm_eval.models.openai_completions import LocalChatCompletion
+    from lm_eval.models.utils import postprocess_generated_text
+
+    until = ["\nclass", "\ndef", "\n#", "\nif", "\n\n"]  # "\n\n" is not sent
+    think_end = "</think>"
+    model = LocalChatCompletion(
+        base_url="http://test-url.com/v1/chat/completions",
+        model="test-model",
+        think_end_token=think_end,
+    )
+    request = _chat_stop_request()
+    request.arguments[1]["until"] = list(until)
+    with patch("requests.post") as mock_post:
+        mock_response = MagicMock(ok=True)
+        mock_response.json.return_value = {
+            "choices": [{"index": 0, "message": {"content": content}}]
+        }
+        mock_post.return_value = mock_response
+        out = model.generate_until([request])
+
+    assert "\n\n" not in mock_post.call_args.kwargs["json"]["stop"]
+    assert out == [postprocess_generated_text(content, until, think_end)] == ["42"]
