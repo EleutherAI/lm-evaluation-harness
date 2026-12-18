@@ -82,7 +82,12 @@ def delete_cache(key: str = ""):
         # deleting an absent cache is a no-op; do not create filesystem state
         return
 
+    safe_key = re.sub(r"[/\\\\]+", "_", key)
+    exact_basename = os.path.basename(_cache_file_path(key)) if key else None
+
     for file in files:
-        if file.startswith(key) and file.endswith(FILE_SUFFIX):
-            file_path = f"{PATH}/{file}"
+        if not file.endswith(FILE_SUFFIX):
+            continue
+        if file.startswith(safe_key) or file == exact_basename:
+            file_path = os.path.join(PATH, file)
             os.unlink(file_path)
