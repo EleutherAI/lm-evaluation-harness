@@ -111,11 +111,15 @@ def parse_math_answer(raw_string):
         return retval
 
     def get_answer_with_dollar_sign(s):
-        first_pattern = r"\$(.*)\$"
+        # Shortest span between dollar signs, so that two spans on one line
+        # ("$12$ and $14$") are read as two spans. A span closes with the
+        # delimiter it opened with ($...$ or $$...$$), and an escaped \$
+        # inside it ("$\$50$") neither opens nor closes one.
+        first_pattern = r"(?<!\\)(\$\$?)(.*?)(?<!\\)\1"
         last_match = None
         matches = re.findall(first_pattern, s)
         if matches:
-            last_match = matches[-1]
+            last_match = matches[-1][1]
             if "=" in last_match:
                 last_match = last_match.split("=")[-1].lstrip(" ")
         return last_match
