@@ -29,7 +29,7 @@ class List(SubCommand):
                   # Include external task definitions
                   $ lm-eval ls tasks --include_path /path/to/external/tasks
 
-                  # List tasks from multiple external paths
+                  # List tasks from multiple external paths (use ';' on Windows)
                   $ lm-eval ls tasks --include_path "/path/to/tasks1:/path/to/tasks2"
 
                 organization:

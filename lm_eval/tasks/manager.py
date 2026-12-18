@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import warnings
 from collections import defaultdict
 from itertools import chain
@@ -60,7 +61,9 @@ class TaskManager:
         """
         Args:
             verbosity: Logging level (e.g., "INFO", "DEBUG") (deprecated, use standard logging configuration instead)
-            include_path: Custom paths to scan for task configs (takes precedence)
+            include_path: Custom paths to scan for task configs (takes precedence).
+                A string can contain directories separated by ``os.pathsep``.
+                An existing directory that matches the full string takes precedence.
             include_defaults: Whether to include built-in tasks from lm_eval/tasks/
             metadata: Extra metadata to attach to all loaded tasks
         """
@@ -81,6 +84,12 @@ class TaskManager:
         # Process defaults FIRST, then include_path (later paths can override earlier)
         if include_defaults:
             all_paths.append(Path(__file__).parent)
+        if (
+            isinstance(include_path, str)
+            and os.pathsep in include_path
+            and not os.path.isdir(include_path)
+        ):
+            include_path = [path for path in include_path.split(os.pathsep) if path]
         if include_path:
             all_paths += [
                 Path(p)
