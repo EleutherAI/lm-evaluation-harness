@@ -61,12 +61,49 @@ def parse_answer(answer):
     )
 
 
+# Separators a model uses to list several spans in one generated string: ",", ";"
+# and newlines, optionally followed by "and". A comma directly between digits
+# ("1,000") is a thousands separator, not a list separator.
+_LIST_SEPARATOR = r"\s*(?:,(?!\d)|(?<!\d),|;|\n)\s*"
+# Split on the list separators and on " and ".
+_SPAN_SEPARATOR_AND = re.compile(_LIST_SEPARATOR + r"(?:and\s+)?|\s+and\s+")
+# Split on the list separators only, for gold spans that contain " and " themselves
+# ("between 20 and 24 years", "Ozzie and Harriet").
+_SPAN_SEPARATOR = re.compile(_LIST_SEPARATOR)
+
+
+def _split_prediction_spans(preds, gold_answer):
+    """Turn a single generated string into candidate span lists for a multi-span gold.
+
+    DROP gold answers can have several spans (e.g. ("Italian", "Guyanese")) and
+    the official scorer compares span lists. A causal LM produces one string, so
+    scoring it as a single span means a multi-span gold can never be matched,
+    even by a perfectly correct answer written as "Italian, Guyanese".
+
+    Two segmentations are returned, because "and" is a list separator in
+    "Tom, Dick and Harry" but part of the span in "Ozzie and Harriet". The caller
+    keeps the better score. Single span golds are untouched, so their scores do
+    not change.
+    """
+    if len(gold_answer) <= 1 or len(preds) != 1 or not isinstance(preds[0], str):
+        return [preds]
+    candidates = []
+    for separator in (_SPAN_SEPARATOR_AND, _SPAN_SEPARATOR):
+        spans = [span for span in separator.split(preds[0]) if span.strip()]
+        if spans and spans not in candidates:
+            candidates.append(spans)
+    return candidates or [preds]
+
+
 def process_results(doc, results):
     preds, golds = results, doc["answers"]
     max_em = 0
     max_f1 = 0
     for gold_answer in golds:
-        exact_match, f1_score = get_metrics(preds, gold_answer)
+        exact_match, f1_score = max(
+            get_metrics(candidate, gold_answer)
+            for candidate in _split_prediction_spans(preds, gold_answer)
+        )
         if gold_answer[0].strip():
             max_em = max(max_em, exact_match)
             max_f1 = max(max_f1, f1_score)
