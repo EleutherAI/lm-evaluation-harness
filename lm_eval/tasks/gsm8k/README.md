@@ -44,9 +44,23 @@ Homepage: https://github.com/openai/grade-school-math
 - `gsm8k`
 - `gsm8k_cot`: GSM8K with Chain-of-Thought
 - `gsm8k_cot_self_consistency`: GSM8K with Chain-of-Thought and Self-Consistency
+- `gsm8k_cot_self_consistency_normalized`: Self-Consistency with normalized votes and failed extractions excluded when valid answers exist.
 - `gsm8k_cot_llama`: GSM8K with prompt formatting modified to conform to the evaluation settings described by Meta here: https://huggingface.co/datasets/meta-llama/Meta-Llama-3.1-8B-Instruct-evals/viewer/Meta-Llama-3.1-8B-Instruct-evals__gsm8k__details?row=0
     - Use this task with --fewshot_as_multiturn and --apply_chat_template to replicate Meta's reported performance.
 
+
+The `_normalized` variant changes only `maj@64` and `maj@8`: it ignores `[invalid]`
+unless all selected samples are invalid, and merges answers using the same
+`regexes_to_ignore` as `exact_match` (for example, `1,000` and `1000`). Ties use
+the first surviving answer, and the winning bucket returns its first original
+spelling. `maj@8` still uses the first eight samples, including failed extractions;
+`score-first` is unchanged. The original task and its version remain unchanged
+for reproducible scores. The original task uses the `chain_of_thought` and
+`self_consistency` tags; select the untagged normalized task by name.
+
+Excluding failed extractions from the vote is an alternative scoring policy, not
+part of the original self-consistency setup, and these variants have not been checked
+against published model scores. Use the original task to compare with reported results.
 
 ### Checklist
 
