@@ -210,6 +210,8 @@ def ece(items, n_bins: int = 10):
 
     Lower is better
     """
+    if n_bins <= 0:
+        raise ValueError(f"n_bins must be positive, got {n_bins}")
     if len(items) == 0:
         return float("nan")
     gold, predictions = list(zip(*items, strict=True))

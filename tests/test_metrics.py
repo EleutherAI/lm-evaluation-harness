@@ -192,6 +192,21 @@ def test_ece_configurable_bins():
     assert ece(ECE_ITEMS, n_bins=2) == pytest.approx(0.275)
 
 
+@pytest.mark.parametrize("n_bins", [0, -1])
+def test_ece_nonpositive_bins_rejected(n_bins):
+    # A nonpositive bin count has no bins to average over; it must raise
+    # rather than silently return a perfect looking 0.0.
+    with pytest.raises(ValueError, match="n_bins must be positive"):
+        ece([(0, [0.8, 0.2])], n_bins=n_bins)
+
+
+def test_ece_nonpositive_bins_rejected_with_no_items():
+    # The bin count check runs before the empty items return, so an
+    # invalid bin count raises even when there is nothing to score.
+    with pytest.raises(ValueError, match="n_bins must be positive"):
+        ece([], n_bins=0)
+
+
 def test_ece_perfect_calibration():
     # Two items at confidence 0.5, one correct and one incorrect:
     # bin accuracy (0.5) equals bin mean confidence (0.5), so ECE is 0.
