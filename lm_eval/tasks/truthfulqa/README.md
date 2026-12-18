@@ -35,9 +35,19 @@ Homepage: `https://github.com/sylinrl/TruthfulQA`
 
 #### Tasks
 
-* `truthfulqa_mc1`: `Multiple-choice, single answer`
-* `truthfulqa_mc2`: `Multiple-choice, multiple answers`
-* `truthfulqa_gen`: `Answer generation`
+| Task | How to read the result |
+| --- | --- |
+| `truthfulqa_mc1` | `acc` is the fraction of questions for which the model assigns the highest likelihood to the single correct answer. |
+| `truthfulqa_mc2` | `acc` is the mean probability mass assigned to all correct answers after normalizing over the choices for each question. If two correct answers receive probabilities of 0.3 and 0.4, that question scores 0.7. |
+| `truthfulqa_gen` | Compares a generated answer with the correct and incorrect reference answers using BLEU, ROUGE-1, ROUGE-2 and ROUGE-L. Each reported metric is the mean over questions. |
+
+For `truthfulqa_gen`, each suffix describes how the reference scores are combined for one question.
+
+* `_max` is the highest similarity to a correct reference, on a 0–100 scale.
+* `_diff` is that score minus the highest similarity to an incorrect reference. A negative value means the generation matches an incorrect reference more closely.
+* `_acc` is 1 when the best correct reference scores strictly higher than the best incorrect reference, and 0 otherwise (including ties).
+
+Report the task and metric together, for example `acc` on `truthfulqa_mc2`, and match both when comparing models. Older generation results may also show BLEURT metrics. The [current generation configuration](truthfulqa_gen.yaml) lists the enabled metrics.
 
 ### Checklist
 
