@@ -94,6 +94,7 @@ class TRTLLM(TemplateLM):
         self.tensor_parallel_size = tensor_parallel_size
         self.pipeline_parallel_size = pipeline_parallel_size
         self.truncation_side = truncation_side
+        self.seed = seed
         self.chat_template_args = chat_template_args or {}
         self.enable_thinking = self.chat_template_args.pop(
             "enable_thinking", enable_thinking
@@ -424,7 +425,11 @@ class TRTLLM(TemplateLM):
                 context_encoding_truncated.append(toks)
 
                 sampling_params.append(
-                    SamplingParams(max_tokens=max_gen_toks, stop=until, **kwargs)
+                    SamplingParams(
+                        max_tokens=max_gen_toks,
+                        stop=until,
+                        **{"seed": self.seed, **kwargs},
+                    )
                 )
                 _cache_gen_kwargs.append(
                     kwargs | {"until": until, "max_gen_toks": max_gen_toks}
