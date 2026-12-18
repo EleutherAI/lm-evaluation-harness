@@ -61,8 +61,7 @@ def parse_str_list_score(model, correct, scoring_func):
                     references=[clean_answer(c)],
                     predictions=[clean_answer(model)],
                 )
-                if score > max_score:
-                    max_score = score
+                max_score = max(max_score, score)
             return max_score
         else:
             max_score = 0.0
@@ -78,8 +77,7 @@ def parse_str_list_score(model, correct, scoring_func):
                         references=[clean_answer(c)],
                         predictions=[clean_answer(model)],
                     )
-                if score > max_score:
-                    max_score = score
+                max_score = max(max_score, score)
             return max_score
     else:
         return scoring_func(
@@ -100,15 +98,15 @@ def exact_match(references: list[str], predictions: list[str]):
             )
     except (SyntaxError, ValueError, AssertionError):
         pred_dict = {}
-        for k in ref_dict.keys():
-            m = re.search(re.escape(str(k)) + """': ([^']+)'[,\\}]""", predictions[0])
-            n = re.search(re.escape(str(k)) + """": ([^"]+)"[,\\}]""", predictions[0])
-            if m:
-                pred_dict[k] = m.group()[:-1]
-            elif n:
-                pred_dict[k] = n.group()[:-1]
-            else:
-                pred_dict[k] = ""
+        # A generation can stop partway through a later answer. Keep only
+        # complete quoted values, not the key or its surrounding punctuation.
+        for k in ref_dict:
+            match = re.search(
+                rf"""(['"]){re.escape(str(k))}\1\s*:\s*("[^"]*"|'[^']*')\s*[,}}]""",
+                predictions[0],
+            )
+            if match:
+                pred_dict[k] = match.group(2)[1:-1]
     pred_dict_full = {
         k: pred_dict[k] if k in pred_dict else "" for k in ref_dict.keys()
     }
@@ -122,7 +120,7 @@ def exact_match(references: list[str], predictions: list[str]):
 
 
 def aggregate_scores(input):
-    return sum([sum(i) for i in input]) / sum([len(j) for j in input])
+    return sum(sum(i) for i in input) / sum(len(j) for j in input)
 
 
 def aggregate_metrics(
