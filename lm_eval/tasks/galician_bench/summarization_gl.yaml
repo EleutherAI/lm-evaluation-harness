@@ -1,5 +1,11 @@
 task: summarization_gl
 dataset_path: proxectonos/summarization_gl
+dataset_kwargs:
+  revision: 017d0f9532cf0bb2dd3354c5bb923b6ac5fcbb30
+  data_files:
+    train: train.jsonl
+    validation: val.jsonl
+    test: test.jsonl
 output_type: generate_until
 test_split: test
 training_split: train
