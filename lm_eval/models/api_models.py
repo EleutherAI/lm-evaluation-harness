@@ -695,6 +695,44 @@ class TemplateAPI(TemplateLM):
 
         return re_ord.get_original(res)
 
+    def _prepare_multimodal_prompt(
+        self, context: Any, auxiliary_args: dict[str, Any]
+    ) -> JsonChatStr:
+        """Attach visual inputs to a chat-templated prompt for multimodal API requests."""
+        if not isinstance(context, JsonChatStr):
+            raise TypeError(
+                "Multimodal API requests require chat-formatted prompts (`JsonChatStr`), "
+                f"got `{type(context).__name__}`. Ensure `--apply_chat_template` "
+                "(or `apply_chat_template=True`) is set."
+            )
+        if "visual" not in auxiliary_args:
+            raise NotImplementedError(
+                "Multimodal API requests currently only support visual (image) inputs "
+                f"(got auxiliary keys: {sorted(auxiliary_args)})."
+            )
+        try:
+            chat = json.loads(context.prompt)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                "Multimodal API requests require valid JSON chat history in `JsonChatStr`."
+            ) from exc
+        if (
+            not isinstance(chat, list)
+            or not chat
+            or not all(isinstance(msg, dict) for msg in chat)
+            or "content" not in chat[-1]
+        ):
+            raise ValueError(
+                "Multimodal API requests require a non-empty list of chat message dicts "
+                "with a 'content' field in `JsonChatStr`."
+            )
+        return JsonChatStr(
+            json.dumps(
+                create_image_prompt(auxiliary_args["visual"][: self.max_images], chat),
+                ensure_ascii=False,
+            )
+        )
+
     def generate_until(
         self, requests: list[Instance], disable_tqdm: bool = False
     ) -> list[str]:
@@ -705,26 +743,28 @@ class TemplateAPI(TemplateLM):
             return -len(_requests[0])
 
         # Let the API deal with tokenization
-        if len(requests[0].args) > 2:
+        if any(len(req.args) > 2 for req in requests):
             assert self.tokenizer is None, (
                 "tokenizer is not supported for multimodal requests yet!"
             )
             eval_logger.info(
                 f"Using max_images {self.max_images}. Set in the model args."
             )
-            requests, all_gen_kwargs, auxiliary_args = zip(
-                *(req.args for req in requests), strict=False
-            )
-            requests = tuple(
-                JsonChatStr(
-                    json.dumps(
-                        create_image_prompt(
-                            y["visual"][: self.max_images], json.loads(x.prompt)
-                        )
+            formatted_requests = []
+            gen_kwargs_list = []
+            for req in requests:
+                if len(req.args) > 2:
+                    context, gen_kwargs, auxiliary_args = req.args[:3]
+                    formatted_requests.append(
+                        self._prepare_multimodal_prompt(context, auxiliary_args)
                     )
-                )
-                for x, y in zip(requests, auxiliary_args, strict=False)
-            )
+                    gen_kwargs_list.append(gen_kwargs)
+                else:
+                    context, gen_kwargs = req.args
+                    formatted_requests.append(context)
+                    gen_kwargs_list.append(gen_kwargs)
+            requests = tuple(formatted_requests)
+            all_gen_kwargs = tuple(gen_kwargs_list)
         else:
             requests, all_gen_kwargs = zip(
                 *(req.args for req in requests), strict=False
