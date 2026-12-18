@@ -1265,3 +1265,19 @@ seed: 0
             EvaluatorConfig(
                 tasks=["arc_easy"], seed=[0, "abc", 1234, 1234]
             )._configure()
+
+
+def test_load_yaml_config_reads_utf8(tmp_path):
+    """Config files are read as UTF-8 regardless of the platform's locale encoding."""
+    from lm_eval.config.evaluate_config import EvaluatorConfig
+
+    instruction = "Réponds en français. 日本語で答えてください。"
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        f'tasks:\n  - arc_easy\nsystem_instruction: "{instruction}"\n',
+        encoding="utf-8",
+    )
+
+    config = EvaluatorConfig.load_yaml_config(config_path)
+
+    assert config["system_instruction"] == instruction
