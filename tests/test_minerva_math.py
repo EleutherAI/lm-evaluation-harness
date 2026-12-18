@@ -18,6 +18,7 @@ from lm_eval.tasks.putnam_axiom.utils import normalize_final_answer as norm_putn
 
 
 is_equiv = minerva_utils.is_equiv
+putnam_utils = pytest.importorskip("lm_eval.tasks.putnam_axiom.utils")
 
 
 @pytest.mark.parametrize(
@@ -178,3 +179,38 @@ def test_is_equiv_shorthand_still_works():
 def test_putnam_answer_identical_to_gold_matches(answer):
     putnam_utils = pytest.importorskip("lm_eval.tasks.putnam_axiom.utils")
     assert putnam_utils.is_equiv(answer, answer)
+
+
+@pytest.mark.parametrize(
+    "module", [minerva_utils, putnam_utils], ids=["minerva", "putnam"]
+)
+@pytest.mark.parametrize(
+    "gold, pred",
+    [
+        pytest.param("3", "3,5,7", id="extra-elements"),
+        pytest.param("3,5,7", "3, 7", id="missing-element"),
+        pytest.param("1,-2", "1", id="first-element-only"),
+        pytest.param("3,5,7", "3,5,8", id="wrong-last-element"),
+        pytest.param("4,6,14,15", "15,14,6,4", id="wrong-order"),
+    ],
+)
+def test_comma_list_is_not_compared_by_its_first_element(module, gold, pred):
+    n = module.normalize_final_answer
+    assert not module.is_equiv(n(pred), n(gold))
+
+
+@pytest.mark.parametrize(
+    "module", [minerva_utils, putnam_utils], ids=["minerva", "putnam"]
+)
+@pytest.mark.parametrize(
+    "gold, pred",
+    [
+        pytest.param("3,5,7", "3, 5, 7", id="same"),
+        pytest.param("\\frac{1}{2},-1", "0.5,-1", id="equivalent-elements"),
+        pytest.param("2\\,dv", "2\\,dv", id="latex-thin-space"),
+        pytest.param("3", "3,", id="trailing-comma"),
+    ],
+)
+def test_comma_list_matches_the_same_answers(module, gold, pred):
+    n = module.normalize_final_answer
+    assert module.is_equiv(n(pred), n(gold))
