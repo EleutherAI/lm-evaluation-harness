@@ -1,0 +1,15 @@
+dataset_path: youssefkhalil320/MedRoundsQA
+custom_dataset: !function utils.load_dataset
+dataset_kwargs:
+  revision: 2b9b65e7a027cfb5ba67da4787dd6d0f38ffaac8
+test_split: test
+output_type: generate_until
+doc_to_text: !function utils.doc_to_text
+doc_to_target: answer
+generation_kwargs:
+  until: []
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 2048
+metadata:
+  version: 1.0
