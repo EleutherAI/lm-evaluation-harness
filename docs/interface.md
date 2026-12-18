@@ -283,6 +283,30 @@ lm-eval validate --tasks mmlu
 lm-eval validate --tasks my_custom_task --include_path ./custom_tasks
 ```
 
+### Rescoring saved generations
+
+Use `rescore` when changing filters or metrics without rerunning model inference.
+First save samples with `--log_samples` and `--output_path`, then pass one task's
+sample file:
+
+```bash
+lm-eval rescore --task my_task \
+    --samples_file results/my_model/samples_my_task_2026-12-03T12-00-00.jsonl \
+    --include_path ./tasks --output_path rescored.json
+```
+
+Keep the original sample filename and use the same task and dataset split.
+Pass the original `--limit` if used. The current filters and metrics are applied
+to the raw responses. Scoring uses the current task's target extraction, not the
+saved target strings, filtered responses, or scores. The dataset must match the
+logged documents and be available to the task. Rescoring skips generation but
+still runs the task's filters and metric code, which can have their own model or
+network dependencies. Only load task definitions you trust.
+
+This supports single-request text `generate_until` tasks, including repeated
+generations and multiple filters. It does not support `--samples` subsets,
+multimodal tasks, tasks marked as unsafe, or bootstrap standard errors.
+
 ---
 
 ## Python API
