@@ -52,3 +52,10 @@ If other tasks on this dataset are already supported:
 * [x] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
   * [ ] Matches v0.3.0 of Eval Harness
+
+### Dataset loading
+
+All five tasks read the Parquet export of `EleutherAI/hendrycks_ethics` at revision
+`4ea087e182233973480bd2329176fda2201da5ef`, because `datasets>=4` no longer runs the
+repo's loading script. Columns and split sizes match the script's output, and prompts,
+scoring and task version 1.0 are unchanged.
