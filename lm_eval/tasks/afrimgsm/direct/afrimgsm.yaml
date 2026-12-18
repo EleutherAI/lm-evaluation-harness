@@ -6,7 +6,7 @@ task:
   - afrimgsm_tasks_prompt_4
   - afrimgsm_tasks_prompt_5
 aggregate_metric_list:
-  - metric: acc
+  - metric: exact_match
     aggregation: mean
     weight_by_size: true
 metadata:
