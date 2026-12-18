@@ -20,7 +20,6 @@ try:
     from aiohttp import ClientSession, ClientTimeout, TCPConnector
     from tenacity import RetryError, retry, stop_after_attempt, wait_exponential
     from tqdm import tqdm
-    from tqdm.asyncio import tqdm_asyncio
 except ModuleNotFoundError:
     pass
 
@@ -629,7 +628,18 @@ class TemplateAPI(TemplateLM):
                 )
             ]
 
-            return await tqdm_asyncio.gather(*tasks, desc="Requesting API")
+            with tqdm(total=len(tasks), desc="Requesting API") as progress:
+                for task in tasks:
+                    task.add_done_callback(lambda _: progress.update())
+                try:
+                    return await asyncio.gather(*tasks)
+                finally:
+                    # Keep the session alive until every request has finished,
+                    # including retries and cleanup after failure/cancellation.
+                    for task in tasks:
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
 
     def _loglikelihood_tokens(self, requests, **kwargs) -> list[tuple[float, bool]]:
         assert self.tokenizer is not None, (
