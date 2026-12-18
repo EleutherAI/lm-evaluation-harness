@@ -36,6 +36,9 @@ cp -r templates/new_yaml_task lm_eval/tasks/
 
 and rename the folders and YAML file(s) as desired.
 
+> [!NOTE]
+> Each YAML file has one top-level schema. A task config defines one task with a single `task` name, while a group config defines one group with a single `group` name and lists its members under `task`. A list under `group` does not define multiple groups. See [the group schema rules](./task_guide.md#one-group-per-yaml-file) and [Advanced Group Configs](#advanced-group-configs).
+
 ### Selecting and configuring a dataset
 
 All data downloading and management is handled through the HuggingFace (**HF**) [`datasets`](https://github.com/huggingface/datasets) API. So, the first thing you should do is check to see if your task's dataset is already provided in their catalog [here](https://huggingface.co/datasets). If it's not in there, please consider adding it to their Hub to make it accessible to a wider user base by following their [new dataset guide](https://github.com/huggingface/datasets/blob/main/ADD_NEW_DATASET.md)
@@ -414,7 +417,38 @@ Similar to our `metric_list` for listing out the metrics we want to calculate fo
 
 **[!Tip]: currently, we predominantly only support the aggregation of group metrics that use `mean` (either micro- or macro- averaged) over their subtasks. If you require even more complex aggregation rules, you may want to perform aggregation offline.**
 
-Group configs can be fairly complex! We can do various operations, such as defining new subtask(s) inline in our group YAML, overriding an existing task's specific config value, or nesting existing groups within our
+#### Multiple groups and subgroups
+
+Each group config defines exactly one group: the top-level `group` key must be a string. To build a benchmark from several groups, put each group in its own YAML file and list the child group names in the parent group's `task` list.
+
+For example, the following file defines a reusable NLI group:
+
+```yaml
+# nli_tasks.yaml
+group: nli_tasks
+task:
+  - cb
+  - anli_r1
+  - rte
+aggregate_metric_list:
+  - metric: acc
+    aggregation: mean
+    weight_by_size: true
+```
+
+A parent group can then combine that group with the existing MMLU group:
+
+```yaml
+# nli_and_mmlu.yaml
+group: nli_and_mmlu
+task:
+  - nli_tasks
+  - mmlu
+```
+
+The parent file references the child group names instead of repeating their task lists, and both files keep a single string in `group`. MMLU uses the same pattern: `lm_eval/tasks/mmlu/default/_mmlu.yaml` references groups such as `mmlu_stem` and `mmlu_humanities`, and each of those group files references its subject tasks. To apply overrides while referencing a registered group, use a mapping entry such as `- task: mmlu` with the override keys.
+
+Group configs can be fairly complex! We can do various operations, such as defining new subtask(s) inline in our group YAML, overriding an existing task's specific config value, or nesting existing groups within another group's `task` list.
 
 For example, let's build a config for evaluating MMLU and a few natural language inference tasks. For MMLU, we can write the name for the benchmark as a subtask written under `task`. You can configure the parameters such as `num_fewshot`. If the task being configured is a group such as `mmlu` or `super_glue`, the parameter set will be applied to all of the subtasks.
 
@@ -433,6 +467,8 @@ task:
   - task: mmlu
     num_fewshot: 2
 ```
+
+Here, the `- group: nli_tasks` entry defines an inline subgroup because it supplies its own `task` list, while `- task: mmlu` references the registered MMLU group and applies a `num_fewshot` override. Both entries are members of the single outer `nli_and_mmlu` group.
 
 ### Configuring python classes
 

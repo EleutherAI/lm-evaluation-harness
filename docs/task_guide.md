@@ -316,7 +316,42 @@ Tasks using complex filtering:
 
 When evaluating a language model, it is not unusual to test across a number of tasks that may not be related to one another in order to assess a variety of capabilities. To this end, it may be cumbersome to have to list the set of tasks or add a new group name to each yaml of each individual task.
 
-To solve this, we can create a **group** yaml config. This is a config that contains the names of the tasks that should be included in a particular group. The config consists of two main keys: a `group` key which denotes the name of the group (as it would be called from the command line, e.g. `mmlu`) and a `task` key which is where we can list the tasks. The tasks listed in `task` are the task names that have been registered. A good example of a group yaml config can be found at [../lm_eval/tasks/mmlu/default/_mmlu.yaml]. See also the [New Task Guide](./new_task_guide.md) for a more in-depth and tutorial-esque explanation of how to write complex GroupConfigs.
+To solve this, we can create a **group** yaml config. A task YAML defines exactly one task, while a group YAML defines exactly one group and lists that group's members under `task`. In a group YAML, `group` is the single name used to invoke the group from the command line (for example, `mmlu`), and `task` is the list of registered tasks, groups, or tags that make up the group. A good example is [MMLU's top-level group config](../lm_eval/tasks/mmlu/default/_mmlu.yaml). See also the [New Task Guide](./new_task_guide.md#advanced-group-configs) for a tutorial on writing more complex `GroupConfig`s.
+
+## One group per YAML file
+
+The `group` field is a single string, not a list of names. Multiple names under `group` do not define multiple groups. For example, the following configuration is invalid:
+
+```yaml
+group:
+  - decoding_trust
+  - dt_adv_demonstration
+task:
+  - spurious_entail
+```
+
+The loader treats the file as one group config and uses `group` as the group's registry name. Because a YAML list cannot be used as a dictionary key, this form raises `TypeError: unhashable type: 'list'`.
+
+To define more than one group, use one group YAML per group. The `task` list may contain both tasks and references to other groups:
+
+```yaml
+group: nli_tasks
+task:
+  - cb
+  - anli_r1
+  - rte
+```
+
+For reusable groups or subgroups, keep each group in its own file and reference the group name from a parent group. For example, a parent group can list the `nli_tasks` group defined above alongside the existing `mmlu` group:
+
+```yaml
+group: nli_and_mmlu
+task:
+  - nli_tasks
+  - mmlu
+```
+
+The MMLU configuration follows this hierarchy across multiple group YAML files: `_mmlu.yaml` references the `mmlu_stem`, `mmlu_other`, `mmlu_social_sciences`, and `mmlu_humanities` groups, while each of those files references its subject tasks. See [the New Task Guide](./new_task_guide.md#multiple-groups-and-subgroups) for a complete example.
 
 ## Configurations
 
@@ -324,9 +359,9 @@ Groups are configured via the `GroupConfig` object. Below, we describe all field
 
 ### Parameters
 
-- **group** (`str`, defaults to `None`) — name of the group. Used to invoke it from the command line.
+- **group** (`str`) — name of exactly one group. Used to invoke it from the command line. This field must be a string, not a list.
 - **group_alias** (`str`, defaults to `None`) - Alternative name for the group that will be printed in the table output.
-- **task** (`Union[str, list]`, defaults to `None`) - List of tasks that constitute the group.
+- **task** (`Union[str, list]`, defaults to `None`) - Members of this group. Entries can be registered task, group, or tag names, or mappings that configure a member.
 - **aggregate_metric_list** (`list`, defaults to `None`) - similar to `metric_list` in TaskConfigs, provide a list of configurations for metrics that should be aggregated across subtasks. Leaving empty will result in no aggregation being performed for this group. Keys for each list entry are:
   - `metric: str` - the name of the metric to aggregate over (all subtasks must report a metric holding this name.)
   - `aggregation: str` - what aggregation function to apply to aggregate these per-subtask metrics. **currently, only `mean` is supported.**
