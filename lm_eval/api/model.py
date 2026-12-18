@@ -6,6 +6,7 @@ import os
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Optional, TypeVar
 
+import numpy as np
 from tqdm import tqdm
 
 from lm_eval import utils
@@ -239,6 +240,16 @@ def _multimodal_cache_default(obj: Any) -> Any:
     """
     if isinstance(obj, (bytes, bytearray)):
         return {"__bytes_sha256__": hashlib.sha256(bytes(obj)).hexdigest()}
+    if (
+        isinstance(obj, np.ndarray)
+        and obj.dtype.kind in "biufc"
+        and not np.ma.isMaskedArray(obj)
+    ):
+        return {
+            "__ndarray_sha256__": hashlib.sha256(obj.tobytes(order="C")).hexdigest(),
+            "dtype": obj.dtype.str,
+            "shape": obj.shape,
+        }
     try:
         from PIL import Image
 
