@@ -176,6 +176,18 @@ class LocalChatCompletion(LocalCompletionsAPI):
             )
             self._batch_size = 1
 
+    def _server_stop_sequences(self, stop: list[str], eos: str | None) -> list[str]:
+        """Stop sequences to send to the server.
+
+        With `think_end_token` set, the server would apply task stops to the
+        raw text, reasoning included, and cut inside the thinking block. Like
+        vLLM, send only EOS then; `TemplateAPI` cuts the returned text at every
+        task stop after the thinking block is removed.
+        """
+        if getattr(self, "think_end_token", None):
+            return [s for s in stop if s == eos]
+        return stop
+
     def _create_payload(
         self,
         messages: list[dict],
@@ -201,6 +213,7 @@ class LocalChatCompletion(LocalCompletionsAPI):
         stop = handle_stop_sequences(gen_kwargs.pop("until", None), eos)
         if not isinstance(stop, (list, tuple)):
             stop = [stop]
+        stop = self._server_stop_sequences(list(stop), eos)
         return {
             "messages": messages,
             "model": self.model,
@@ -347,6 +360,7 @@ class OpenAIChatCompletion(LocalChatCompletion):
         stop = handle_stop_sequences(gen_kwargs.pop("until", ["<|endoftext|>"]), eos)
         if not isinstance(stop, (list, tuple)):
             stop = [stop]
+        stop = self._server_stop_sequences(list(stop), eos)
         output = {
             "messages": messages,
             "model": self.model,

@@ -27,9 +27,7 @@ OPENAI_CHAT_RESPONSE = {
 
 def _chat_messages(content="Hi"):
     """Wrap chat messages as JsonChatStr — the format generate_until uses."""
-    return (
-        JsonChatStr(json.dumps([{"role": "user", "content": content}])),
-    )
+    return (JsonChatStr(json.dumps([{"role": "user", "content": content}])),)
 
 
 @pytest.fixture
@@ -175,6 +173,35 @@ def test_amodel_call_with_caching():
         "generate_until", ("Hi", {"max_tokens": 50}), "Hello there!"
     )
     assert result == ["Hello there!"]
+
+
+def test_amodel_call_think_end_token_cuts_at_task_stops():
+    # With think_end_token only EOS goes to the server, so the async path must
+    # cut the returned text at the task's stops itself.
+    think_end = "</think>"
+    model = LiteLLMChatCompletion(model="gpt-4o-mini", think_end_token=think_end)
+
+    response = json.loads(json.dumps(OPENAI_CHAT_RESPONSE))
+    response["choices"][0]["message"]["content"] = "reason\n\nmore</think>42\n\nnext"
+    mock_response = MagicMock()
+    mock_response.model_dump.return_value = response
+
+    model._litellm = MagicMock()
+    model._litellm.acompletion = AsyncMock(return_value=mock_response)
+
+    async def run():
+        return await model.amodel_call(
+            session=None,
+            sem=asyncio.Semaphore(1),
+            messages=_chat_messages("Hi"),
+            generate=True,
+            gen_kwargs={"until": ["\n\n", "\nclass"], "temperature": 0},
+        )
+
+    result = asyncio.run(run())
+
+    assert model._litellm.acompletion.call_args.kwargs["stop"] == []
+    assert result == ["42"]
 
 
 def test_amodel_call_releases_semaphore_on_error():
