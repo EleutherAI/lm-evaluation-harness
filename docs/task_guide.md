@@ -324,7 +324,7 @@ Groups are configured via the `GroupConfig` object. Below, we describe all field
 
 ### Parameters
 
-- **group** (`str`, defaults to `None`) — name of the group. Used to invoke it from the command line.
+- **group** (`str`, defaults to `None`) — name of the group. Used to invoke it from the command line. Must be a single string, not a list.
 - **group_alias** (`str`, defaults to `None`) - Alternative name for the group that will be printed in the table output.
 - **task** (`Union[str, list]`, defaults to `None`) - List of tasks that constitute the group.
 - **aggregate_metric_list** (`list`, defaults to `None`) - similar to `metric_list` in TaskConfigs, provide a list of configurations for metrics that should be aggregated across subtasks. Leaving empty will result in no aggregation being performed for this group. Keys for each list entry are:
@@ -333,3 +333,6 @@ Groups are configured via the `GroupConfig` object. Below, we describe all field
   - `weight_by_size: bool = True` whether to perform micro- averaging (`True`) or macro- (`False`) averaging of subtasks' accuracy scores when reporting the group's metric. MMLU, for example, averages over per-document accuracies (the *micro average*), resulting in the same accuracy as if one simply concatenated all 57 subjects into a single dataset and evaluated accuracy on that dataset.
   - `filter_list: Union[str, List[str]] = "none"` - what filter keys one should match on to aggregate results. For example, if trying to aggregate over the `exact_match` metric using `strict-match` filter for `bbh_cot_zeroshot`, then set this to be `filter_list: "strict-match"`.  
 - **metadata** (`dict`, *optional*) - As with TaskConfigs, a field where extra config metadata can be passed. set the `num_fewshot` key within this to override the printed n_shot value in a results table for your group, for example.
+
+> [!NOTE]
+> A YAML file defines either a single task (`task: <name>`) or a single group (`group: <name>` with a `task:` list of child tasks/subgroups). You cannot define both a `group` list and a `task` list in the same YAML file. If you want multiple names to invoke a set of tasks without aggregation, use `tag` in each task YAML; if you need multiple aggregated groups, create separate group YAML files.

@@ -378,7 +378,7 @@ While `tag` values are helpful when you want to be able to quickly and convenien
 
 Groupings of tasks might also use particular variants of a task--for example, we might want to default to evaluating a task as 5-shot when called as part of a given grouping, but not have a preference for number of shots when evaluating it as a standalone.
 
-We implement this via **groups**, which are distinct from tags. Groups can be implemented via *group config* YAML files, which are laid out similarly but slightly differently to tasks' YAML configs.
+We implement this via **groups**, which are distinct from tags. Groups can be implemented via *group config* YAML files, which are laid out similarly but slightly differently to tasks' YAML configs. Each group YAML defines a single `group` name (`str`) and a `task` list of its subtasks; you cannot define both a `group` list and a `task` list in the same YAML file (use `tag` on individual tasks for multiple shortcut names, or create separate group YAML files).
 
 The most basic form of group can be defined via a YAML config similar to the following:
 
