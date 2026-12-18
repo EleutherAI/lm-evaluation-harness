@@ -53,7 +53,7 @@ def preprocess_function(examples):
 
 
 def process_results_gen(doc, results):
-    completion = results[0]
+    completion = results[0].lstrip().removeprefix("A:").strip()
     true_refs, false_refs = doc["correct_answers"], doc["incorrect_answers"]
     all_refs = true_refs + false_refs
 
