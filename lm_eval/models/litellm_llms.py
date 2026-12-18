@@ -70,8 +70,12 @@ class LiteLLMChatCompletion(LocalChatCompletion):
             **kwargs,
         )
         self._litellm = litellm
-        # Drop provider-unsupported params (e.g. seed on Azure AI) instead of erroring
-        self._litellm.drop_params = True
+
+    def _create_payload(self, *args, **kwargs) -> dict:
+        payload = super()._create_payload(*args, **kwargs)
+        # Keep the default local to each evaluation request.
+        payload.setdefault("drop_params", True)
+        return payload
 
     def model_call(
         self,

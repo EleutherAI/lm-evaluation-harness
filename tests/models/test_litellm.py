@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 
-pytest.importorskip("litellm")
+litellm = pytest.importorskip("litellm")
 
 from lm_eval.models.api_models import JsonChatStr
 from lm_eval.models.litellm_llms import LiteLLMChatCompletion
@@ -43,6 +43,14 @@ def test_init(litellm_model):
     assert litellm_model._litellm is not None
 
 
+def test_init_preserves_litellm_drop_params(monkeypatch):
+    monkeypatch.setattr(litellm, "drop_params", False)
+
+    LiteLLMChatCompletion(model="gpt-4o-mini")
+
+    assert litellm.drop_params is False
+
+
 def test_init_custom_args():
     model = LiteLLMChatCompletion(
         model="anthropic/claude-3-sonnet",
@@ -75,6 +83,7 @@ def test_create_payload(litellm_model):
         "temperature": 0.7,
         "stop": ["The End"],
         "seed": 1234,
+        "drop_params": True,
     }
 
 
@@ -106,8 +115,19 @@ def test_model_call(litellm_model):
     litellm_model._litellm.completion.assert_called_once()
     call_kwargs = litellm_model._litellm.completion.call_args[1]
     assert call_kwargs["model"] == "gpt-4o-mini"
+    assert call_kwargs["drop_params"] is True
     assert call_kwargs["messages"] == [{"role": "user", "content": "Hi"}]
     assert result == OPENAI_CHAT_RESPONSE
+
+
+def test_create_payload_respects_explicit_drop_params(litellm_model):
+    payload = litellm_model._create_payload(
+        [{"role": "user", "content": "Hello"}],
+        generate=True,
+        gen_kwargs={"drop_params": False},
+    )
+
+    assert payload["drop_params"] is False
 
 
 def test_model_call_error_propagates(litellm_model):
@@ -142,6 +162,7 @@ def test_amodel_call():
 
     model._litellm.acompletion.assert_called_once()
     assert model._litellm.acompletion.call_args.kwargs["stop"] == ["<EOS>"]
+    assert model._litellm.acompletion.call_args.kwargs["drop_params"] is True
     assert result == ["Hello there!"]
 
 
