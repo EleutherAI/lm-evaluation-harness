@@ -31,6 +31,7 @@ def lm():
         ({"max_new_tokens": 2}, 2),
         ({"max_tokens": 3}, 3),
         ({"max_completion_tokens": 4}, 4),
+        ({"max_completion_tokens": 7}, 7),
         ({"max_gen_toks": 2, "max_new_tokens": 3, "max_tokens": 4}, 2),
         ({"until": None, "do_sample": False, "temperature": 0.7}, 5),
         ({}, 5),
@@ -50,6 +51,19 @@ def test_generation_budget_controls_prompt_and_sampling(lm, options, budget):
     assert params["temperature"] == 0.0
     assert "do_sample" not in params
     assert request.args[1] == options
+
+
+@pytest.mark.parametrize(
+    "key", ["max_gen_toks", "max_new_tokens", "max_tokens", "max_completion_tokens"]
+)
+@pytest.mark.parametrize("budget", [8, 9])
+def test_generation_budget_must_leave_room_for_prompt(lm, key, budget):
+    request = Instance("generate_until", {}, ("prompt", {key: budget}), 0)
+
+    with pytest.raises(ValueError, match="at least one prompt token"):
+        lm.generate_until([request], disable_tqdm=True)
+
+    lm.model.generate.assert_not_called()
 
 
 def test_custom_stops_and_sampling_are_preserved(lm):
