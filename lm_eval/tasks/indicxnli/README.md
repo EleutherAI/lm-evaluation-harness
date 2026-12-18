@@ -1,4 +1,4 @@
-# IndicXNLI (Gujarati)
+# IndicXNLI (Gujarati, Marathi)
 
 ### Paper
 
@@ -8,9 +8,9 @@ Abstract: https://arxiv.org/abs/2204.08776
 
 INDICXNLI extends the XNLI natural language inference benchmark to eleven major
 Indic languages via machine translation, verified against the original English
-XNLI dataset. This task adds evaluation for **Gujarati**, which is not covered
-by the original `xnli` task group in this repository (`facebook/xnli` does not
-include Gujarati).
+XNLI dataset. These tasks add evaluation for **Gujarati** and **Marathi**, which
+are not covered by the original `xnli` task group in this repository
+(`facebook/xnli` does not include them).
 
 Homepage: https://huggingface.co/datasets/Divyanshu/indicxnli
 
@@ -31,6 +31,7 @@ Homepage: https://huggingface.co/datasets/Divyanshu/indicxnli
 #### Tasks
 
 * `indicxnli_gu`: Gujarati natural language inference (entailment/neutral/contradiction), scored via loglikelihood over the three label continuations, following the same format as the existing `xnli` task family.
+* `indicxnli_mr`: Marathi natural language inference, in the same format as `indicxnli_gu`.
 
 ### Checklist
 
@@ -38,4 +39,4 @@ Homepage: https://huggingface.co/datasets/Divyanshu/indicxnli
   * [x] Have you referenced the original paper that introduced the task?
   * [x] Have you checked if there is a reference implementation, and matched its setup where applicable? The scoring format matches the existing xnli_* tasks in this repo, the closest available reference implementation.
 * [x] Is this a new variant of an existing task?
-  * This is not part of the existing xnli group, since that group is built on facebook/xnli, which does not include Gujarati. This task instead uses Divyanshu/indicxnli, the dataset from the IndicXNLI paper, mirroring the xnli task structure for consistency.
+  * This is not part of the existing xnli group, since that group is built on facebook/xnli, which does not include Gujarati or Marathi. This task instead uses Divyanshu/indicxnli, the dataset from the IndicXNLI paper, mirroring the xnli task structure for consistency.
