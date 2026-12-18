@@ -54,3 +54,5 @@ v2 20-MAR-2025: `humaneval_instruct`, `humaneval_instruct_64`: fixed typo in gen
 v3 30-JUN-2025: Updated prompt generation and output parsing to align with the official `Llama-3.1-70B-Instruct-evals`. This corrects the prompt format and fixes a bug in locating the code block. See PR [#3092](https://github.com/EleutherAI/lm-evaluation-harness/pull/3092).
 
 v4 01-AUG-2025: Synchronized definitions between `humaneval_instruct` and `humaneval_instruct_64`. The former had a trailing space in `gen_prefix`, and the latter's `doc_to_text` was outdated.
+
+v5 (`humaneval_instruct`), v4 (`humaneval_64_instruct`), v2 (`humaneval`, `humaneval_64`, `humaneval_plus`) 17-DEC-2026: a candidate now fails when it returns anything other than built-in data (`bool`, `int`, `float`, `complex`, `str`, `bytes`, `None`, and lists, tuples, sets and dicts of them). Before this, an answer returning an object whose `__eq__` always returns True passed 155 of the 164 HumanEval problems. See issue [#4585](https://github.com/EleutherAI/lm-evaluation-harness/issues/4585).

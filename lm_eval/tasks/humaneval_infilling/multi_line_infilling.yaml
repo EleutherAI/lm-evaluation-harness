@@ -22,4 +22,4 @@ filter_list:
       - function: "custom"
         filter_fn: !function utils.build_predictions
 metadata:
-  version: 1.0
+  version: 2.0
