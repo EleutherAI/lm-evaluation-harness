@@ -140,7 +140,9 @@ class TaskManager:
 
         Args:
             spec: Task name (str), YAML file path,
-                  or dict with "task"/"group" key.
+                  or dict with "task"/"group" key. A dict whose "task" or
+                  "group" names a registered entry loads that entry with the
+                  dict's other keys as overrides.
 
         Returns:
             Task, Group, or list[Task] (for tags)
@@ -165,6 +167,21 @@ class TaskManager:
                 )
 
             case dict():
+                # A dict naming a registered task, group or tag is a reference
+                # with overrides, as it is inside a group's `task:` list. A dict
+                # with both `group` and `task` keys defines a group inline.
+                name = spec.get("group") if "group" in spec else spec.get("task")
+                if (
+                    isinstance(name, str)
+                    and not ("group" in spec and "task" in spec)
+                    and (entry := self._entry(name)) is not None
+                ):
+                    overrides = {
+                        k: v for k, v in spec.items() if k not in ("group", "task")
+                    }
+                    return self._factory.build(
+                        entry, overrides=overrides, registry=self._index
+                    )
                 _entry = TaskIndex.entry_from_config(spec)
                 if _entry:
                     return self._factory.build(
