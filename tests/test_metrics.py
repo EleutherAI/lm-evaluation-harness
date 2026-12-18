@@ -1,6 +1,16 @@
 import unittest.mock as mock
 
-from lm_eval.api.metrics import _bootstrap_internal_no_mp, mean
+import numpy as np
+import pytest
+
+from lm_eval.api.metrics import (
+    _bootstrap_internal_no_mp,
+    bits_per_byte,
+    brier_score,
+    mean,
+    stderr_for_metric,
+    weighted_perplexity,
+)
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
 
@@ -281,3 +291,72 @@ if __name__ == "__main__":
     test_bootstrap_internal_no_mp()
     test_dict_metric_uses_custom_aggregation()
     print("All tests passed!")
+
+
+def _rolling_items():
+    return [(-1.0, 10), (-2.0, 20), (-0.5, 5), (-3.0, 30), (-1.5, 15), (-2.5, 25)]
+
+
+@pytest.mark.parametrize(
+    "aggregation,items",
+    [
+        (weighted_perplexity, _rolling_items()),
+        (bits_per_byte, _rolling_items()),
+        (
+            brier_score,
+            [
+                (1, (0.9, 0.1)),
+                (1, (0.2, 0.8)),
+                (0, (0.7, 0.3)),
+                (0, (0.4, 0.6)),
+                (1, (0.6, 0.4)),
+            ],
+        ),
+    ],
+)
+def test_perplexity_and_brier_aggregations_get_a_bootstrap_stderr(
+    monkeypatch, aggregation, items
+):
+    """These aggregations are used by rolling and multiple-choice tasks; before
+    this they were absent from both lists in stderr_for_metric, so every such
+    task reported stderr N/A."""
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    stderr_fn = stderr_for_metric(aggregation, bootstrap_iters=200)
+
+    assert stderr_fn is not None
+    assert np.isfinite(stderr_fn(items))
+
+
+@pytest.mark.parametrize("aggregation", [weighted_perplexity, bits_per_byte, brier_score])
+def test_no_stderr_when_bootstrap_is_disabled(aggregation):
+    assert stderr_for_metric(aggregation, bootstrap_iters=0) is None
+
+
+@pytest.mark.parametrize("aggregation", [weighted_perplexity, bits_per_byte])
+def test_bootstrap_stderr_survives_a_draw_with_no_positive_weight(
+    monkeypatch, aggregation
+):
+    """A resample made only of zero-weight items has no defined value.
+
+    Weighted perplexity over an empty document is the reachable case: the draw's
+    weights sum to zero, so the statistic divides by zero. The draw is undefined
+    rather than fatal, and the estimate is taken over the draws that are defined.
+    """
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+    items = [(0.0, 0), (-2.0, 10)]
+
+    stderr_fn = stderr_for_metric(aggregation, bootstrap_iters=25)
+
+    assert stderr_fn is not None
+    assert isinstance(stderr_fn(items), float)
+
+
+def test_bootstrap_stderr_is_nan_when_every_draw_is_undefined(monkeypatch):
+    """With no defined draw there is no spread to estimate."""
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    stderr_fn = stderr_for_metric(weighted_perplexity, bootstrap_iters=25)
+
+    assert stderr_fn is not None
+    assert np.isnan(stderr_fn([(0.0, 0)]))
