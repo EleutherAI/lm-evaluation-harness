@@ -30,6 +30,16 @@ from lm_eval.tasks.hrm8k.en import utils as en_utils
             ),
             "1",
         ),
+        # Display math may run over several lines.
+        ("The answer is $$\n\\frac{1}{2}\n$$", "\\frac{1}{2}"),
+        ("$$\nx = \\frac{1}{2}\n$$", "\\frac{1}{2}"),
+        (
+            "Expanding gives\n$$\na^2 + c^2 = 1 + b^2\n$$\nso the answer is $7$.",
+            "7",
+        ),
+        # Inline math stays on one line, so currency on two lines is not read
+        # as one span and falls back to the last number, as on main.
+        ("Apples cost $3 each.\nShe pays $12 in total.", "$12"),
     ],
 )
 def test_last_dollar_span_is_the_answer(utils, response, expected):

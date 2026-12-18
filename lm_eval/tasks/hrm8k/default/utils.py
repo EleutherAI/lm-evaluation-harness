@@ -114,12 +114,19 @@ def parse_math_answer(raw_string):
         # Shortest span between dollar signs, so that two spans on one line
         # ("$12$ and $14$") are read as two spans. A span closes with the
         # delimiter it opened with ($...$ or $$...$$), and an escaped \$
-        # inside it ("$\$50$") neither opens nor closes one.
-        first_pattern = r"(?<!\\)(\$\$?)(.*?)(?<!\\)\1"
+        # inside it ("$\$50$") neither opens nor closes one. Display math
+        # ($$...$$) may run over several lines; inline math ($...$) stays on
+        # one line, and a single $ never opens on either half of a
+        # $$, so an empty "$$" is not read as an inline span.
+        first_pattern = (
+            r"(?<!\\)\$\$((?s:.+?))(?<!\\)\$\$"
+            r"|(?<![\\$])\$(?!\$)([^\n]+?)(?<!\\)\$"
+        )
         last_match = None
         matches = re.findall(first_pattern, s)
         if matches:
-            last_match = matches[-1][1]
+            display, inline = matches[-1]
+            last_match = (display or inline).strip()
             if "=" in last_match:
                 last_match = last_match.split("=")[-1].lstrip(" ")
         return last_match
