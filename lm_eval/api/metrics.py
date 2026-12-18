@@ -58,14 +58,41 @@ def bits_per_byte(items):
     return -weighted_mean(items) / math.log(2)
 
 
+_SKLEARN_SUPPORTS_NAN_ZERO_DIVISION: bool | None = None
+
+
 @register_aggregation("f1")
 def f1_score(items):
+    global _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION
     from sklearn.metrics import f1_score
 
-    unzipped_list = list(zip(*items))
+    unzipped_list = list(zip(*items, strict=True))
+    if not unzipped_list:
+        return np.nan
+
     golds = unzipped_list[0]
     preds = unzipped_list[1]
-    fscore = f1_score(golds, preds)
+    if _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is True:
+        return np.max(f1_score(golds, preds, zero_division=np.nan))
+    if _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION is None:
+        try:
+            fscore = f1_score(golds, preds, zero_division=np.nan)
+        except ValueError as exc:
+            if "zero_division" not in str(exc):
+                raise
+            # scikit-learn < 1.3 does not support zero_division=np.nan
+            _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION = False
+        else:
+            _SKLEARN_SUPPORTS_NAN_ZERO_DIVISION = True
+            return np.max(fscore)
+
+    fscore = f1_score(golds, preds, zero_division=0)
+    if (
+        fscore == 0
+        and not any(g == 1 for g in golds)
+        and not any(p == 1 for p in preds)
+    ):
+        return np.nan
 
     return np.max(fscore)
 
@@ -74,9 +101,14 @@ def f1_score(items):
 def matthews_corrcoef(items):
     from sklearn.metrics import matthews_corrcoef
 
-    unzipped_list = list(zip(*items))
+    unzipped_list = list(zip(*items, strict=True))
+    if not unzipped_list:
+        return np.nan
+
     golds = unzipped_list[0]
     preds = unzipped_list[1]
+    if len(set(golds)) < 2:
+        return np.nan
     return matthews_corrcoef(golds, preds)
 
 
@@ -588,7 +620,11 @@ def bootstrap_stderr(
     else:
         res = _bootstrap_internal_no_mp(f, xs, iters)
 
-    return sample_stddev(res)
+    valid = [x for x in res if not math.isnan(x)]
+    if len(valid) < 2:
+        return np.nan
+
+    return sample_stddev(valid)
 
 
 def stderr_for_metric(
