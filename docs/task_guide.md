@@ -236,6 +236,12 @@ Metrics:
 - `chrf`
 - `ter`
 
+To score answers conditioned on a prompt, use `output_type: loglikelihood`, put the prompt in
+`doc_to_text`, and return the answer in `doc_to_target`. Choose `word_perplexity`,
+`byte_perplexity`, or `bits_per_byte` to normalize the total answer log likelihood by the
+total answer length, using the task's word or UTF-8 byte count. Only the answer lengths
+enter the denominator. The existing `perplexity` metric divides by the number of answers.
+
 Aggregation functions:
 
 - `mean`

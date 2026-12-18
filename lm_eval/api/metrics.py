@@ -307,7 +307,7 @@ def likelihood_fn(items):  # This is a passthrough function
 @register_metric(
     metric="word_perplexity",
     higher_is_better=False,
-    output_type="loglikelihood_rolling",
+    output_type=["loglikelihood", "loglikelihood_rolling"],
     aggregation="weighted_perplexity",
 )
 def word_perplexity_fn(items):  # This is a passthrough function
@@ -317,7 +317,7 @@ def word_perplexity_fn(items):  # This is a passthrough function
 @register_metric(
     metric="byte_perplexity",
     higher_is_better=False,
-    output_type="loglikelihood_rolling",
+    output_type=["loglikelihood", "loglikelihood_rolling"],
     aggregation="weighted_perplexity",
 )
 def byte_perplexity_fn(items):  # This is a passthrough function
@@ -327,7 +327,7 @@ def byte_perplexity_fn(items):  # This is a passthrough function
 @register_metric(
     metric="bits_per_byte",
     higher_is_better=False,
-    output_type="loglikelihood_rolling",
+    output_type=["loglikelihood", "loglikelihood_rolling"],
     aggregation="bits_per_byte",
 )
 def bits_per_byte_fn(items):  # This is a passthrough function

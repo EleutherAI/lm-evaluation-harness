@@ -1471,35 +1471,36 @@ class ConfigurableTask(Task):
             return self.config.process_results(doc, results)
 
         result_dict = {}
-        use_metric = list(self._metric_fn_list.keys())
-        if self.OUTPUT_TYPE == "loglikelihood":
-            results = results[0]
-            ll, is_greedy = results
-            return {
-                **({"perplexity": ll} if "perplexity" in use_metric else {}),
-                **({"acc": int(is_greedy)} if "acc" in use_metric else {}),
-            }
-        elif self.OUTPUT_TYPE == "loglikelihood_rolling":
-            (loglikelihood,) = results
-            _words = self.count_words(self.doc_to_target(doc))
-            _bytes = self.count_bytes(self.doc_to_target(doc))
-            return {
-                **(
-                    {"word_perplexity": (loglikelihood, _words)}
-                    if "word_perplexity" in use_metric
-                    else {}
-                ),
-                **(
-                    {"byte_perplexity": (loglikelihood, _bytes)}
-                    if "byte_perplexity" in use_metric
-                    else {}
-                ),
-                **(
-                    {"bits_per_byte": (loglikelihood, _bytes)}
-                    if "bits_per_byte" in use_metric
-                    else {}
-                ),
-            }
+        use_metric = self._metric_fn_list.keys()
+        if self.OUTPUT_TYPE in ("loglikelihood", "loglikelihood_rolling"):
+            if self.OUTPUT_TYPE == "loglikelihood":
+                loglikelihood, is_greedy = results[0]
+                if "perplexity" in use_metric:
+                    result_dict["perplexity"] = loglikelihood
+                if "acc" in use_metric:
+                    result_dict["acc"] = int(is_greedy)
+            else:
+                (loglikelihood,) = results
+
+            byte_metrics = [
+                name
+                for name in ("byte_perplexity", "bits_per_byte")
+                if name in use_metric
+            ]
+            if byte_metrics or "word_perplexity" in use_metric:
+                target = self.doc_to_target(doc)
+                if "word_perplexity" in use_metric:
+                    if self.OUTPUT_TYPE == "loglikelihood":
+                        answer = target.strip()
+                        word_count = self.count_words(answer) if answer else 0
+                    else:
+                        word_count = self.count_words(target)
+                    result_dict["word_perplexity"] = (loglikelihood, word_count)
+                if byte_metrics:
+                    byte_count = self.count_bytes(target)
+                    for metric in byte_metrics:
+                        result_dict[metric] = (loglikelihood, byte_count)
+            return result_dict
         elif self.OUTPUT_TYPE == "multiple_choice":
             lls, is_greedy = zip(*results, strict=True)
 
