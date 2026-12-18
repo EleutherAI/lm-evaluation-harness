@@ -4,8 +4,12 @@ import copy
 import itertools
 import json
 import logging
+import math
 import os
-from collections.abc import Awaitable, Callable, Iterable
+import re
+import ssl
+from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timezone
 from functools import cached_property
 from typing import (
     TYPE_CHECKING,
@@ -16,13 +20,40 @@ from typing import (
 
 
 try:
+    import aiohttp
     import requests
     from aiohttp import ClientSession, ClientTimeout, TCPConnector
-    from tenacity import RetryError, retry, stop_after_attempt, wait_exponential
+    from tenacity import retry, wait_exponential
     from tqdm import tqdm
     from tqdm.asyncio import tqdm_asyncio
+
+    _REQUESTS_HTTP_ERROR: type[Exception] | None = requests.HTTPError
+    _AIOHTTP_RESPONSE_ERROR: type[Exception] | None = aiohttp.ClientResponseError
+    _NON_RETRYABLE_TRANSPORT_EXCEPTIONS: tuple[type[Exception], ...] = (
+        ssl.SSLError,
+        requests.exceptions.SSLError,
+        aiohttp.ClientSSLError,
+        aiohttp.ServerFingerprintMismatch,
+    )
+    _RETRYABLE_TRANSPORT_EXCEPTIONS: tuple[type[Exception], ...] = (
+        TimeoutError,
+        asyncio.TimeoutError,
+        ConnectionError,
+        requests.Timeout,
+        requests.ConnectionError,
+        requests.exceptions.ChunkedEncodingError,
+        aiohttp.ClientConnectionError,
+        aiohttp.ClientPayloadError,
+    )
 except ModuleNotFoundError:
-    pass
+    _REQUESTS_HTTP_ERROR = None
+    _AIOHTTP_RESPONSE_ERROR = None
+    _NON_RETRYABLE_TRANSPORT_EXCEPTIONS = (ssl.SSLError,)
+    _RETRYABLE_TRANSPORT_EXCEPTIONS = (
+        TimeoutError,
+        asyncio.TimeoutError,
+        ConnectionError,
+    )
 
 
 import base64
@@ -37,6 +68,7 @@ from lm_eval.models.utils import Collator, chunks, configure_pad_token
 
 if TYPE_CHECKING:
     from PIL import Image
+    from tenacity import RetryCallState
 
 # Set a placeholder to use as model output when the returned answer is "None"
 # This commonly occurs when the model runs out of tokens during the thinking
@@ -46,9 +78,305 @@ LMEVAL_MODEL_NONE_ANSWER_PLACEHOLDER = os.environ.get(
     "LMEVAL_MODEL_NONE_ANSWER_PLACEHOLDER", ""
 )
 
+RETRYABLE_HTTP_STATUS_CODES = frozenset({408, 429})
+DEFAULT_MAX_RETRY_WAIT = 60.0
+_INITIAL_BACKOFF_WAITS = (1.0, 1.0, 2.0, 4.0, 8.0)
+_MAX_BACKOFF_WAIT = 10.0
+_RETRY_BUDGET_EPSILON = 1e-9
+_RETRY_AFTER_NUMERIC_RE = re.compile(r"^[0-9]+$", re.ASCII)
+_HTTP_DAYS_SHORT = r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)"
+_HTTP_DAYS_LONG = r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
+_HTTP_MONTHS = {
+    "Jan": 1,
+    "Feb": 2,
+    "Mar": 3,
+    "Apr": 4,
+    "May": 5,
+    "Jun": 6,
+    "Jul": 7,
+    "Aug": 8,
+    "Sep": 9,
+    "Oct": 10,
+    "Nov": 11,
+    "Dec": 12,
+}
+_HTTP_MONTH_PATTERN = "|".join(_HTTP_MONTHS)
+# RFC 9110 §5.6.7 HTTP-date formats: IMF-fixdate, obsolete RFC 850, and asctime()
+_IMF_FIXDATE_RE = re.compile(
+    rf"^{_HTTP_DAYS_SHORT}, ([0-9]{{2}}) ({_HTTP_MONTH_PATTERN}) ([0-9]{{4}}) "
+    r"([0-9]{2}):([0-9]{2}):([0-9]{2}) GMT$",
+    re.ASCII,
+)
+_RFC850_DATE_RE = re.compile(
+    rf"^{_HTTP_DAYS_LONG}, ([0-9]{{2}})-({_HTTP_MONTH_PATTERN})-([0-9]{{2}}) "
+    r"([0-9]{2}):([0-9]{2}):([0-9]{2}) GMT$",
+    re.ASCII,
+)
+_ASCTIME_DATE_RE = re.compile(
+    rf"^{_HTTP_DAYS_SHORT} ({_HTTP_MONTH_PATTERN}) ( [0-9]|[0-9]{{2}}) "
+    r"([0-9]{2}):([0-9]{2}):([0-9]{2}) ([0-9]{4})$",
+    re.ASCII,
+)
+
 eval_logger = logging.getLogger(__name__)
 
 LogLikelihoodInputs = tuple[tuple[str, str], list[int], list[int]]
+
+
+def _utc_now() -> datetime:
+    """Return the current UTC time (indirected for deterministic tests)."""
+    return datetime.now(timezone.utc)
+
+
+def _default_retry_wait_budget(max_retries: int) -> float:
+    """Compute the default cumulative retry wait budget for *max_retries* attempts.
+
+    Returns at least ``DEFAULT_MAX_RETRY_WAIT`` (60s) and scales up when a caller
+    explicitly configures ``max_retries`` high enough that normal exponential
+    backoff alone exceeds 60s, preserving existing attempt counts without
+    ``Retry-After``.
+    """
+    retries = max(0, max_retries - 1)
+    if retries <= len(_INITIAL_BACKOFF_WAITS):
+        backoff_total = sum(_INITIAL_BACKOFF_WAITS[:retries])
+    else:
+        backoff_total = sum(_INITIAL_BACKOFF_WAITS) + _MAX_BACKOFF_WAIT * (
+            retries - len(_INITIAL_BACKOFF_WAITS)
+        )
+    return max(DEFAULT_MAX_RETRY_WAIT, backoff_total)
+
+
+def _is_retryable_status_code(status_code: int) -> bool:
+    """Return True for transient HTTP statuses (408, 429, and 5xx)."""
+    return status_code in RETRYABLE_HTTP_STATUS_CODES or 500 <= status_code < 600
+
+
+def _extract_http_error_info(
+    exc: BaseException,
+) -> tuple[int | None, Mapping[str, str] | None] | None:
+    """Extract ``(status_code, headers)`` from an HTTP status error, or ``None``."""
+    if _REQUESTS_HTTP_ERROR is not None and isinstance(exc, _REQUESTS_HTTP_ERROR):
+        response = getattr(exc, "response", None)
+        if response is None:
+            return (None, None)
+        return (
+            getattr(response, "status_code", None),
+            getattr(response, "headers", None),
+        )
+
+    if _AIOHTTP_RESPONSE_ERROR is not None and isinstance(exc, _AIOHTTP_RESPONSE_ERROR):
+        return (getattr(exc, "status", None), getattr(exc, "headers", None))
+
+    # Support SDK subclasses whose HTTP status exceptions expose an integer
+    # ``status_code`` either directly on the exception or on ``exc.response``.
+    status_code = getattr(exc, "status_code", None)
+    response = getattr(exc, "response", None)
+    if isinstance(status_code, int) and not isinstance(status_code, bool):
+        headers = getattr(exc, "headers", None)
+        if headers is None and response is not None:
+            headers = getattr(response, "headers", None)
+        return (status_code, headers)
+
+    resp_status = (
+        getattr(response, "status_code", None) if response is not None else None
+    )
+    if isinstance(resp_status, int) and not isinstance(resp_status, bool):
+        headers = getattr(exc, "headers", None)
+        if headers is None:
+            headers = getattr(response, "headers", None)
+        return (resp_status, headers)
+
+    return None
+
+
+def _is_retryable_api_exception(exc: BaseException) -> bool:
+    """Return True if *exc* is a transient HTTP or transport failure worth retrying."""
+    if not isinstance(exc, Exception):
+        return False
+
+    http_info = _extract_http_error_info(exc)
+    if http_info is not None:
+        status_code, _ = http_info
+        return isinstance(status_code, int) and _is_retryable_status_code(status_code)
+
+    if isinstance(exc, _NON_RETRYABLE_TRANSPORT_EXCEPTIONS):
+        return False
+
+    return isinstance(exc, _RETRYABLE_TRANSPORT_EXCEPTIONS)
+
+
+def _get_header_case_insensitive(
+    headers: Mapping[str, str] | None, name: str
+) -> str | None:
+    """Look up a single header value case-insensitively; return None if absent or ambiguous."""
+    if not headers:
+        return None
+    getall = getattr(headers, "getall", None)
+    if callable(getall):
+        values = getall(name, None)
+        if not values or len(values) != 1:
+            return None
+        return values[0]
+
+    target = name.lower()
+    matches = [
+        val
+        for key, val in headers.items()
+        if isinstance(key, str) and key.lower() == target
+    ]
+    if len(matches) != 1:
+        return None
+    return matches[0]
+
+
+def _add_years_utc(dt: datetime, years: int) -> datetime:
+    """Shift *dt* by *years*, clamping Feb 29 to Feb 28 in non-leap years."""
+    target_year = dt.year + years
+    try:
+        return dt.replace(year=target_year)
+    except ValueError:
+        return dt.replace(year=target_year, day=28)
+
+
+def _parse_http_date(raw: str, current: datetime) -> datetime | None:
+    """Parse an RFC 9110 §5.6.7 HTTP-date string into a UTC datetime, or None."""
+    if match := _IMF_FIXDATE_RE.match(raw):
+        day, month, year = int(match[1]), _HTTP_MONTHS[match[2]], int(match[3])
+        hour, minute, second = int(match[4]), int(match[5]), int(match[6])
+    elif match := _RFC850_DATE_RE.match(raw):
+        day, month = int(match[1]), _HTTP_MONTHS[match[2]]
+        two_digit_year = int(match[3])
+        hour, minute, second = int(match[4]), int(match[5]), int(match[6])
+        base_year = (current.year // 100) * 100 + two_digit_year
+        cutoff = _add_years_utc(current, 50)
+        for candidate_year in (base_year + 100, base_year, base_year - 100):
+            try:
+                candidate = datetime(
+                    candidate_year,
+                    month,
+                    day,
+                    hour,
+                    minute,
+                    second,
+                    tzinfo=timezone.utc,
+                )
+            except ValueError:
+                continue
+            if candidate <= cutoff:
+                return candidate
+        return None
+    elif match := _ASCTIME_DATE_RE.match(raw):
+        month, day = _HTTP_MONTHS[match[1]], int(match[2])
+        hour, minute, second, year = (
+            int(match[3]),
+            int(match[4]),
+            int(match[5]),
+            int(match[6]),
+        )
+    else:
+        return None
+
+    try:
+        return datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _parse_retry_after(
+    headers: Mapping[str, str] | None,
+    *,
+    now: datetime | None = None,
+) -> float | None:
+    """Parse an RFC 9110 ``Retry-After`` header (delay-seconds or HTTP-date) into seconds.
+
+    Returns ``None`` when the header is absent or malformed so callers fall back
+    to normal exponential backoff.
+    """
+    raw = _get_header_case_insensitive(headers, "Retry-After")
+    if not isinstance(raw, str):
+        return None
+    raw = raw.strip()
+    if not raw:
+        return None
+
+    if _RETRY_AFTER_NUMERIC_RE.match(raw):
+        trimmed = raw.lstrip("0") or "0"
+        if len(trimmed) > 18:
+            return math.inf
+        return float(int(trimmed))
+
+    current = now if now is not None else _utc_now()
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    retry_dt = _parse_http_date(raw, current)
+    if retry_dt is None:
+        return None
+    return max(0.0, (retry_dt - current).total_seconds())
+
+
+class _APIRetryPolicy:
+    """Stateless retry policy shared by synchronous and asynchronous API calls.
+
+    Relies on tenacity's per-invocation ``RetryCallState`` (``upcoming_sleep``
+    and ``idle_for``) so concurrent async tasks maintain isolated retry budgets.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_retries: int,
+        max_retry_wait: float = DEFAULT_MAX_RETRY_WAIT,
+        fallback_wait: Callable[["RetryCallState"], float] | None = None,
+    ) -> None:
+        self.max_retries = max_retries
+        self.max_retry_wait = float(max_retry_wait)
+        self._fallback_wait = (
+            fallback_wait
+            if fallback_wait is not None
+            else wait_exponential(multiplier=0.5, min=1, max=10)
+        )
+
+    def should_retry(self, retry_state: "RetryCallState") -> bool:
+        outcome = retry_state.outcome
+        if outcome is None or not outcome.failed:
+            return False
+        exc = outcome.exception()
+        return exc is not None and _is_retryable_api_exception(exc)
+
+    def _compute_next_delay(self, retry_state: "RetryCallState") -> tuple[float, bool]:
+        outcome = retry_state.outcome
+        exc = outcome.exception() if outcome is not None and outcome.failed else None
+        if exc is not None:
+            http_info = _extract_http_error_info(exc)
+            if http_info is not None:
+                _, headers = http_info
+                retry_after = _parse_retry_after(headers)
+                if retry_after is not None:
+                    return (retry_after, True)
+        return (float(self._fallback_wait(retry_state)), False)
+
+    def wait_seconds(self, retry_state: "RetryCallState") -> float:
+        delay, _ = self._compute_next_delay(retry_state)
+        return delay
+
+    def should_stop(self, retry_state: "RetryCallState") -> bool:
+        if retry_state.attempt_number >= self.max_retries:
+            return True
+
+        if hasattr(retry_state, "upcoming_sleep"):
+            delay = float(retry_state.upcoming_sleep)
+        else:
+            delay, _ = self._compute_next_delay(retry_state)
+        spent = float(getattr(retry_state, "idle_for", 0.0))
+        remaining = max(0.0, self.max_retry_wait - spent)
+        if not math.isfinite(delay) or delay > remaining + _RETRY_BUDGET_EPSILON:
+            eval_logger.warning(
+                f"Retry delay ({delay:.2f}s) exceeds remaining retry wait budget "
+                f"({remaining:.2f}s); stopping retries."
+            )
+            return True
+
+        return False
 
 
 # utility class to keep track of json encoded chats
@@ -140,6 +468,7 @@ class TemplateAPI(TemplateLM):
         timeout: int = 300,
         header: dict[str, str] | None = None,
         max_images: int = 1,
+        max_retry_wait: float | None = None,
         **kwargs,
     ) -> None:
         super().__init__()
@@ -187,6 +516,18 @@ class TemplateAPI(TemplateLM):
         self.custom_prefix_token_id = custom_prefix_token_id
         self.tokenized_requests = tokenized_requests
         self.max_retries = int(max_retries)
+        if max_retry_wait is None:
+            self.max_retry_wait = _default_retry_wait_budget(self.max_retries)
+        else:
+            if isinstance(max_retry_wait, bool):
+                raise TypeError(
+                    f"max_retry_wait must be a finite non-negative number, got {max_retry_wait!r}"
+                )
+            self.max_retry_wait = float(max_retry_wait)
+            if not math.isfinite(self.max_retry_wait) or self.max_retry_wait < 0:
+                raise ValueError(
+                    f"max_retry_wait must be a finite non-negative number, got {max_retry_wait!r}"
+                )
         self.verify_certificate = verify_certificate
         self.ca_cert_path = ca_cert_path
         self.auth_token = auth_token
@@ -450,6 +791,39 @@ class TemplateAPI(TemplateLM):
         elif self.tokenizer_backend == "remote":
             return self.tokenizer.batch_decode(tokens)
 
+    def _build_retry_decorator(
+        self,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Create an isolated per-request retry decorator shared by sync and async paths."""
+        max_retry_wait = getattr(self, "max_retry_wait", None)
+        if max_retry_wait is None:
+            max_retry_wait = _default_retry_wait_budget(self.max_retries)
+        policy = _APIRetryPolicy(
+            max_retries=self.max_retries,
+            max_retry_wait=max_retry_wait,
+        )
+
+        def _before_sleep(retry_state: "RetryCallState") -> None:
+            sleep_time = (
+                retry_state.next_action.sleep
+                if retry_state.next_action is not None
+                else None
+            )
+            if sleep_time is not None:
+                eval_logger.info(
+                    f"Retry attempt {retry_state.attempt_number} in {sleep_time:.2f}s"
+                )
+            else:
+                eval_logger.info(f"Retry attempt {retry_state.attempt_number}")
+
+        return retry(
+            retry=policy.should_retry,
+            stop=policy.should_stop,
+            wait=policy.wait_seconds,
+            reraise=True,
+            before_sleep=_before_sleep,
+        )
+
     def model_call(
         self,
         messages: list[list[int]] | list[str] | list[JsonChatStr],
@@ -460,36 +834,46 @@ class TemplateAPI(TemplateLM):
     ) -> dict | None:
         # !!! Copy: shared dict for each request, need new object !!!
         gen_kwargs = copy.deepcopy(gen_kwargs)
+        response = requests.post(
+            self.base_url,
+            json=self._create_payload(
+                self.create_message(messages),
+                generate=generate,
+                gen_kwargs=gen_kwargs,
+                seed=self._seed,
+                eos=self.eos_string,
+                **kwargs,
+            ),
+            headers=self.header,
+            verify=self.verify_certificate,
+            timeout=self.timeout,
+            stream=True,
+        )
         try:
-            response = requests.post(
-                self.base_url,
-                json=self._create_payload(
-                    self.create_message(messages),
-                    generate=generate,
-                    gen_kwargs=gen_kwargs,
-                    seed=self._seed,
-                    eos=self.eos_string,
-                    **kwargs,
-                ),
-                headers=self.header,
-                verify=self.verify_certificate,
-                timeout=self.timeout,
-            )
             if not response.ok:
+                try:
+                    error_text = response.text
+                except (
+                    requests.RequestException,
+                    UnicodeError,
+                    LookupError,
+                    TypeError,
+                    OSError,
+                ) as read_err:
+                    error_text = f"<failed to read error body: {read_err!r}>"
                 eval_logger.warning(
-                    f"API request failed with error message: {response.text}. Retrying..."
+                    f"API request failed with status code {response.status_code}: {error_text}"
                 )
             response.raise_for_status()
             return response.json()
-        except RetryError:
-            eval_logger.error(
-                "API request failed after multiple retries. Please check the API status."
-            )
-            return None
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
 
     async def amodel_call(
         self,
-        session: ClientSession,
+        session: "ClientSession",
         sem: asyncio.Semaphore,
         messages: list[list[int]] | list[str] | list[JsonChatStr],
         *,
@@ -517,12 +901,35 @@ class TemplateAPI(TemplateLM):
                 headers=self.header,
             ) as response:
                 if not response.ok:
-                    error_text = await response.text()
+                    try:
+                        error_text = await response.text()
+                    except UnicodeDecodeError:
+                        try:
+                            error_text = await response.text(errors="replace")
+                        except (
+                            aiohttp.ClientError,
+                            UnicodeError,
+                            LookupError,
+                            OSError,
+                            TimeoutError,
+                            asyncio.TimeoutError,
+                            TypeError,
+                        ) as read_err:
+                            error_text = f"<failed to read error body: {read_err!r}>"
+                    except (
+                        aiohttp.ClientError,
+                        UnicodeError,
+                        LookupError,
+                        OSError,
+                        TimeoutError,
+                        asyncio.TimeoutError,
+                        TypeError,
+                    ) as read_err:
+                        error_text = f"<failed to read error body: {read_err!r}>"
                     eval_logger.warning(
                         f"API request failed! Status code: {response.status}, "
-                        f"Response text: {error_text}. Retrying..."
+                        f"Response text: {error_text}"
                     )
-                # raising exception will retry the request
                 response.raise_for_status()
                 outputs = await response.json()
             tmp_answers = (
@@ -552,10 +959,9 @@ class TemplateAPI(TemplateLM):
                 for res, cache in zip(answers, cache_keys, strict=False):
                     self.cache_hook.add_partial(cache_method, cache, res)
             return answers
-        # If the retries also fail
-        except BaseException as e:
+        except Exception as e:
             eval_logger.error(
-                f"Exception:{e!r}, {locals().get('outputs', '(no outputs)')}, retrying."
+                f"Exception: {e!r}, {locals().get('outputs', '(no outputs)')}"
             )
             raise
         finally:
@@ -600,18 +1006,10 @@ class TemplateAPI(TemplateLM):
         async with ClientSession(
             connector=conn, timeout=ClientTimeout(total=self.timeout)
         ) as session:
-            retry_: Callable[..., Awaitable[Any]] = retry(
-                stop=stop_after_attempt(self.max_retries),
-                wait=wait_exponential(multiplier=0.5, min=1, max=10),
-                reraise=True,
-                before_sleep=lambda retry_state: eval_logger.info(
-                    f"Retry attempt {retry_state.attempt_number}"
-                ),
-            )(self.amodel_call)
-            # Create tasks for each batch of request
+            # Create tasks for each batch of requests with isolated retry budgets
             tasks = [
                 asyncio.create_task(
-                    retry_(
+                    self._build_retry_decorator()(self.amodel_call)(
                         session=session,
                         sem=sem,
                         messages=message,
@@ -661,11 +1059,9 @@ class TemplateAPI(TemplateLM):
             for chunk in chunked:
                 inputs, ctxlens, cache_keys = self.batch_loglikelihood_requests([chunk])
 
-                outputs = retry(
-                    stop=stop_after_attempt(self.max_retries),
-                    wait=wait_exponential(multiplier=0.5, min=1, max=10),
-                    reraise=True,
-                )(self.model_call)(messages=inputs, generate=False)
+                outputs = self._build_retry_decorator()(self.model_call)(
+                    messages=inputs, generate=False
+                )
                 if isinstance(outputs, dict):
                     outputs = [outputs]
                 for answer_, cache_key in zip(
@@ -780,11 +1176,7 @@ class TemplateAPI(TemplateLM):
                         )
 
                 req = encodings_list if self.tokenized_requests else contexts
-                outputs = retry(
-                    stop=stop_after_attempt(self.max_retries),
-                    wait=wait_exponential(multiplier=0.5, min=1, max=10),
-                    reraise=True,
-                )(self.model_call)(
+                outputs = self._build_retry_decorator()(self.model_call)(
                     messages=req,
                     generate=True,
                     gen_kwargs=copy.deepcopy(all_gen_kwargs[0]),

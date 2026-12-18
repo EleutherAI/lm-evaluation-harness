@@ -73,8 +73,13 @@ When initializing a `TemplateAPI` instance or a subclass, you can provide severa
   - Default is 2048.
 
 - `max_retries` (int, optional):
-  - Maximum number of retries for failed API requests.
+  - Maximum number of attempts for transient API failures (connection/timeout errors and HTTP 408, 429, or 5xx responses). Permanent client errors (such as HTTP 400, 401, 403, 404, or 422) fail on the first attempt without retrying.
   - Default is 3.
+
+- `max_retry_wait` (float, optional):
+  - Maximum cumulative retry wait budget in seconds for a single request across both synchronous and asynchronous paths.
+  - When a retryable HTTP response includes a valid RFC 9110 `Retry-After` header (ASCII integer delay-seconds or HTTP-date), the client waits for the requested delay if it fits within the remaining budget, and stops retrying with the error instead of retrying early if it exceeds the remaining budget. Absent or malformed `Retry-After` headers fall back to exponential backoff.
+  - Defaults to `60.0` seconds (or the total scheduled exponential backoff duration when `max_retries` is large enough that normal backoff exceeds `60.0` seconds).
 
 - `max_gen_toks` (int, optional):
   - Maximum number of tokens to generate in completion tasks.
