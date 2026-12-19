@@ -176,6 +176,35 @@ def test_amodel_call_with_caching():
     assert result == ["Hello there!"]
 
 
+def test_amodel_call_think_end_token_cuts_at_task_stops():
+    # With think_end_token only EOS goes to the server, so the async path must
+    # cut the returned text at the task's stops itself.
+    think_end = "</think>"
+    model = LiteLLMChatCompletion(model="gpt-4o-mini", think_end_token=think_end)
+
+    response = json.loads(json.dumps(OPENAI_CHAT_RESPONSE))
+    response["choices"][0]["message"]["content"] = "reason\n\nmore</think>42\n\nnext"
+    mock_response = MagicMock()
+    mock_response.model_dump.return_value = response
+
+    model._litellm = MagicMock()
+    model._litellm.acompletion = AsyncMock(return_value=mock_response)
+
+    async def run():
+        return await model.amodel_call(
+            session=None,
+            sem=asyncio.Semaphore(1),
+            messages=_chat_messages("Hi"),
+            generate=True,
+            gen_kwargs={"until": ["\n\n", "\nclass"], "temperature": 0},
+        )
+
+    result = asyncio.run(run())
+
+    assert model._litellm.acompletion.call_args.kwargs["stop"] == []
+    assert result == ["42"]
+
+
 def test_amodel_call_releases_semaphore_on_error():
     model = LiteLLMChatCompletion(model="gpt-4o-mini")
 
@@ -226,3 +255,29 @@ def test_parse_generations_multiple_choices(litellm_model):
 
 def test_tok_encode(litellm_model):
     assert litellm_model.tok_encode("hello world") == "hello world"
+
+
+def test_amodel_call_think_end_token_forwards_configured_eos():
+    # The async LiteLLM path must pass the configured EOS to the payload
+    # builder, like the sequential path does.
+    think_end = "</think>"
+    model = LiteLLMChatCompletion(
+        model="gpt-4o-mini", think_end_token=think_end, eos_string="<PROBE_EOS>"
+    )
+    mock_response = MagicMock()
+    mock_response.model_dump.return_value = OPENAI_CHAT_RESPONSE
+    model._litellm = MagicMock()
+    model._litellm.acompletion = AsyncMock(return_value=mock_response)
+
+    async def run():
+        return await model.amodel_call(
+            session=None,
+            sem=asyncio.Semaphore(1),
+            messages=_chat_messages("Hi"),
+            generate=True,
+            gen_kwargs={"until": ["<UNUSED>"], "temperature": 0},
+        )
+
+    asyncio.run(run())
+
+    assert model._litellm.acompletion.call_args.kwargs["stop"] == ["<PROBE_EOS>"]
