@@ -18,6 +18,7 @@ import logging
 import pathlib
 import tempfile
 from copy import deepcopy
+from threading import RLock
 from typing import Literal
 
 import filelock
@@ -37,6 +38,7 @@ from lm_eval.utils import (
 
 
 eval_logger = logging.getLogger(__name__)
+_tokenizer_patch_lock = RLock()
 
 
 def _patch_pretrained_cfg(
@@ -114,25 +116,34 @@ def load_model(
     module_name, class_name = override_config.target.rsplit(".", 1)
     model_class = getattr(importlib.import_module(module_name), class_name)
 
-    # monkeypatch _build_tokenizer method to be process-safe
     tokenizer_lock = filelock.FileLock(
         pathlib.Path(tempfile.gettempdir()) / f"{model_path.name}.tokenizer.lock"
     )
 
-    def _synced_build_tokenizer(self):
-        with tokenizer_lock:
-            self._original_build_tokenizer()
+    # Scope the class-level override to this restore. Only tokenizer creation
+    # holds the file lock, so other processes can enter restore_from.
+    with _tokenizer_patch_lock:
+        original_builder = model_class._build_tokenizer
+        class_builder = vars(model_class).get("_build_tokenizer")
 
-    model_class._original_build_tokenizer = model_class._build_tokenizer
-    model_class._build_tokenizer = _synced_build_tokenizer
+        def _synced_build_tokenizer(self):
+            with tokenizer_lock:
+                return original_builder(self)
 
-    model = model_class.restore_from(
-        restore_path=model_to_load_path.as_posix(),
-        trainer=trainer,
-        override_config_path=override_config,
-        save_restore_connector=save_restore_connector,
-        map_location=f"cuda:{trainer.local_rank}",
-    )
+        model_class._build_tokenizer = _synced_build_tokenizer
+        try:
+            model = model_class.restore_from(
+                restore_path=model_to_load_path.as_posix(),
+                trainer=trainer,
+                override_config_path=override_config,
+                save_restore_connector=save_restore_connector,
+                map_location=f"cuda:{trainer.local_rank}",
+            )
+        finally:
+            if class_builder is None:
+                del model_class._build_tokenizer
+            else:
+                model_class._build_tokenizer = class_builder
 
     model.freeze()
     model.training = False
