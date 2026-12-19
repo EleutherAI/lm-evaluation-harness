@@ -669,3 +669,41 @@ def test_chat_without_think_end_token_still_forwards_task_stops():
 
     assert post.call_args.kwargs["json"]["stop"] == ["\n\n", "\nclass", "\ndef", "\n#"]
     assert out == ["42"]
+
+
+def test_chat_think_end_token_concurrent_forwards_configured_eos():
+    # The async path must build the same EOS-only stop list as the
+    # sequential one, so the configured EOS reaches the server at any
+    # concurrency.
+    from lm_eval.models.openai_completions import LocalChatCompletion
+
+    model = LocalChatCompletion(
+        base_url="http://test-url.com/v1/chat/completions",
+        model="test-model",
+        think_end_token=_THINK_END,
+        eos_string="<PROBE_EOS>",
+        num_concurrent=3,
+    )
+    request = _chat_stop_request()
+    request.arguments[1]["until"] = ["<UNUSED>"]
+    sent = {}
+
+    def post(*args, **kwargs):
+        sent["stop"] = kwargs["json"].get("stop")
+        response = AsyncMock(ok=True)
+        response.json = AsyncMock(
+            return_value={
+                "choices": [{"index": 0, "message": {"content": "r</think>42"}}]
+            }
+        )
+        response.raise_for_status = lambda: None
+        return DummyAsyncContextManager(response)
+
+    with patch("lm_eval.models.api_models.ClientSession", autospec=True) as session:
+        mock_session_instance = AsyncMock()
+        mock_session_instance.post = post
+        session.return_value.__aenter__.return_value = mock_session_instance
+        out = model.generate_until([request])
+
+    assert sent["stop"] == ["<PROBE_EOS>"]
+    assert out == ["42"]
