@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: cofaithfulqa_searchqa
+dataset_name: searchqa

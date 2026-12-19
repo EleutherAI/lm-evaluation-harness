@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: cofaithfulqa_newsqa
+dataset_name: newsqa

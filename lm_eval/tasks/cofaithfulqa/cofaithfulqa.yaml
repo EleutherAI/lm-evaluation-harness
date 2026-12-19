@@ -1,0 +1,20 @@
+group: cofaithfulqa
+task:
+  - cofaithfulqa_hotpotqa
+  - cofaithfulqa_newsqa
+  - cofaithfulqa_natural_questions
+  - cofaithfulqa_searchqa
+  - cofaithfulqa_squad
+  - cofaithfulqa_triviaqa
+aggregate_metric_list:
+  - metric: con_r
+    aggregation: mean
+    weight_by_size: false
+  - metric: mem_r
+    aggregation: mean
+    weight_by_size: false
+  - metric: memorization_ratio
+    aggregation: mean
+    weight_by_size: false
+metadata:
+  version: 1.0
