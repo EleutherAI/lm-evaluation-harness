@@ -289,7 +289,7 @@ class HFMultimodalLM(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         images: list[list],  # TODO: images are pil.Image at the moment, update typehint
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
@@ -392,7 +392,7 @@ class HFMultimodalLM(HFLM):
         return batched_imgs
 
     def loglikelihood_rolling(self, requests: list[Instance]) -> list[float]:
-        if requests and len(requests[0].args) < 3:
+        if not requests or len(requests[0].args) < 3:
             # Fall back to non-multimodal generation.
             return super().loglikelihood_rolling(requests=requests)
         raise NotImplementedError(
@@ -442,7 +442,7 @@ class HFMultimodalLM(HFLM):
             tuple[tuple[None, str, str], list[int], list[int], list[int]]
         ],  # TODO: update typehint to be correct
         disable_tqdm: bool = False,
-        override_bs: int = None,
+        override_bs: int | None = None,
     ) -> list[tuple[float, bool]]:
         res = []
 
@@ -690,7 +690,7 @@ class HFMultimodalLM(HFLM):
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004 - preserve the generation API error type
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             if "max_gen_toks" in kwargs.keys():
