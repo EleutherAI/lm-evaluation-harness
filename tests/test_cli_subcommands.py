@@ -622,6 +622,73 @@ metric_list:
 class TestEvaluatorConfigFromCLI:
     """Test EvaluatorConfig.from_cli defaults and argument handling."""
 
+    @pytest.mark.parametrize(
+        ("flag", "value"),
+        [
+            ("limit", "-1"),
+            ("limit", "0"),
+            ("limit", "nan"),
+            ("limit", "inf"),
+            ("batch_size", "0"),
+            ("batch_size", "-1"),
+            ("num_fewshot", "-1"),
+        ],
+    )
+    def test_numeric_settings_rejected_by_run(self, monkeypatch, flag, value):
+        cli = HarnessCLI()
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "lm-eval",
+                "run",
+                "--tasks",
+                "numeric-validation-fixture",
+                f"--{flag}",
+                value,
+            ],
+        )
+
+        with pytest.raises(SystemExit, match=f"--{flag} must be"):
+            cli.execute(cli.parse_args())
+
+    @pytest.mark.parametrize("batch_size", ["1", "auto", "auto:5"])
+    def test_valid_numeric_settings_from_cli(self, monkeypatch, batch_size):
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        cli = HarnessCLI()
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "lm-eval",
+                "run",
+                "--tasks",
+                "hellaswag",
+                "--limit",
+                "0.5",
+                "--batch_size",
+                batch_size,
+                "--num_fewshot",
+                "0",
+            ],
+        )
+
+        config = EvaluatorConfig.from_cli(cli.parse_args())
+
+        assert config.limit == 0.5
+        assert config.batch_size == batch_size
+        assert config.num_fewshot == 0
+
+    def test_invalid_batch_size_from_config(self, tmp_path):
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        config = tmp_path / "run.yaml"
+        config.write_text("tasks: [hellaswag]\nbatch_size: 0\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="--batch_size must be"):
+            EvaluatorConfig.from_config(config)
+
     def test_defaults_applied(self, tmp_path):
         """Test that dataclass defaults are applied when CLI args are missing."""
         from argparse import Namespace
