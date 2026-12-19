@@ -592,6 +592,7 @@ def evaluate(
         for req in reqs:
             cloned_reqs.extend([req] * req.repeats)
 
+        num_real_requests = len(cloned_reqs)
         if (lm.world_size > 1) and (padding_requests[reqtype] > 0):
             for _ in range(padding_requests[reqtype]):
                 cloned_reqs.extend([req] * req.repeats)
@@ -599,9 +600,10 @@ def evaluate(
         # run requests through model
         resps = getattr(lm, reqtype)(cloned_reqs)
 
-        # put responses from model into a list of length K for each request.
-        for x, req in zip(resps, cloned_reqs, strict=True):
-            req.resps.append(x)
+        # Padding shares the last instance. Its responses must not enter the vote.
+        for i, (x, req) in enumerate(zip(resps, cloned_reqs, strict=True)):
+            if i < num_real_requests:
+                req.resps.append(x)
 
         if lm.world_size > 1:
             lm.barrier()
