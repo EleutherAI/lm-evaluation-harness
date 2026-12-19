@@ -23,6 +23,12 @@ Homepage: https://github.com/openai/human-eval-infilling
 
 ### Groups and Tasks
 
+### Changelog
+
+- Version 2.0 loads the original JSONL files with the built-in JSON dataset
+  loader. This removes the dependency on the Hugging Face dataset loading
+  script, which is unsupported by `datasets` 4.0 and later.
+
 #### Groups
 
 - `humaneval_infilling`
