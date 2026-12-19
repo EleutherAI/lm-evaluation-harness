@@ -23,7 +23,8 @@ def prompt_func(mode, lang):
         "prompt_5": f"{lang.capitalize()} document: " + r"{{'text'}}\n"
         "Summary: ",
     }
-    return prompt_map[mode]
+    # No trailing whitespace: the target delimiter (" ") separates prompt and answer.
+    return prompt_map[mode].rstrip()
 
 
 def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
@@ -57,7 +58,15 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
             yaml_details = {
                 "include": yaml_template,
                 "task": task_name,
-                "dataset_name": lang,
+                # csebuetnlp/xlsum is a script dataset, which `datasets` no longer loads;
+                # read the Hub's Parquet conversion of it instead.
+                "dataset_kwargs": {
+                    "revision": "refs/convert/parquet",
+                    "data_files": {
+                        split: f"{lang}/{split}/0000.parquet"
+                        for split in ("train", "validation", "test")
+                    },
+                },
                 "doc_to_text": prompt_func(mode, lang),
                 "doc_to_target": "{{summary}}",
             }
