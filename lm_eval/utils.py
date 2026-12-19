@@ -232,9 +232,9 @@ def simple_parse_args_string(args_string: str | None) -> dict:
     args_string = args_string.strip()
     if not args_string:
         return {}
-    arg_list = [arg for arg in args_string.split(",") if arg]
+    arg_list = [arg for arg in args_string.split(",") if arg.strip()]
     args_dict = {
-        kv[0]: handle_arg_string("=".join(kv[1:]))
+        kv[0].strip(): handle_arg_string("=".join(kv[1:]))
         for kv in [arg.split("=") for arg in arg_list]
     }
     return args_dict

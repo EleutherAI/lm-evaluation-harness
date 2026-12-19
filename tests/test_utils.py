@@ -707,6 +707,14 @@ class TestSimpleParseArgsString:
     def test_empty_input(self):
         assert simple_parse_args_string("") == {}
 
+    def test_whitespace_around_keys(self):
+        result = simple_parse_args_string("pretrained=gpt2, revision = main, dtype=float16")
+        assert result == {
+            "pretrained": "gpt2",
+            "revision": "main",
+            "dtype": "float16",
+        }
+
     def test_bool_and_float_coercion(self):
         result = simple_parse_args_string("trust_remote_code=true,temperature=0.7")
         assert result["trust_remote_code"] is True
