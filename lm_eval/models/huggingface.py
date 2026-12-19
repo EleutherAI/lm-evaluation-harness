@@ -243,7 +243,7 @@ class HFLM(TemplateLM):
                 # TP mode: skip Accelerator entirely, let transformers handle
                 # distribution via torchrun + device_mesh.
                 device_type = torch._C._get_accelerator().type
-                local_rank = int(os.environ.get("LOCAL_RANK", 0))
+                local_rank = int(os.environ.get("LOCAL_RANK", "0"))
                 self._device = torch.device(f"{device_type}:{local_rank}")
                 gpus = 0  # prevent later model.to(device) calls
 
@@ -402,7 +402,7 @@ class HFLM(TemplateLM):
         # select (or create) a pad token to use
         self.tokenizer = configure_pad_token(self.tokenizer, model_config=self.config)
         self.chat_template_args = (
-            (chat_template_args or {}) | dict(enable_thinking=enable_thinking)
+            (chat_template_args or {}) | {"enable_thinking": enable_thinking}
             if enable_thinking is not None
             else (chat_template_args or {})
         )
@@ -513,8 +513,8 @@ class HFLM(TemplateLM):
         gpus: int | None = None,
     ) -> dict:
         """Returns the kwargs needed to apply `accelerate` in `AutoModel.from_pretrained`."""
-        num_local_processes = int(os.environ.get("LOCAL_WORLD_SIZE", 1))
-        num_machines = int(os.environ.get("WORLD_SIZE", 0)) // num_local_processes
+        num_local_processes = int(os.environ.get("LOCAL_WORLD_SIZE", "1"))
+        num_machines = int(os.environ.get("WORLD_SIZE", "0")) // num_local_processes
         if (
             num_machines == 0
             and hasattr(self, "accelerator")
@@ -1226,14 +1226,6 @@ class HFLM(TemplateLM):
     def loglikelihood_rolling(
         self, requests: list[Instance], disable_tqdm: bool = False
     ) -> list[float]:
-        adaptive_batch_size = None
-        if self.batch_size == "auto":
-            # using rolling window with maximum context
-            print("Passed argument batch_size = auto. Detecting largest batch size")
-            batch_size = self._detect_batch_size()
-            print(f"Determined Largest batch size: {batch_size}")
-            adaptive_batch_size = batch_size
-
         # First, collect all windows from all requests
         all_windows = []  # List of (request_idx, window) tuples
         request_window_counts = []  # Track number of windows per request
@@ -1273,12 +1265,25 @@ class HFLM(TemplateLM):
         if self.world_size > 1:
             mytensor = torch.tensor(len(all_windows), device=self.device)
             gathered = self.all_gather(mytensor).cpu().detach().numpy().tolist()
-            pad_amnt = max(gathered) - gathered[self.rank]
+            pad_amnt = max(gathered) - len(all_windows)
             if pad_amnt > 0:
-                all_windows += pad_amnt * [all_windows[0]]
+                # A rank with no uncached tokens still needs a valid scoring window.
+                pad_window = (
+                    all_windows[0]
+                    if all_windows
+                    else (-1, (None, [self.prefix_token_id], [self.prefix_token_id]))
+                )
+                all_windows += pad_amnt * [pad_window]
+
+        batch_size = self.batch_size
+        if batch_size == "auto":
+            if not all_windows:
+                return [0.0] * len(requests)
+            print("Passed argument batch_size = auto. Detecting largest batch size")
+            batch_size = self._detect_batch_size()
+            print(f"Determined Largest batch size: {batch_size}")
 
         all_nlls = []
-        batch_size = adaptive_batch_size or self.batch_size
         for i in range(0, len(all_windows), batch_size):
             batch = all_windows[i : i + batch_size]
             # Extract just the windows for processing, keeping track of request indices
@@ -1768,7 +1773,7 @@ class HFLM(TemplateLM):
             try:
                 model_info = HfApi().model_info(repo_id=pretrained, revision=revision)
                 return model_info.sha
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Hub metadata is optional
                 eval_logger.debug(
                     f"Failed to get model SHA for {pretrained} at revision {revision}. Error: {e}"
                 )
