@@ -1,8 +1,10 @@
 tag:
   - french_bench_perplexity
 task: french_bench_wikitext_fr
-dataset_path: asi/wikitext_fr
-dataset_name: wikitext-35
+dataset_path: text
+custom_dataset: !function preprocess_wikitext.load_wikitext
+dataset_kwargs:
+  data_file: https://huggingface.co/datasets/asi/wikitext_fr/resolve/813f30b157f1b66b44b224fa33c116cb493d27cc/wikitext_35/wiki.zip
 output_type: loglikelihood_rolling
 training_split: train
 validation_split: validation
