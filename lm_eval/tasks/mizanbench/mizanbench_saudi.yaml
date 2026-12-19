@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: mizanbench_saudi
+process_docs: !function utils.filter_saudi
