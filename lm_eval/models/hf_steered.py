@@ -34,7 +34,7 @@ def steer(
     """
 
     def create_hook(hookpoint: str):
-        def hook_fn(module: nn.Module, input: Any, output: Tensor):  # noqa: A002
+        def hook_fn(module: nn.Module, input: Any, output: Tensor):
             # If output is a tuple (like in some transformer layers), take first element
             if isinstance(output, tuple):
                 output = (hook_to_steer[hookpoint](output[0]), *output[1:])  # type: ignore
@@ -48,15 +48,15 @@ def steer(
     handles = []
     hookpoints = list(hook_to_steer.keys())
 
-    for name, module in model.base_model.named_modules():
-        if name in hookpoints:
-            handle = module.register_forward_hook(create_hook(name))
-            handles.append(handle)
-
-    if len(handles) != len(hookpoints):
-        raise ValueError(f"Not all hookpoints could be resolved: {hookpoints}")
-
     try:
+        for name, module in model.base_model.named_modules():
+            if name in hookpoints:
+                handle = module.register_forward_hook(create_hook(name))
+                handles.append(handle)
+
+        if len(handles) != len(hookpoints):
+            raise ValueError(f"Not all hookpoints could be resolved: {hookpoints}")
+
         yield None
     finally:
         for handle in handles:
@@ -98,7 +98,7 @@ class SteeredModel(HFLM):
         """
         super().__init__(pretrained=pretrained, device=device, **kwargs)
 
-        if steer_path.endswith(".pt") or steer_path.endswith(".pth"):
+        if steer_path.endswith((".pt", ".pth")):
             with open(steer_path, "rb") as f:
                 # steer_config: dict[str, dict[str, Any]] = torch.load(
                 #     f, weights_only=True
