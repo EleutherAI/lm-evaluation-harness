@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
 from unittest.mock import patch
 
-import pytest
-from pathlib import Path
-from typing import TYPE_CHECKING
-
 import numpy as np
+import pytest
 import tokenizers
 import torch
+import torch.nn.functional as F
 from packaging.version import parse as parse_version
 
 from lm_eval import tasks
@@ -42,7 +42,7 @@ class Test_HFLM:
     rolling_task.build_all_requests(limit=10, rank=0, world_size=1)
     ROLLING: list[Instance] = rolling_task.instances
 
-    MULTIPLE_CH_RES = [
+    MULTIPLE_CH_RES: ClassVar[list[float]] = [
         -41.902435302734375,
         -42.939308166503906,
         -33.914180755615234,
@@ -84,7 +84,7 @@ class Test_HFLM:
         -52.70050811767578,
         -56.25089645385742,
     ]
-    generate_until_RES = [
+    generate_until_RES: ClassVar[list[str]] = [
         " The average of $2.50 each is $",
         " A robe takes 2 bolts of blue fiber and half",
         " $50,000 in repairs.\n\nQuestion",
@@ -96,7 +96,7 @@ class Test_HFLM:
         " John drives for 3 hours at a speed of 60",
         " Eliza sells 4 tickets to 5 friends so she",
     ]
-    ROLLING_RES = [
+    ROLLING_RES: ClassVar[list[float]] = [
         -3603.6328125,
         -19779.23974609375,
         -8834.16455078125,
@@ -164,3 +164,95 @@ class Test_HFLM:
                 self.LM.loglikelihood(self.MULTIPLE_CH)
             assert "arc_easy" in str(exc_info.value)
             assert "enable_thinking=True" in str(exc_info.value)
+
+    def test_loglikelihood_logits_cache_equivalence(self) -> None:
+        subset = self.MULTIPLE_CH[:8]
+        with (
+            patch.object(self.LM, "batch_size_per_gpu", 4),
+            patch.object(self.LM, "logits_cache", True),
+        ):
+            cached_res = self.LM.loglikelihood(subset, disable_tqdm=True)
+        with (
+            patch.object(self.LM, "batch_size_per_gpu", 4),
+            patch.object(self.LM, "logits_cache", False),
+        ):
+            uncached_res = self.LM.loglikelihood(subset, disable_tqdm=True)
+
+        assert [r[1] for r in cached_res] == [r[1] for r in uncached_res]
+        assert np.allclose(
+            [r[0] for r in cached_res],
+            [r[0] for r in uncached_res],
+            atol=1e-5,
+        )
+
+    def test_loglikelihood_softmax_dtype_float32(self) -> None:
+        torch.manual_seed(42)
+        vocab_size = 32
+        # Variable-length batch in float16 to verify upcasted float32 log_softmax
+        raw_logits = torch.randn((2, 5, vocab_size), dtype=torch.float16) * 10.0
+        reqs = [
+            (("ctx_long", "cont_long"), [1, 2, 3], [4, 5, 6]),
+            (("ctx_short", "cont_short"), [7, 8], [9]),
+        ]
+
+        with (
+            patch.object(self.LM, "batch_size_per_gpu", 2),
+            patch.object(self.LM, "logits_cache", False),
+            patch.object(self.LM, "softmax_dtype", torch.float32),
+            patch.object(self.LM, "_model_call", return_value=raw_logits),
+        ):
+            res = self.LM._loglikelihood_tokens(reqs, disable_tqdm=True)
+
+        # Collator sorts descending by length, then restores original order:
+        # row 0 in batch corresponds to reqs[0] (inplen=5, cont=[4, 5, 6] -> positions 2..4)
+        # row 1 in batch corresponds to reqs[1] (inplen=2, cont=[9] -> position 1)
+        ref_lp_0 = F.log_softmax(raw_logits[0, 2:5], dim=-1, dtype=torch.float32)
+        expected_0 = float(ref_lp_0[0, 4] + ref_lp_0[1, 5] + ref_lp_0[2, 6])
+        expected_greedy_0 = bool(
+            (ref_lp_0.argmax(dim=-1) == torch.tensor([4, 5, 6])).all()
+        )
+
+        ref_lp_1 = F.log_softmax(raw_logits[1, 1:2], dim=-1, dtype=torch.float32)
+        expected_1 = float(ref_lp_1[0, 9])
+        expected_greedy_1 = bool((ref_lp_1.argmax(dim=-1) == torch.tensor([9])).all())
+
+        assert np.isclose(res[0][0], expected_0, atol=1e-6)
+        assert res[0][1] is expected_greedy_0
+        assert np.isclose(res[1][0], expected_1, atol=1e-6)
+        assert res[1][1] is expected_greedy_1
+
+    def test_loglikelihood_seq2seq_slicing(self) -> None:
+        torch.manual_seed(123)
+        vocab_size = 24
+        # Decoder output padded to max contlen=3 across batch of 2
+        decoder_logits = torch.randn((2, 3, vocab_size), dtype=torch.float32)
+        reqs = [
+            (("enc_a", "dec_a"), [1, 2, 3], [4, 5, 6]),
+            (("enc_b", "dec_b"), [7, 8], [9]),
+        ]
+
+        def fake_seq2seq_call(inps, attn_mask=None, labels=None):
+            assert attn_mask is not None and labels is not None
+            assert inps.shape == (2, 3)
+            assert labels.shape == (2, 3)
+            return decoder_logits
+
+        with (
+            patch.object(self.LM, "backend", "seq2seq"),
+            patch.object(self.LM, "batch_size_per_gpu", 2),
+            patch.object(self.LM, "_model_call", side_effect=fake_seq2seq_call),
+        ):
+            res = self.LM._loglikelihood_tokens(reqs, disable_tqdm=True)
+
+        ref_0 = F.log_softmax(decoder_logits[0, :3], dim=-1)
+        exp_0 = float(ref_0[0, 4] + ref_0[1, 5] + ref_0[2, 6])
+        exp_greedy_0 = bool((ref_0.argmax(dim=-1) == torch.tensor([4, 5, 6])).all())
+
+        ref_1 = F.log_softmax(decoder_logits[1, :1], dim=-1)
+        exp_1 = float(ref_1[0, 9])
+        exp_greedy_1 = bool((ref_1.argmax(dim=-1) == torch.tensor([9])).all())
+
+        assert np.isclose(res[0][0], exp_0, atol=1e-6)
+        assert res[0][1] is exp_greedy_0
+        assert np.isclose(res[1][0], exp_1, atol=1e-6)
+        assert res[1][1] is exp_greedy_1
