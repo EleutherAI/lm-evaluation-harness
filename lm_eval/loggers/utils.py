@@ -61,9 +61,12 @@ def get_commit_from_path(repo_path: Path | str) -> str | None:
     try:
         git_folder = Path(repo_path, ".git")
         if git_folder.is_file():
+            gitdir = git_folder.read_text(encoding="utf-8").splitlines()[0]
+            if not gitdir.startswith("gitdir:"):
+                return None
             git_folder = Path(
                 git_folder.parent,
-                git_folder.read_text(encoding="utf-8").split("\n")[0].split(" ")[-1],
+                gitdir.removeprefix("gitdir:").strip(),
             )
         if Path(git_folder, "HEAD").exists():
             head_name = (
@@ -72,13 +75,30 @@ def get_commit_from_path(repo_path: Path | str) -> str | None:
                 .split("\n")[0]
                 .split(" ")[-1]
             )
-            head_ref = Path(git_folder, head_name)
-            git_hash = head_ref.read_text(encoding="utf-8").replace("\n", "")
+            common_folder = git_folder
+            common_dir_file = git_folder / "commondir"
+            if common_dir_file.is_file():
+                common_folder = (
+                    git_folder / common_dir_file.read_text(encoding="utf-8").strip()
+                )
+            for folder in (git_folder, common_folder):
+                head_ref = folder / head_name
+                if head_ref.is_file():
+                    return head_ref.read_text(encoding="utf-8").strip()
+            packed_refs = common_folder / "packed-refs"
+            if packed_refs.is_file():
+                for line in packed_refs.read_text(encoding="utf-8").splitlines():
+                    if line.startswith(("#", "^")):
+                        continue
+                    fields = line.split()
+                    if len(fields) == 2 and fields[1] == head_name:
+                        return fields[0]
+            git_hash = None
         else:
             git_hash = None
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - metadata collection is best effort
         logger.debug(
-            f"Failed to retrieve a Git commit hash from path: {str(repo_path)}. Error: {err}"
+            f"Failed to retrieve a Git commit hash from path: {repo_path!s}. Error: {err}"
         )
         return None
     return git_hash
@@ -106,14 +126,14 @@ def add_env_info(storage: dict[str, Any]):
             from torch.utils.collect_env import get_pretty_env_info
 
             pretty_env_info = get_pretty_env_info()
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - environment reporting must not abort evaluation
             pretty_env_info = str(err)
     else:
         pretty_env_info = "N/A (torch not installed)"
 
     try:
         lm_eval_version = version("lm_eval")
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - missing package metadata is reported as text
         lm_eval_version = str(err)
 
     if is_transformers_available():
@@ -153,7 +173,7 @@ def add_tokenizer_info(storage: dict[str, Any], lm):
                     "max_length": getattr(lm, "max_length", None),
                 }
                 storage.update(tokenizer_info)
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - third-party tokenizer metadata is optional
                 logger.debug(
                     f"Logging detailed tokenizer info failed with {err}, skipping..."
                 )
@@ -162,5 +182,5 @@ def add_tokenizer_info(storage: dict[str, Any], lm):
             logger.debug(
                 "LM does not have a 'tokenizer' attribute, not logging tokenizer metadata to results."
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - third-party tokenizer properties may raise
         logger.debug("Couldn't save tokenizer info.")
