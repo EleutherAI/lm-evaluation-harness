@@ -19,7 +19,11 @@ metric_list:
     aggregation: mean
     higher_is_better: true
     ignore_case: true
-    ignore_punctuation: true
+    ignore_punctuation: false
+    regexes_to_ignore:
+      - "(?<=\\d)[.,](?=\\d{3}\\b)"
+      - "[!\"#$%&'()*+/:;<=>?@\\[\\\\\\]^_`{|}~]"
+      - "[.,]$"
 filter_list:
   - name: "strict-match"
     filter:
@@ -33,4 +37,4 @@ filter_list:
     - function: take_first
     name: flexible-extract
 metadata:
-  version: 3.0
+  version: 4.0
