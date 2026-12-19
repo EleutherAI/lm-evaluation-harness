@@ -325,7 +325,7 @@ class Registry(Generic[T]):
             TypeError: If an object doesn't inherit from base_cls (when specified)
         """
 
-        def _store(alias: str, target: T | Placeholder) -> None:
+        def _validate(alias: str, target: T | Placeholder) -> None:
             current = self._objs.get(alias)
             # collision handling ------------------------------------------
             if current is not None and not _safe_eq(current, target):
@@ -343,7 +343,6 @@ class Registry(Generic[T]):
                         else f"{current.module}:{current.attr}"
                     )
                     if placeholder_path == target_path:
-                        self._objs[alias] = target
                         return
                 raise ValueError(
                     f"{self._name!r} alias '{alias}' already registered ("
@@ -358,13 +357,14 @@ class Registry(Generic[T]):
                 raise TypeError(
                     f"{target} must inherit from {self._base_cls} to be a {self._name}"
                 )
-            self._objs[alias] = target
 
         def decorator(obj: T) -> T:  # type: ignore[valid-type]
             names = aliases or (getattr(obj, "__name__", str(obj)),)
             with self._lock:
                 for name in names:
-                    _store(name, obj)
+                    _validate(name, obj)
+                for name in names:
+                    self._objs[name] = obj
             return obj
 
         # Direct call with target value
@@ -372,7 +372,8 @@ class Registry(Generic[T]):
             if len(aliases) != 1:
                 raise ValueError("Exactly one alias required when using 'target='")
             with self._lock:
-                _store(aliases[0], target)  # type: ignore[arg-type]
+                _validate(aliases[0], target)  # type: ignore[arg-type]
+                self._objs[aliases[0]] = target
             # return no-op decorator for accidental use
             return lambda x: x  # type: ignore[return-value]
 
