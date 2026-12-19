@@ -12,6 +12,7 @@ import re
 from fractions import Fraction
 from typing import Any
 
+
 SAUDI_DOMAINS = frozenset({"saudi_zatca_finance", "saudi_labor_mirath_zakat"})
 UAE_DOMAINS = frozenset({"uae_corporate_tax_vat", "uae_labor_eosb"})
 QATAR_DOMAINS = frozenset({"qatar_labor_finance"})
@@ -78,7 +79,7 @@ def _strip_think_blocks(raw_response: str) -> str:
         return text
     if "</think>" not in text.lower():
         return ""
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I).strip()
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
 
 
 def _normalize_num_str(text: str) -> str:
@@ -86,7 +87,7 @@ def _normalize_num_str(text: str) -> str:
 
 
 def extract_final_answer(raw_response: str) -> str:
-    """Extract the final answer from FINAL_ANSWER:, \\boxed{}, Arabic markers, or trailing numbers."""
+    r"""Extract the final answer from FINAL_ANSWER:, \boxed{}, Arabic markers, or trailing numbers."""
     text = _strip_think_blocks(raw_response)
     if not text:
         return ""
@@ -142,12 +143,12 @@ def _check_json_constraint(text: str, constraints: dict[str, Any]) -> bool:
     if not constraints.get("json_only"):
         return True
     cleaned = text
-    fenced = re.match(r"^```(?:json)?\s*\n(.*?)\n```$", cleaned, flags=re.S | re.I)
+    fenced = re.match(r"^```(?:json)?\s*\n(.*?)\n```$", cleaned, flags=re.DOTALL | re.IGNORECASE)
     if fenced:
         cleaned = fenced.group(1).strip()
     try:
         obj = json.loads(cleaned)
-    except Exception:
+    except (json.JSONDecodeError, TypeError, ValueError):
         return False
     if not isinstance(obj, dict):
         return False
