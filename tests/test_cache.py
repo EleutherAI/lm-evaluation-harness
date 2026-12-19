@@ -71,3 +71,30 @@ def test_delete_cache_removes_only_own_suffix_files(tmp_path, monkeypatch):
 
     assert (tmp_path / "unrelated.txt").exists()
     assert os.listdir(tmp_path) == ["unrelated.txt"]
+
+
+def test_cache_streams_pickles_and_preserves_previous_entry_on_failure(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(cache, "PATH", str(tmp_path))
+    path = tmp_path / f"requests{cache.FILE_SUFFIX}"
+    path.write_bytes(cache.dill.dumps(["legacy"]))
+    assert cache.load_from_cache("requests", cache=True) == ["legacy"]
+
+    def disallow_buffer(*args, **kwargs):
+        pytest.fail("Cache should stream pickles through the file object")
+
+    monkeypatch.setattr(cache.dill, "dumps", disallow_buffer)
+    monkeypatch.setattr(cache.dill, "loads", disallow_buffer)
+    cache.save_to_cache("requests", ["streamed"])
+    assert cache.load_from_cache("requests", cache=True) == ["streamed"]
+
+    def fail_dump(obj, file):
+        file.write(b"partial")
+        raise ValueError("cannot serialize")
+
+    monkeypatch.setattr(cache.dill, "dump", fail_dump)
+    with pytest.raises(ValueError, match="cannot serialize"):
+        cache.save_to_cache("requests", ["replacement"])
+    assert cache.load_from_cache("requests", cache=True) == ["streamed"]
+    assert list(tmp_path.iterdir()) == [path]
