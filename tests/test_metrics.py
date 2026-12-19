@@ -53,6 +53,26 @@ class MockConfigurableTask(ConfigurableTask):
         pass
 
 
+def test_acc_mutual_info_with_shared_continuation():
+    task = MockConfigurableTask()
+    task.multiple_input = True
+    contexts = ["Option A", "Option B"]
+    suffix = " completes the sentence."
+    doc = {}
+    with (
+        mock.patch.object(task, "doc_to_choice", return_value=contexts),
+        mock.patch.object(task, "doc_to_target", return_value=suffix.strip()),
+        mock.patch.object(task, "doc_to_text", return_value=1),
+    ):
+        requests = task.construct_requests(doc, contexts)
+        assert [request.args for request in requests] == [(ctx, suffix) for ctx in contexts]
+        results = [(-3.0, False), (-1.0, False)]
+        metrics = task.process_results(doc, results)
+
+    assert metrics["acc"] == 1.0
+    assert metrics["acc_mutual_info"] == 1.0
+
+
 def test_acc_mutual_info_slicing():
     """Test that acc_mutual_info correctly slices conditional and unconditional loglikelihoods"""
 
