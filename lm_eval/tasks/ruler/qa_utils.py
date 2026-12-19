@@ -26,6 +26,7 @@ from lm_eval.tasks.ruler.common_utils import (
     DEFAULT_SEQ_LENGTHS,
     get_tokenizer,
     resolve_tokenizer_name,
+    warn_on_pool_exhaustion,
 )
 
 CONFIG = {
@@ -152,8 +153,10 @@ def generate_samples(
     pre_samples: int = 0,
     incremental: int = 10,
     remove_newline_tab=False,
+    task_name: str = "ruler_qa",
 ) -> list[dict]:
     write_jsons = []
+    exhausted_lengths = []
     skipped = 0
     last_skip_reason = None
 
@@ -219,6 +222,8 @@ def generate_samples(
             last_skip_reason = last_error
             continue
         input_text, answer, length = sample
+        if used_docs >= len(docs):
+            exhausted_lengths.append(length)
 
         if remove_newline_tab:
             input_text = " ".join(
@@ -251,10 +256,13 @@ def generate_samples(
             f"{tokens_to_generate} generated tokens. Raise `max_seq_lengths` for "
             "this task."
         )
+    warn_on_pool_exhaustion(task_name, max_seq_length, exhausted_lengths)
     return write_jsons
 
 
-def get_dataset(tokenizer, docs, qas, max_seq_length=None, **kwargs) -> list[dict]:
+def get_dataset(
+    tokenizer, docs, qas, max_seq_length=None, task_name="ruler_qa", **kwargs
+) -> list[dict]:
     write_jsons = generate_samples(
         tokenizer=tokenizer,
         docs=docs,
@@ -262,6 +270,7 @@ def get_dataset(tokenizer, docs, qas, max_seq_length=None, **kwargs) -> list[dic
         num_samples=500,
         tokens_to_generate=32,
         max_seq_length=max_seq_length,
+        task_name=task_name,
     )
     return write_jsons
 
@@ -275,7 +284,13 @@ def get_qa_dataset(ds, **kwargs) -> dict[str, datasets.Dataset]:
     else:
         qas, docs = read_hotpotqa()
     df = (
-        get_dataset(tokenizer=tokenizer, docs=docs, qas=qas, max_seq_length=seq)
+        get_dataset(
+            tokenizer=tokenizer,
+            docs=docs,
+            qas=qas,
+            max_seq_length=seq,
+            task_name="ruler_qa_squad" if ds == "squad" else "ruler_qa_hotpot",
+        )
         for seq in kwargs.pop("max_seq_lengths", DEFAULT_SEQ_LENGTHS)
     )
 

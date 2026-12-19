@@ -43,6 +43,7 @@ def niah_single_1(**kwargs):
             type_needle_v="numbers",
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_single_1",
         )
         for seq in seq_lengths
     )
@@ -61,6 +62,7 @@ def niah_single_2(**kwargs):
             type_needle_v="numbers",
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_single_2",
         )
         for seq in seq_lengths
     )
@@ -79,6 +81,7 @@ def niah_single_3(**kwargs):
             type_needle_v="uuids",
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_single_3",
         )
         for seq in seq_lengths
     )
@@ -98,6 +101,7 @@ def niah_multikey_1(**kwargs):
             num_needle_k=4,
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_multikey_1",
         )
         for seq in seq_lengths
     )
@@ -116,6 +120,7 @@ def niah_multikey_2(**kwargs):
             type_needle_v="numbers",
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_multikey_2",
         )
         for seq in seq_lengths
     )
@@ -134,6 +139,7 @@ def niah_multikey_3(**kwargs):
             type_needle_v="uuids",
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_multikey_3",
         )
         for seq in seq_lengths
     )
@@ -153,6 +159,7 @@ def niah_multivalue(**kwargs):
             num_needle_v=4,
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_multivalue",
         )
         for seq in seq_lengths
     )
@@ -172,6 +179,7 @@ def niah_multiquery(**kwargs):
             num_needle_q=4,
             num_samples=500,
             TOKENIZER=tokenizer,
+            task_name="niah_multiquery",
         )
         for seq in seq_lengths
     )
