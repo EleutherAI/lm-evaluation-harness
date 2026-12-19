@@ -3,8 +3,24 @@ from pathlib import Path
 
 import pytest
 
+from lm_eval.api.instance import Instance
+from lm_eval.filters import build_filter_ensemble
 from lm_eval.filters.extraction import MultiChoiceRegexFilter
 from lm_eval.filters.transformation import SPANFilter
+
+
+def test_arg_max_selects_the_best_response_per_document():
+    instances = [
+        Instance("generate_until", {}, (), 0, resps=["9", "10", "3"]),
+        Instance("generate_until", {}, (), 0, resps=["-1", "-01", "-2"]),
+    ]
+    ensemble = build_filter_ensemble(
+        "best", [("arg_max", {"score_fn": int}), ("take_first", None)]
+    )
+
+    ensemble.apply(instances)
+
+    assert [instance.filtered_resps["best"] for instance in instances] == ["10", "-1"]
 
 
 def test_multi_choice_regex_all_empty_capture_groups_falls_back_to_choice_text():
