@@ -1,0 +1,13 @@
+include: _phonebook_common_yaml
+task: phonebook_5k
+test_split: test
+custom_dataset: !function utils.load_dataset
+dataset_kwargs:
+  variant: 5k
+description: |
+  Given a phonebook with about 250 entries, find the phone number of a specific person.
+  The target entry is placed at the beginning, middle or end of the list.
+doc_to_text: "{{context}}\nQuestion: What is the phone number of {{name}}?\nAnswer:"
+metadata:
+  version: 0.0
+  context_tokens: 5000

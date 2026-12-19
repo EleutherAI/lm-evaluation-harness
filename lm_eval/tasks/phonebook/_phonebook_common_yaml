@@ -1,0 +1,25 @@
+dataset_path: farfriend/phonebook
+output_type: generate_until
+doc_to_target: "{{answer}}"
+num_fewshot: 0
+process_results: !function utils.process_results
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_beginning
+    aggregation: nanmean
+    higher_is_better: true
+  - metric: acc_middle
+    aggregation: nanmean
+    higher_is_better: true
+  - metric: acc_end
+    aggregation: nanmean
+    higher_is_better: true
+generation_kwargs:
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 32
+  until: ["\n"]
+metadata:
+  version: 0.0
