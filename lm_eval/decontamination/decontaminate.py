@@ -38,7 +38,8 @@ def get_train_overlap(docs_by_task_set: dict, ngrams_path: str, limit: int) -> d
     # return get_train_overlap_stub(docs, ngrams_path, ngrams_n_size)
 
     info_dict_path = os.path.join(ngrams_path, "info.json")
-    info_dict = json.load(open(info_dict_path, "r", encoding="utf-8"))
+    with open(info_dict_path, encoding="utf-8") as info_file:
+        info_dict = json.load(info_file)
     ngrams_n_size = info_dict["ngram_size"]
 
     janitor = Janitor()
@@ -55,17 +56,15 @@ def get_train_overlap(docs_by_task_set: dict, ngrams_path: str, limit: int) -> d
     sets_to_decontaminate = len(docs_by_task_set.keys())
 
     for (task_name, task_set), docs in docs_by_task_set.items():
-        if not os.path.exists(f"data/{task_name}"):
-            os.mkdir(f"data/{task_name}")
+        os.makedirs(f"data/{task_name}", exist_ok=True)
 
         # Check if we've decontaminated this combination before
         overlaps_dump_path = get_overlaps_dump_path(
             task_name, task_set, ngrams_n_size, limit
         )
         if os.path.exists(overlaps_dump_path):
-            duplicates[(task_name, task_set)] = pickle.load(
-                open(overlaps_dump_path, "rb")
-            )
+            with open(overlaps_dump_path, "rb") as cache_file:
+                duplicates[(task_name, task_set)] = pickle.load(cache_file)  # noqa: S301 - local overlap cache
             sets_to_decontaminate -= 1
             continue
         else:
@@ -77,9 +76,8 @@ def get_train_overlap(docs_by_task_set: dict, ngrams_path: str, limit: int) -> d
         )
         if os.path.exists(task_set_lookup_path):
             print(f"{task_set_lookup_path} available, loading...")
-            lookups[(task_name, task_set)] = pickle.load(
-                open(task_set_lookup_path, "rb")
-            )
+            with open(task_set_lookup_path, "rb") as cache_file:
+                lookups[(task_name, task_set)] = pickle.load(cache_file)  # noqa: S301 - local n-gram cache
         else:
             print(f"{task_set_lookup_path} not available, building...")
             lookup = collections.defaultdict(set)
@@ -89,7 +87,8 @@ def get_train_overlap(docs_by_task_set: dict, ngrams_path: str, limit: int) -> d
                 for ngram in ngrams:
                     lookup[ngram].add(doc_id)
 
-            pickle.dump(lookup, open(task_set_lookup_path, "wb"))
+            with open(task_set_lookup_path, "wb") as cache_file:
+                pickle.dump(lookup, cache_file)
             lookups[(task_name, task_set)] = lookup
 
     elapsed = time.perf_counter() - start
@@ -124,7 +123,7 @@ def get_train_overlap(docs_by_task_set: dict, ngrams_path: str, limit: int) -> d
             current_ngram = ""
             for line in reader.read_tqdm():  # Scan training set ngrams file
                 total_ngrams += 1
-                [ngram, document_id] = line.rsplit(" ", 1)
+                [ngram, _document_id] = line.rsplit(" ", 1)
                 if (
                     ngram != current_ngram
                 ):  # Only need to match the ngram once in training set
@@ -160,7 +159,8 @@ def get_train_overlap(docs_by_task_set: dict, ngrams_path: str, limit: int) -> d
             overlaps_dump_path = get_overlaps_dump_path(
                 task_name, task_set, ngrams_n_size, limit
             )
-            pickle.dump(doc_ids, open(overlaps_dump_path, "wb"))
+            with open(overlaps_dump_path, "wb") as cache_file:
+                pickle.dump(doc_ids, cache_file)
 
     # Strip task set and return
     return {task_name: doc_ids for (task_name, task_set), doc_ids in duplicates.items()}
