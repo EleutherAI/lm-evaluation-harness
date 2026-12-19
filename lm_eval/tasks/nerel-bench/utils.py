@@ -6,7 +6,6 @@ import datasets
 try:
     import nltk
 
-    nltk.download("punkt")
     ru_stemmer = nltk.stem.snowball.RussianStemmer()
 except ImportError:
     print("Can not import nltk. If you try to score nerel-bench, do `pip install nltk`")
