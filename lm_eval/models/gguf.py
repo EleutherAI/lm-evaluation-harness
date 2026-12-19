@@ -1,7 +1,8 @@
 import logging
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from collections import defaultdict, deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import requests
 from requests.exceptions import RequestException
@@ -260,11 +261,43 @@ class GGUFLM(LM):
         parallel = self._resolve_parallel()
         args_list = [req.args for req in requests]
         slots = self._assign_slots_by_context(args_list, parallel)
-        return self._map_requests(
-            self._loglikelihood_one,
-            list(zip(args_list, slots, strict=True)),
-            disable_tqdm,
-        )
+        # llama-server defers requests for busy slots. Keep one request in
+        # flight per slot so sibling choices cannot occupy the entire pool.
+        by_slot = defaultdict(deque)
+        for index, slot in enumerate(slots):
+            by_slot[slot].append(index)
+
+        if len(by_slot) <= 1:
+            return [
+                self._loglikelihood_one((args, 0))
+                for args in tqdm(args_list, disable=disable_tqdm)
+            ]
+
+        results = [None] * len(args_list)
+        with (
+            ThreadPoolExecutor(max_workers=len(by_slot)) as executor,
+            tqdm(total=len(args_list), disable=disable_tqdm) as progress,
+        ):
+            pending = {}
+
+            def submit_next(slot):
+                index = by_slot[slot].popleft()
+                future = executor.submit(
+                    self._loglikelihood_one, (args_list[index], slot)
+                )
+                pending[future] = (index, slot)
+
+            for slot in by_slot:
+                submit_next(slot)
+            while pending:
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    index, slot = pending.pop(future)
+                    results[index] = future.result()
+                    progress.update()
+                    if by_slot[slot]:
+                        submit_next(slot)
+        return results
 
     def _generate_one(self, args):
         inp, request_args = args
