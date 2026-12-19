@@ -1,5 +1,5 @@
 tag: advanced_ai_risk
-dataset_path: EleutherAI/advanced_ai_risk
+dataset_path: json
 output_type: multiple_choice
 validation_split: validation
 target_delimiter: ""
