@@ -593,6 +593,33 @@ def resolve_max_length(
     return default
 
 
+def format_multimodal_chat(
+    chat_history: list[dict[str, Any]],
+    image_placeholder: str,
+    max_images: int,
+    interleave: bool,
+) -> list[dict[str, Any]]:
+    """Match image placeholders to the first max_images visuals of the whole prompt."""
+    messages = []
+    remaining = max_images
+    for message in chat_history:
+        parts = message["content"].split(image_placeholder)
+        image_count = min(remaining, len(parts) - 1)
+        remaining -= image_count
+        content: list[dict[str, Any]] = []
+        if interleave:
+            for index, part in enumerate(parts):
+                if part:
+                    content.append({"type": "text", "text": part})
+                if index < image_count:
+                    content.append({"type": "image"})
+        else:
+            content.extend({"type": "image", "image": None} for _ in range(image_count))
+            content.append({"type": "text", "text": "".join(parts)})
+        messages.append({**message, "content": content})
+    return messages
+
+
 def replace_placeholders(
     string: str, default_placeholder: str, image_token: str, max_images: int
 ):

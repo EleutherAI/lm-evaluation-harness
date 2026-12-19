@@ -1,6 +1,35 @@
 import pytest
 
-from lm_eval.models.utils import maybe_truncate, normalize_gen_kwargs, truncate_tokens
+from lm_eval.models.utils import (
+    format_multimodal_chat,
+    maybe_truncate,
+    normalize_gen_kwargs,
+    truncate_tokens,
+)
+
+
+@pytest.mark.parametrize("interleave", [True, False])
+@pytest.mark.parametrize(
+    "limit,counts", [(0, [0, 0, 0]), (2, [1, 0, 1]), (3, [1, 0, 2])]
+)
+def test_multimodal_chat_limits_images_per_prompt(interleave, limit, counts):
+    history = [
+        {"role": "user", "content": "First<image>"},
+        {"role": "assistant", "content": "Next?"},
+        {"role": "user", "content": "See<image>this<image>too"},
+    ]
+    messages = format_multimodal_chat(history, "<image>", limit, interleave)
+    assert [
+        sum(part["type"] == "image" for part in message["content"])
+        for message in messages
+    ] == counts
+    assert (
+        "".join(part.get("text", "") for part in messages[-1]["content"])
+        == "Seethistoo"
+    )
+    if limit:
+        image_index = 1 if interleave else 0
+        assert messages[-1]["content"][image_index]["type"] == "image"
 
 
 class TestTruncateTokens:

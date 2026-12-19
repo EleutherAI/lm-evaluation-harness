@@ -12,6 +12,7 @@ from lm_eval.api.instance import Instance
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
+    format_multimodal_chat,
     replace_placeholders,
     resize_image,
     undistribute,
@@ -158,55 +159,13 @@ class VLLM_VLM(VLLM):
         self, chat_history: list[dict[str, Any]], add_generation_prompt=True
     ) -> str:
         self.chat_applied = True
-        if not self.interleave:
-            for content in chat_history:
-                c = []
-                text = content["content"]
-
-                # Count and remove image placeholders
-                image_count = min(
-                    self.max_images, text.count(DEFAULT_IMAGE_PLACEHOLDER)
-                )
-                text = text.replace(DEFAULT_IMAGE_PLACEHOLDER, "")
-
-                # Add image entries
-                for _ in range(image_count):
-                    c.append({"type": "image", "image": None})
-
-                # Add single text entry at the end
-                c.append({"type": "text", "text": text})
-
-                content["content"] = c
-        else:
-            for content in chat_history:
-                c = []
-                text = content["content"]
-                expected_image_count = min(
-                    self.max_images, text.count(DEFAULT_IMAGE_PLACEHOLDER)
-                )
-                actual_image_count = 0
-
-                text_parts = text.split(DEFAULT_IMAGE_PLACEHOLDER)
-
-                for i, part in enumerate(text_parts):
-                    # TODO: concatenate text parts (esp. if skipping images)?
-                    if part:  # Add non-empty text parts
-                        c.append({"type": "text", "text": part})
-                    if (
-                        (i < len(text_parts) - 1) and i < self.max_images
-                    ):  # Add image placeholder after each split except the last
-                        c.append({"type": "image"})
-                        actual_image_count += 1
-
-                content["content"] = c
-
-                if actual_image_count != expected_image_count:
-                    raise ValueError(
-                        f"Mismatch in image placeholder count. Expected: {expected_image_count}, Actual: {actual_image_count}"
-                    )
-
         return self.processor.apply_chat_template(
-            chat_history,
+            format_multimodal_chat(
+                chat_history,
+                DEFAULT_IMAGE_PLACEHOLDER,
+                self.max_images,
+                self.interleave,
+            ),
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
