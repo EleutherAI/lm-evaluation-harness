@@ -100,6 +100,18 @@ lm-eval run --config my_config.yaml --tasks mmlu
 | `--log_samples` | `-s` | Save all model inputs/outputs for post-hoc analysis. |
 | `--samples` | `-E` | JSON mapping task names to sample indices, e.g., `'{"task1": [0,1,2]}'`. Incompatible with `--limit`. |
 
+#### Compare two sets of sample logs
+
+To find which examples changed a binary score, take one `samples_*.jsonl` file from each run of the same task and split. Select the same metric and filter in both files. Match rows by `doc_id`, check that each pair has the same `doc_hash`, and count both directions separately: 0 → 1 and 1 → 0. A higher aggregate score can include changes in both directions.
+
+For example, the third-party [Case Delta CLI](https://github.com/echo666939/case-delta/releases/tag/v0.2.0) can turn those changes into a local HTML report. With the downloaded `case-delta.pyz`, Python 3.10+, and logs containing the binary `exact_match` metric and `custom-extract` filter, run:
+
+```sh
+python case-delta.pyz baseline.jsonl candidate.jsonl --metric exact_match --filter custom-extract --format html -o changes.html
+```
+
+Open `changes.html` to search changed IDs and look them up in the original logs. Substitute the metric and filter recorded by your task.
+
 ### Caching and Performance
 
 | Argument | Description |
