@@ -92,3 +92,13 @@ If other tasks on this dataset are already supported:
 * [x] Is the "Main" variant of this task clearly denoted?
 * [x] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [x] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- version 1.0 (04-Dec-2026): French-aware scoring for `fquadv2`, `fquadv2_genq`, `fquadv2_hasAns`, `multifquad`,
+  `trivia`, `orangesum_abstract` and `orangesum_title`. Scores change relative to the unversioned tasks.
+  - `exact` / `f1`: an apostrophe becomes a space instead of being deleted, so `l'Empire` no longer
+    normalizes to `lempire`; the elided article `l` is removed like `le`/`la`; the ASCII `'` and typographic
+    `’` apostrophes are equivalent; punctuation includes all Unicode punctuation (guillemets `« »`).
+  - `rouge1`: a Unicode-aware tokenizer replaces rouge_score's default, which kept only `[a-z0-9]` and split
+    every accented word into fragments (`élu` -> `lu`). (#4697)

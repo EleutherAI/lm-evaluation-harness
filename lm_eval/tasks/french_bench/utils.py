@@ -1,24 +1,39 @@
 import collections
 import re
 import string
+import unicodedata
 
 import datasets
 import evaluate
 
 
+# French elision apostrophes: the ASCII ' and the typographic U+2019 are interchangeable.
+_APOSTROPHES = re.compile("['’]")
+
+
+def _is_punctuation(ch):
+    return ch in string.punctuation or unicodedata.category(ch).startswith("P")
+
+
 def normalize_answer(s):
-    """Lower text and remove punctuation, articles and extra whitespace."""
+    """Lower text and remove punctuation, articles and extra whitespace.
+
+    An apostrophe marks an elision in French, so it becomes a space instead of being
+    deleted (``l'empire`` -> ``l empire``, not ``lempire``), and the elided article ``l``
+    is removed like ``le``/``la``. Punctuation is any Unicode ``P*`` character, so
+    guillemets and the typographic apostrophe are handled like their ASCII forms.
+    """
 
     def remove_articles(text):
-        regex = re.compile(r"\b(un|une|des|le|la|les)\b", re.UNICODE)
+        regex = re.compile(r"\b(un|une|des|le|la|les|l)\b", re.UNICODE)
         return re.sub(regex, " ", text)
 
     def white_space_fix(text):
         return " ".join(text.split())
 
     def remove_punc(text):
-        exclude = set(string.punctuation)
-        return "".join(ch for ch in text if ch not in exclude)
+        text = _APOSTROPHES.sub(" ", text)
+        return "".join(ch for ch in text if not _is_punctuation(ch))
 
     def lower(text):
         return text.lower()
@@ -54,6 +69,15 @@ def f1(predictions, references):
     return f1
 
 
+def _rouge_tokenize(text):
+    """Unicode-aware word tokens.
+
+    rouge_score's default tokenizer keeps only [a-z0-9], which splits every accented
+    word into fragments (``élu`` -> ``lu``).
+    """
+    return re.findall(r"\w+", text.lower())
+
+
 def rouge1(items):
     """
     # passthrough for efficiency
@@ -65,19 +89,18 @@ def rouge1_agg(items):
     """
     Higher is better
     """
-    refs = list(zip(*items))[0]
-    preds = list(zip(*items))[1]
+    refs, preds = zip(*items, strict=True)
     rouge_scorer = evaluate.load("rouge")
-    return rouge_scorer.compute(predictions=preds, references=refs)["rouge1"]
+    return rouge_scorer.compute(
+        predictions=preds, references=refs, tokenizer=_rouge_tokenize
+    )["rouge1"]
 
 
 def is_included(items):
     """
     # passthrough for efficiency
     """
-    if items[0] in items[1]:
-        return True
-    return False
+    return items[0] in items[1]
 
 
 def preprocess(text):
