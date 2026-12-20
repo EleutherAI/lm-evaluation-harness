@@ -2,15 +2,12 @@ import ast
 import os
 import random
 import re
-from typing import List
-
-import numpy as np
 
 
 try:
     from openai import OpenAI
 except ImportError:
-    pass
+    OpenAI = None
 
 API_TYPE = os.getenv("API_TYPE", "openai")
 MODEL_VERSION = os.getenv("MODEL_VERSION", "gpt-4.1-mini")
@@ -42,7 +39,7 @@ def parse_options(options):
     choices_str = "\n".join(
         [
             f"{option_letter}. {option}"
-            for option_letter, option in zip(option_letters, options)
+            for option_letter, option in zip(option_letters, options, strict=True)
         ]
     )
     return choices_str
@@ -87,9 +84,7 @@ def pisa_process_results_llm_judged(doc, results, **kwargs):
     assert os.getenv("OPENAI_API_KEY") is not None, (
         "OPENAI_API_KEY environment variable is not set."
     )
-    try:
-        from openai import OpenAI
-    except ImportError:
+    if OpenAI is None:
         raise ImportError("Please install openai package to use LLM judging.")
 
     index2ans, all_choices = get_multi_choice_info(
@@ -163,57 +158,27 @@ def parse_multi_choice_response(response, all_choices, index2ans):
     """
     for char in [",", ".", "!", "?", ";", ":", "'"]:
         response = response.strip(char)
-    response = " " + response + " "  # add space to avoid partial match
 
-    index_ans = True
-    ans_with_brack = False
-    candidates = []
-    for choice in all_choices:  # e.g., (A) (B) (C) (D)
-        if f"({choice})" in response:
-            candidates.append(choice)
-            ans_with_brack = True
+    # Prefer parenthesized labels. Compare plain and dotted labels in text order.
+    for pattern in (r"\(([A-Z])\)", r"(?<![\w.])([A-Z])(?=\.(?!\w)|\s|[*`]|$)"):
+        for label in reversed(re.findall(pattern, response)):
+            if label in all_choices:
+                return label
 
-    if len(candidates) == 0:
-        for choice in all_choices:  # e.g., A B C D
-            if f"{choice} " in response:
-                candidates.append(choice)
+    # Preserve the benchmark's answer-text and random-guess fallbacks.
+    if len(response.split()) > 5:
+        text = response.lower()
+        last_position = -1
+        prediction = None
+        for label, answer in index2ans.items():
+            position = text.rfind(answer.lower())
+            if position > last_position:
+                last_position = position
+                prediction = label
+        if prediction is not None:
+            return prediction
 
-    if len(candidates) == 0:
-        for choice in all_choices:  # e.g., A. B. C. D.
-            if f"{choice}." in response:
-                candidates.append(choice)
-
-    # if all above doesn't get candidates, check if the content is larger than 5 tokens and try to parse the example
-    if len(candidates) == 0 and len(response.split()) > 5:
-        for index, ans in index2ans.items():
-            if ans.lower() in response.lower():
-                candidates.append(index)
-                index_ans = False  # it's content ans.
-
-    if len(candidates) == 0:  # still not get answer, randomly choose one.
-        pred_index = random.choice(all_choices)
-    elif len(candidates) > 1:
-        start_indexes = []
-        if index_ans:
-            if ans_with_brack:
-                for can in candidates:
-                    index = response.rfind(f"({can})")
-                    start_indexes.append(index)  # -1 will be ignored anyway
-                # start_indexes = [generated_response.index(f'({can})') for can in candidates]
-            else:
-                for can in candidates:
-                    index = response.rfind(f" {can} ")
-                    start_indexes.append(index)
-        else:
-            for can in candidates:
-                index = response.lower().rfind(index2ans[can].lower())
-                start_indexes.append(index)
-        # get the last one
-        pred_index = candidates[np.argmax(start_indexes)]
-    else:  # if only one candidate, use it.
-        pred_index = candidates[0]
-
-    return pred_index
+    return random.choice(all_choices)
 
 
 def extract_numbers(string):
@@ -288,7 +253,7 @@ def get_multi_choice_info(options):
 
 
 # LLM as a judge utils
-def build_user_prompt(student_answer: str, options: List[str], correct: str) -> str:
+def build_user_prompt(student_answer: str, options: list[str], correct: str) -> str:
     """
     options: like ["A) red", "B) blue", "C) green", "D) yellow"]
     correct: either a letter like "B" or the full option text. Both are provided to help you.
@@ -309,7 +274,7 @@ Instructions:
 """
 
 
-def judge_mcq(pred: str, options: List[str], correct: str) -> int:
+def judge_mcq(pred: str, options: list[str], correct: str) -> int:
     client = OpenAI(
         api_key=os.getenv("OPENAI_API_KEY"),
     )
