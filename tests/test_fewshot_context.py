@@ -896,6 +896,31 @@ class TestFewshotContext:
             context = task.fewshot_context(doc, num_fewshot=2)
             assert context.count(doc["question"]) == 1
 
+    @pytest.mark.parametrize("multiturn", [False, True])
+    @pytest.mark.parametrize("instruction", [None, ""])
+    def test_empty_system_instruction(
+        self, mock_configurable_task, multiturn, instruction
+    ):
+        """Preserve an explicit empty system turn and omit an unspecified one."""
+        mock_configurable_task.doc_to_text = Mock(return_value="Question?")
+        mock_configurable_task.doc_to_target = Mock(return_value="Answer")
+        template = Mock(return_value="rendered")
+
+        ConfigurableTask.fewshot_context(
+            mock_configurable_task,
+            doc={},
+            num_fewshot=0,
+            system_instruction=instruction,
+            apply_chat_template=True,
+            fewshot_as_multiturn=multiturn,
+            chat_template=template,
+        )
+
+        expected = [{"role": "user", "content": "Question?"}]
+        if instruction is not None:
+            expected.insert(0, {"role": "system", "content": ""})
+        template.assert_called_once_with(expected, add_generation_prompt=True)
+
     def test_chat_template_multiturn(self, mock_configurable_task):
         """Chat template with fewshot_as_multiturn=True keeps messages separate."""
         fs_doc = {"q": "Q1", "a": "A1"}

@@ -975,7 +975,8 @@ class ConfigurableTask(Task):
         system_prompt = maybe_delimit(
             system_instruction, description, self.config.fewshot_delimiter
         )
-        if system_prompt:
+        # Chat templates may inject a default instruction when the system turn is absent.
+        if system_prompt or system_instruction is not None:
             messages.append(Message("system", system_prompt))
 
         if num_fewshot > 0:
