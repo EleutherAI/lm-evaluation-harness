@@ -101,3 +101,7 @@ If other tasks on this dataset are already supported:
     `01` (#4039)
   - unit-word stripping no longer corrupts LaTeX command names (`\left` -> `\le`, `\infty` -> `\iny`), and
     `\sqrt[n]{...}` survives the sqrt shorthand rule (#4037)
+- version 3.2 (20-Dec-2026); `exact_match` scoring fix. Scores shift slightly relative to 3.1.
+  - a standalone mixed number (`3\frac{1}{2}`) is read as the sum 7/2, not the product 3 * 1/2
+    that sympy's `parse_latex` gave it, so a correct mixed number no longer scores 0 against
+    `\frac{7}{2}` and omitting the whole part no longer scores 1 (#4902)

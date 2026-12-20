@@ -191,6 +191,13 @@ keep their parse_latex meaning.
         (r"-3\frac{1}{2}", r"-\frac{7}{2}"),
         (r"-3\frac{1}{2}", "-3.5"),
         (r"12\frac{3}{5}", r"12\,\frac{3}{5}"),
+        # spacing / braced / parenthesised spellings of the same number
+        (r"12\!\frac{3}{5}", r"12\frac{3}{5}"),
+        (r"12\:\frac{3}{5}", r"12\frac{3}{5}"),
+        (r"12\quad\frac{3}{5}", r"12\frac{3}{5}"),
+        (r"12{\frac{3}{5}}", r"12\frac{3}{5}"),
+        (r"(12\frac{3}{5})", r"12\frac{3}{5}"),
+        (r"\left(12\frac{3}{5}\right)", r"12\frac{3}{5}"),
         (r"12\frac{3}{5}", "12.6"),
         (r"1\frac{4}{5}", r"\frac{9}{5}"),
     ],

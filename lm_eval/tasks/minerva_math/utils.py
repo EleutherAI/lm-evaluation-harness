@@ -164,11 +164,15 @@ class timeout:
 # by a proper numeric fraction, e.g. ``3\frac{1}{2}``, ``-3\dfrac{1}{2}``,
 # ``12\,\frac{3}{5}`` or ``3\tfrac12``. sympy's parse_latex reads the
 # adjacency as multiplication (3 * 1/2), so these must be intercepted before
-# it sees them. The fullmatch keeps explicit products (``3\cdot\frac{1}{2}``),
+# it sees them. Spacing commands (``\,`` ``\:`` ``\!`` ``\quad``) between
+# the parts, a braced fraction (``12{\frac{3}{5}}``) and wrapping
+# parentheses (``(12\frac{3}{5})``) are the same number and must be read
+# the same way, or a reference in the plain form would no longer match
+# them. The fullmatch keeps explicit products (``3\cdot\frac{1}{2}``),
 # symbolic fractions (``3\frac{x}{2}``) and larger expressions on the
 # parse_latex path with their current meaning.
 _MIXED_NUMBER_RE = re.compile(
-    r"(?P<sign>[+-]?)(?P<whole>\d+)(?:\\,)?\\[dt]?frac"
+    r"(?P<sign>[+-]?)(?P<whole>\d+)(?:\\[,:;!]|\\quad)*\\[dt]?frac"
     r"(?:\{(?P<num_braced>\d+)\}|(?P<num_bare>\d))"
     r"(?:\{(?P<den_braced>\d+)\}|(?P<den_bare>\d))"
 )
@@ -182,6 +186,10 @@ def _parse_mixed_number(s: str) -> sympy.Rational | None:
     """
     if not isinstance(s, str):
         return None
+    # Unwrap parentheses / a braced fraction so those spellings of the
+    # same mixed number are not left on the parse_latex product reading.
+    s = re.sub(r"^(?:\\left)?\((.*?)(?:\\right)?\)$", r"\1", s)
+    s = re.sub(r"\{(\\[dt]?frac\{\d+\}\{\d+\})\}$", r"\1", s)
     match = _MIXED_NUMBER_RE.fullmatch(s)
     if match is None:
         return None
