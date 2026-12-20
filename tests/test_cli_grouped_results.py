@@ -5,12 +5,21 @@ import os
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import pytest
 import yaml
 
 
-def test_cli_prints_group_and_subtask_scores(tmp_path):
+@pytest.fixture
+def datasets_cache():
+    # Datasets embeds the cache path in the lock filename. Using pytest's
+    # nested tmp_path can exceed the Windows path length limit.
+    with TemporaryDirectory() as cache:
+        yield cache
+
+
+def test_cli_prints_group_and_subtask_scores(tmp_path, datasets_cache):
     # DummyLM always emits "lol", so the task scores are 1 and 2/3.
     # Unequal sizes give a sample-weighted score of 3/4 and a simple mean of 5/6.
     tasks = []
@@ -81,13 +90,14 @@ def test_cli_prints_group_and_subtask_scores(tmp_path):
             "HF_HUB_OFFLINE": "1",
             "HF_DATASETS_OFFLINE": "1",
             "HF_HOME": str(tmp_path / "hf"),
-            "HF_DATASETS_CACHE": str(tmp_path / "hf" / "datasets"),
+            "HF_DATASETS_CACHE": datasets_cache,
             "PYTHONIOENCODING": "utf-8",
         },
         capture_output=True,
         encoding="utf-8",
         check=False,
-        timeout=90,
+        # Discovering the built-in YAML tasks can take minutes on Windows.
+        timeout=600 if sys.platform == "win32" else 90,
     )
     assert run.returncode == 0, run.stdout + run.stderr
 
@@ -102,6 +112,7 @@ def test_cli_prints_group_and_subtask_scores(tmp_path):
     task_header, group, single, mixed, group_header, group_summary = rows
     assert task_header == ["Tasks", *columns]
     assert group_header == ["Groups", *columns]
+    assert all(len(row) == len(task_header) for row in rows), run.stdout
     assert [row[0] for row in (group, single, mixed)] == [
         "Regression Group",
         "- Match",
