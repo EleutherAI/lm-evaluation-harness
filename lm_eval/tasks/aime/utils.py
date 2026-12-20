@@ -45,6 +45,9 @@ def is_equiv(str1, str2, verbose=False):
         ss2 = strip_string(str2)
         if verbose:
             print(ss1, ss2)
+        # AIME answers are integers from 000 to 999, often written zero-padded
+        if ss1.isdecimal() and ss2.isdecimal():
+            return int(ss1) == int(ss2)
         return ss1 == ss2
     except Exception:
         return str1 == str2
