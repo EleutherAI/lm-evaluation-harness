@@ -10,7 +10,7 @@ Abstract: https://arxiv.org/pdf/1811.00937.pdf
 CommonsenseQA is a multiple-choice question answering dataset that requires different types of commonsense knowledge to predict the correct answers.
 It contains 12,102 questions with one correct answer and four distractor answers.
 
-Homepage: https://www.tau-nlp.org/commonsenseqa
+Homepage: https://huggingface.co/datasets/tau/commonsense_qa
 
 
 ### Citation
