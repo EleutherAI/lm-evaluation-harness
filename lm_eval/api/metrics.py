@@ -206,7 +206,10 @@ def ece(items, n_bins: int = 10):
     maps a target outside the choices to the -100 sentinel, and a list
     holding no valid index after this screening is excluded, exactly
     as a scalar gold that is not a valid class index is excluded; if
-    no valid items remain, returns NaN.
+    no valid items remain, returns NaN. An empty probability vector,
+    or one holding any nonfinite value, is excluded the same way: softmax over choice
+    scores that are all negative infinity yields NaN probabilities,
+    which have no predicted class or confidence to bin.
 
     Lower is better
     """
@@ -225,7 +228,7 @@ def ece(items, n_bins: int = 10):
     correct = []
     for g, probs in zip(gold, predictions, strict=True):
         probs = np.asarray(probs, dtype=float)
-        if probs.ndim != 1:
+        if probs.ndim != 1 or probs.size == 0 or not np.all(np.isfinite(probs)):
             continue
         num_classes = len(probs)
         pred = int(probs.argmax())

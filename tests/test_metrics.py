@@ -7,6 +7,7 @@ from lm_eval.api.metrics import _bootstrap_internal_no_mp, ece, mean
 from lm_eval.api.registry import get_aggregation
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
+from lm_eval.utils import softmax
 
 
 class MockConfigurableTask(ConfigurableTask):
@@ -205,6 +206,35 @@ def test_ece_nonpositive_bins_rejected_with_no_items():
     # invalid bin count raises even when there is nothing to score.
     with pytest.raises(ValueError, match="n_bins must be positive"):
         ece([], n_bins=0)
+
+
+def test_ece_nonfinite_probabilities_excluded():
+    # Softmax over choice scores that are all negative infinity gives
+    # NaN probabilities, with no predicted class or confidence. The
+    # row is excluded, exactly as an invalid gold row is: alone it
+    # returns NaN rather than a perfect looking 0.0, and beside a
+    # valid row it changes nothing.
+    nan_row = (0, [float("nan"), float("nan")])
+    assert np.isnan(ece([nan_row]))
+    assert ece([(0, [0.8, 0.2]), nan_row]) == pytest.approx(0.2)
+    # Any nonfinite entry excludes the row, not only an all NaN one.
+    assert np.isnan(ece([(0, [float("inf"), 0.0])]))
+    assert np.isnan(ece([(0, [0.8, float("nan")])]))
+    assert np.isnan(ece([(0, [])]))
+    assert np.isnan(ece([(0, [0.8, -float("inf")])]))
+    # The all negative infinity scores reach ece as NaN probabilities.
+    assert np.isnan(ece([(0, softmax([-float("inf"), -float("inf")]))]))
+
+
+def test_ece_one_finite_score_beside_negative_infinity():
+    # A row with one finite choice score and one at negative infinity
+    # has softmax probabilities [1.0, 0.0], which are finite and stay
+    # in the aggregation: prediction 0 at confidence 1.0, correct, so
+    # ECE is 0.0 for a real reason.
+    assert ece([(0, [1.0, 0.0])]) == pytest.approx(0.0)
+    assert ece([(0, softmax([0.0, -float("inf")]))]) == pytest.approx(0.0)
+    items = [(0, [0.8, 0.2]), (0, [1.0, 0.0])]
+    assert ece(items) == pytest.approx(0.1)
 
 
 def test_ece_perfect_calibration():
