@@ -120,7 +120,7 @@ class ONNXRuntimeLM(_ONNXLMBase):
                 feeds[name] = np.zeros(concrete, dtype=dtype)
 
         logits = self.session.run([self._logits_name], feeds)[0]
-        logits = np.asarray(logits, dtype=np.float32)
+        logits = np.asarray(logits)
         if logits.ndim == 3:  # (batch, seq, vocab)
             logits = logits[0]
         elif logits.ndim != 2:
