@@ -2,9 +2,10 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import signal
 import uuid
-from typing import Any, Dict
+from typing import Any
 
 
 # check if jsonschema is installed
@@ -93,7 +94,7 @@ def uuid_check(value):
 
 
 def schema_conform_with_format_checker(
-    instance: Dict[str, Any], schema: Dict[str, Any]
+    instance: dict[str, Any], schema: dict[str, Any]
 ) -> bool:
     """
     Validate a JSON instance against a schema with enhanced format checking.
@@ -109,8 +110,23 @@ def schema_conform_with_format_checker(
     try:
         validator.validate(instance)
     except ValidationError as e:
-        raise ValidationError(e.message)
+        raise ValidationError(e.message) from e
     return True
+
+
+_MARKDOWN_JSON_FENCE_RE = re.compile(
+    r"^```(?:json(?=[ \t\r\n]))?(.*?)\r?\n?```$",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def _strip_markdown_fence(text: str) -> str:
+    """Strip a single outer Markdown code fence (optionally tagged ``json``)."""
+    stripped = text.strip()
+    match = _MARKDOWN_JSON_FENCE_RE.match(stripped)
+    if match:
+        return match.group(1).strip()
+    return stripped
 
 
 def schema_compliance(references: list[str], predictions: list[str]) -> bool:
@@ -125,7 +141,7 @@ def schema_compliance(references: list[str], predictions: list[str]) -> bool:
 
     json_schema = json.loads(reference.strip())
     try:
-        json_obj = json.loads(prediction.strip().strip("```").strip("json"))
+        json_obj = json.loads(_strip_markdown_fence(prediction))
     except json.JSONDecodeError:
         return False
 
@@ -138,7 +154,7 @@ def schema_compliance(references: list[str], predictions: list[str]) -> bool:
         # hanging the evaluation forever.
         eval_logger.error(f"Error: {e}; treating as non-compliant")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         eval_logger.error(f"Error: {e}")
         return False
 
@@ -151,7 +167,7 @@ def json_validity(references: list[str], predictions: list[str]) -> bool:
     )
     prediction = predictions[0]  # Since predictions is a list of lists
     try:
-        json.loads(prediction.strip().strip("```").strip("json").strip())
+        json.loads(_strip_markdown_fence(prediction))
     except json.JSONDecodeError:
         return False
     return True

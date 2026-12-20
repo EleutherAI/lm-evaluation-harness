@@ -98,4 +98,5 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
+* v0.3: Replace `.strip("```").strip("json")` with outer Markdown code-fence stripping in `metrics.py`, fixing valid `null` and ```` ```JSON ```` / ```` ```Json ```` fenced outputs and rejecting unclosed fences or stray `j`/`s`/`o`/`n` characters. Affects all three variants.
 * v0.2 (2026-10-07, PR #4371): `doc_to_text` is now double-quoted, so the prompt contains real line breaks instead of literal `\n` characters. Affects all three variants. Rerun v0.1 baselines before comparing scores with v0.2.
