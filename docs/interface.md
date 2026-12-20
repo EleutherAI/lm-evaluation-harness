@@ -10,7 +10,7 @@ The `lm-eval` CLI is organized into subcommands:
 |---------|-------------|
 | `lm-eval run` | Run evaluations on language models |
 | `lm-eval ls` | List available tasks, groups, subtasks, or tags |
-| `lm-eval validate` | Validate task configurations |
+| `lm-eval validate` | Check task, group, and tag names |
 
 Run the library via the `lm-eval` entrypoint or `python -m lm_eval`.
 
@@ -242,7 +242,7 @@ lm-eval ls tasks --include_path /path/to/external/tasks
 
 ## `lm-eval validate`
 
-Validate task configurations before running evaluations.
+Check whether the requested task, group, or tag names appear in the task index.
 
 ```bash
 lm-eval validate --tasks <task1,task2> [--include_path DIR]
@@ -257,15 +257,9 @@ lm-eval validate --tasks <task1,task2> [--include_path DIR]
 
 ### Validation Checks
 
-The validate command performs:
+If any names are missing, the command lists them and exits with status 1. Use `lm-eval ls tasks` to see the available names. For external tasks, pass the same `--include_path` to both commands.
 
-- **Task existence**: Verifies all specified tasks are available
-- **Configuration syntax**: Checks YAML/JSON configuration files
-- **Dataset access**: Validates dataset paths and configurations
-- **Required fields**: Ensures all mandatory task parameters are present
-- **Metric definitions**: Verifies metric functions and aggregation methods
-- **Filter pipelines**: Validates filter chains and their parameters
-- **Template rendering**: Tests prompt templates with sample data
+A successful check only confirms that the names were found. It does not verify dataset access, run metrics or filters, or render prompt templates.
 
 ### Examples
 

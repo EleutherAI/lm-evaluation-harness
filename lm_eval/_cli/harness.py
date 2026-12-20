@@ -22,7 +22,7 @@ class HarnessCLI:
                   # List available tasks
                   lm-eval ls tasks
 
-                  # Validate task configurations
+                  # Check task names
                   lm-eval validate --tasks hellaswag,arc_easy
 
                 legacy compatibility:
