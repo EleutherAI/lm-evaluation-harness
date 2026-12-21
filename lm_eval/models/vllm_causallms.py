@@ -685,6 +685,12 @@ class VLLM(TemplateLM):
             inputs = []
             ctxlens = []
             for _, context_enc, continuation_enc in chunk:
+                if len(continuation_enc) >= max_cxt_len:
+                    raise ValueError(
+                        f"Cannot score {len(continuation_enc)} continuation tokens with "
+                        f"max_length={self.max_length}. One context token and one "
+                        "generation token must also fit."
+                    )
                 if (full_length := len(context_enc + continuation_enc)) > max_cxt_len:
                     eval_logger.warning(
                         "Context length %s exceeds max length (%s). Truncating context.",
