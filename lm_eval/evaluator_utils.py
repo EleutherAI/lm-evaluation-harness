@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import pathlib
 import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from typing_extensions import TypedDict
+from typing_extensions import NotRequired, TypedDict
 
 from lm_eval.api.metrics import (
     mean,
@@ -19,11 +20,33 @@ from lm_eval.utils import positional_deprecated
 
 if TYPE_CHECKING:
     from lm_eval.api.group import Group
+    from lm_eval.api.instance import Instance
     from lm_eval.api.task import Task
     from lm_eval.tasks import TaskManager
 
 
 eval_logger = logging.getLogger(__name__)
+
+# Fraction of a generative task's documents that must look unusable before the
+# run says so. A handful of refusals or format misses is ordinary; a third of
+# the task returning nothing is a broken measurement.
+_GENERATION_HEALTH_THRESHOLD = 0.10
+
+# The default `fallback` of RegexFilter and friends. A filtered response equal
+# to one of these means no answer was found, which the harness then scores as
+# incorrect.
+_UNPARSED_MARKERS = frozenset({"[invalid]", "[invalid!]"})
+
+
+def _none_answer_placeholder() -> str:
+    """The placeholder `api_models` substitutes for a null completion.
+
+    Read at call time, not import time: it is configurable, and a value set
+    after this module is imported would otherwise be ignored. Read rather
+    than imported from `lm_eval.models` because this module sits below the
+    model layer and the import would pull every API backend in.
+    """
+    return os.environ.get("LMEVAL_MODEL_NONE_ANSWER_PLACEHOLDER", "")
 
 
 class ResultAcc(TypedDict):
@@ -32,6 +55,8 @@ class ResultAcc(TypedDict):
     task: Task
     raw_metrics: dict[tuple[str, str], list[Any]]
     logged_samples: list[Any]
+    # Present only for generate_until tasks; see assess_generation_health.
+    generation_health: NotRequired[GenerationHealth]
 
 
 def print_writeout(task: Task) -> None:
@@ -538,3 +563,230 @@ def _handle_back_comp(
                 tasks[key] = value
 
     return groups, tasks
+
+
+def _usable_budget(value: object) -> int | None:
+    """A generation budget we are willing to quote, or None.
+
+    Validated before use rather than after. The previous version added
+    whatever `gen_kwargs` held straight into a set, which raises TypeError on
+    an unhashable list or dict and would abort the evaluation from inside a
+    diagnostic. `bool` is rejected explicitly because it passes
+    `isinstance(x, int)`.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value > 0 else None
+
+
+def _is_blank(response: object, placeholder: str = "") -> bool:
+    """Whether a response carries no text at all."""
+    if not isinstance(response, str):
+        return True
+    stripped = response.strip()
+    return not stripped or stripped == placeholder.strip()
+
+
+def _looks_unextracted(value: object) -> bool:
+    """Whether a filtered value looks like no answer was found.
+
+    Only strings are judged. A task may filter to a number, a list, or some
+    custom object, and this makes no claim about those -- guessing at an
+    unknown type is how a diagnostic starts inventing findings.
+    """
+    if not isinstance(value, str):
+        return False
+    stripped = value.strip()
+    return not stripped or stripped in _UNPARSED_MARKERS
+
+
+@dataclass
+class GenerationHealth:
+    """What a generative task's output looked like, without interpreting it.
+
+    Requests, generations and documents are three different denominators. The
+    evaluator groups instances by `doc_id` and scores a document from all of
+    its requests at once, so a task with several requests per document has
+    more requests than documents, and a task with `repeats > 1` has more
+    generations than requests.
+    """
+
+    requests: int = 0
+    generations: int = 0
+    missing: int = 0
+    blank_generations: int = 0
+    blank_requests: int = 0
+    documents: int = 0
+    blank_documents: int = 0
+    unparsed: dict[str, int] = field(default_factory=dict)
+    filtered: dict[str, int] = field(default_factory=dict)
+    budgets: tuple[int, ...] = ()
+    budget_unknown: bool = False
+
+    def merge(self, other: GenerationHealth) -> GenerationHealth:
+        """Combine counts from another shard. Used to reduce a gather."""
+        merged = GenerationHealth(
+            requests=self.requests + other.requests,
+            generations=self.generations + other.generations,
+            missing=self.missing + other.missing,
+            blank_generations=self.blank_generations + other.blank_generations,
+            blank_requests=self.blank_requests + other.blank_requests,
+            documents=self.documents + other.documents,
+            blank_documents=self.blank_documents + other.blank_documents,
+            budgets=tuple(sorted(set(self.budgets) | set(other.budgets))),
+            budget_unknown=self.budget_unknown or other.budget_unknown,
+        )
+        for source in (self.unparsed, other.unparsed):
+            for name, count in source.items():
+                merged.unparsed[name] = merged.unparsed.get(name, 0) + count
+        for source in (self.filtered, other.filtered):
+            for name, count in source.items():
+                merged.filtered[name] = merged.filtered.get(name, 0) + count
+        return merged
+
+    @property
+    def budget(self) -> int | None:
+        """The single budget in force, or None if it varied or is unknown."""
+        if self.budget_unknown or len(self.budgets) != 1:
+            return None
+        return self.budgets[0]
+
+    @property
+    def blank_document_rate(self) -> float:
+        return self.blank_documents / self.documents if self.documents else 0.0
+
+    @property
+    def blank_generation_rate(self) -> float:
+        return self.blank_generations / self.generations if self.generations else 0.0
+
+    @property
+    def worst_unparsed(self) -> tuple[str | None, float]:
+        """The filter that extracted nothing most often, by its own count."""
+        best: tuple[str | None, float] = (None, 0.0)
+        for name, count in sorted(self.unparsed.items()):
+            denominator = self.filtered.get(name, 0)
+            if not denominator:
+                continue
+            rate = count / denominator
+            if rate > best[1]:
+                best = (name, rate)
+        return best
+
+    def observation(self, task_name: str, world_size: int = 1) -> str | None:
+        """What was observed, and what could cause it. Or None if unremarkable.
+
+        Deliberately makes no claim about the score. Whether a blank
+        generation counts as incorrect is decided by the task's own
+        `process_results` and by whichever filter ran, neither of which is
+        visible from here.
+        """
+        budget = (
+            f" max_gen_toks was {self.budget} for this task."
+            if self.budget is not None
+            else ""
+        )
+        scope = f" Across {world_size} ranks." if world_size > 1 else ""
+        causes = (
+            " Common causes are a generation budget consumed before the answer"
+            " (likely if the model emits a long chain of thought, since"
+            " reasoning tokens count toward it), a stop sequence matching"
+            " immediately, a refusal, or a provider returning no content."
+        )
+
+        if self.missing >= max(1, int(0.10 * self.requests)):
+            return (
+                f"{task_name}: {self.missing}/{self.requests} requests have no"
+                f" recorded response at all. Results for this task may be"
+                f" incomplete.{scope}"
+            )
+        if self.blank_document_rate >= _GENERATION_HEALTH_THRESHOLD:
+            sampled = (
+                f" {self.blank_generations}/{self.generations} individual"
+                f" generations were empty."
+                if self.generations > self.documents
+                else ""
+            )
+            return (
+                f"{task_name}: {self.blank_documents}/{self.documents}"
+                f" ({self.blank_document_rate:.0%}) documents produced no text"
+                f" in any of their requests.{sampled}{budget}{causes} How this"
+                f" affects the reported metric depends on this task's filters"
+                f" and scoring.{scope}"
+            )
+        if self.blank_generation_rate >= _GENERATION_HEALTH_THRESHOLD:
+            return (
+                f"{task_name}: {self.blank_generations}/{self.generations}"
+                f" ({self.blank_generation_rate:.0%}) generations were empty,"
+                f" across {self.documents} documents sampled more than"
+                f" once.{budget}{causes}{scope}"
+            )
+        filter_name, rate = self.worst_unparsed
+        if rate >= _GENERATION_HEALTH_THRESHOLD:
+            return (
+                f"{task_name}: the {filter_name!r} filter extracted no answer"
+                f" from {self.unparsed[filter_name]}/"
+                f"{self.filtered[filter_name]} ({rate:.0%}) responses."
+                f"{budget} That is either output the filter does not match, or"
+                f" generations cut off before the answer.{scope}"
+            )
+        return None
+
+
+def assess_generation_health(instances: list[Instance]) -> GenerationHealth:
+    """Describe a generative task's output. Counts only; no interpretation.
+
+    Padding clones are excluded by honouring `repeats`: the evaluator appends
+    one response per cloned request, and pads the final request to even out
+    ranks, so responses beyond `repeats` are padding rather than data.
+    """
+    health = GenerationHealth()
+    placeholder = _none_answer_placeholder()
+    by_doc: dict[object, list[bool]] = {}
+    budgets: set[int] = set()
+    unknown_budget = False
+
+    for instance in instances:
+        health.requests += 1
+
+        gen_kwargs = None
+        arguments = instance.arguments
+        if isinstance(arguments, tuple) and len(arguments) > 1:
+            gen_kwargs = arguments[1]
+        if isinstance(gen_kwargs, dict) and "max_gen_toks" in gen_kwargs:
+            usable = _usable_budget(gen_kwargs["max_gen_toks"])
+            if usable is None:
+                unknown_budget = True
+            else:
+                budgets.add(usable)
+        else:
+            unknown_budget = True
+
+        responses = instance.resps or []
+        if instance.repeats:
+            responses = responses[: instance.repeats]
+        if not responses:
+            health.missing += 1
+            by_doc.setdefault(instance.doc_id, []).append(False)
+            continue
+
+        health.generations += len(responses)
+        blanks = sum(1 for r in responses if _is_blank(r, placeholder))
+        health.blank_generations += blanks
+        request_blank = blanks == len(responses)
+        if request_blank:
+            health.blank_requests += 1
+        by_doc.setdefault(instance.doc_id, []).append(request_blank)
+
+        for name, filtered in (instance.filtered_resps or {}).items():
+            health.filtered[name] = health.filtered.get(name, 0) + 1
+            values = (
+                list(filtered) if isinstance(filtered, (list, tuple)) else [filtered]
+            )
+            if values and all(_looks_unextracted(v) for v in values):
+                health.unparsed[name] = health.unparsed.get(name, 0) + 1
+
+    health.documents = len(by_doc)
+    health.blank_documents = sum(1 for flags in by_doc.values() if flags and all(flags))
+    health.budgets = tuple(sorted(budgets))
+    health.budget_unknown = unknown_budget
+    return health
