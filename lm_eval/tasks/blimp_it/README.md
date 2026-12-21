@@ -1,24 +1,3 @@
----
-language:
-- it
-license: cc-by-sa-4.0
-task_categories:
-- text-classification
-- text-ranking
-- question-answering
-pretty_name: BLiMP-IT
-size_categories:
-- 10K<n<100K
-tags:
-- linguistics
-- syntax
-- morphology
-- acceptability
-- minimal-pairs
-- language-model-evaluation
-- italian
----
-
 # BLiMP-IT
 
 # Paper
@@ -332,7 +311,7 @@ CC BY-SA 4.0
 * `blimp_it_pronouns`: personal pronouns, clitics and reflexives (8 paradigms).
 * `blimp_it_non_local_dependencies`: filler-gap dependencies, islands, across-the-board movement, parasitic gaps and question formation/comprehension (40 paradigms).
 
-Aggregation is an unweighted mean at both levels, following the convention of the original `blimp` task. Paradigm sizes range from 4 to 344 pairs, so size-weighted aggregation would be dominated by a handful of the larger non-local-dependency conditions.
+Aggregation differs by level. Each macro-phenomenon group is a size-weighted mean over its paradigms (`weight_by_size: true`), so every minimal pair in the group counts equally; paradigm sizes range from 4 to 344 pairs, so the larger paradigms carry more weight within their group. The top-level `blimp_it` score is then an unweighted mean of the four group scores, so each macro-phenomenon counts equally regardless of its size.
 
 #### Tasks
 
