@@ -2,6 +2,8 @@ import hashlib
 import logging
 import os
 import re
+import tempfile
+from contextlib import suppress
 
 import dill
 
@@ -70,8 +72,18 @@ def save_to_cache(file_name, obj):
     file_path = _cache_file_path(file_name)
 
     eval_logger.debug("Saving %s to cache...", file_path)
-    with open(file_path, "wb") as file:
-        file.write(dill.dumps(obj))
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", prefix=".requests-", suffix=".tmp", dir=PATH, delete=False
+        ) as file:
+            temporary_path = file.name
+            file.write(dill.dumps(obj))
+        os.replace(temporary_path, file_path)
+    finally:
+        if temporary_path is not None:
+            with suppress(FileNotFoundError):
+                os.unlink(temporary_path)
 
 
 # NOTE the "key" param is to allow for flexibility
