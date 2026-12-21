@@ -1,6 +1,8 @@
 import unittest.mock as mock
 
-from lm_eval.api.metrics import _bootstrap_internal_no_mp, mean
+import pytest
+
+from lm_eval.api.metrics import _bootstrap_internal_no_mp, exact_match_fn, mean
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
 
@@ -212,6 +214,30 @@ def test_dict_metric_uses_custom_aggregation():
     assert agg_metrics["pass@1,none"] == 3.0
     # sum([0.5, 0.5, 0.5]) = 1.5; if broken: 0.5
     assert agg_metrics["pass@3,none"] == 1.5
+
+
+@pytest.mark.parametrize(
+    "predictions, references",
+    [
+        (["2"], ["2", "2"]),
+        (["2", "3"], ["2"]),
+        ([["2"], ["3"]], ["2", "3"]),
+    ],
+)
+def test_exact_match_rejects_broadcasting(predictions, references):
+    with pytest.raises(ValueError, match="same shape"):
+        exact_match_fn(predictions=predictions, references=references)
+
+
+@pytest.mark.parametrize("patterns, expected", [(None, 0.5), ([], 0.5), ([r"\."], 1.0)])
+def test_exact_match_pairs_predictions_with_references(patterns, expected):
+    scores = exact_match_fn(
+        predictions=["a", "b."],
+        references=["A", "b"],
+        ignore_case=True,
+        regexes_to_ignore=patterns,
+    )
+    assert scores["exact_match"] == expected
 
 
 def test_chrf_uses_zero_word_order():
