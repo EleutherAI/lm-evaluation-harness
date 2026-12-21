@@ -4,6 +4,25 @@ from lm_eval.api.filter import Filter
 from lm_eval.api.registry import register_filter
 
 
+@register_filter("normalize_number_grouping_spaces")
+class NumberGroupingSpaceFilter(Filter):
+    """Remove non-breaking thousands separators from grouped ASCII integers."""
+
+    grouped_number = re.compile(
+        r"(?<![0-9])[0-9]{1,3}(?:[\u00a0\u202f][0-9]{3})+(?![0-9])"
+    )
+
+    def apply(self, resps, docs):
+        def normalize(response):
+            if not isinstance(response, str):
+                return response
+            return self.grouped_number.sub(
+                lambda match: "".join(match.group().split()), response
+            )
+
+        return [[normalize(response) for response in responses] for responses in resps]
+
+
 @register_filter("lowercase")
 class LowercaseFilter(Filter):
     def __init__(self) -> None:
