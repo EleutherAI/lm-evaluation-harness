@@ -5,9 +5,6 @@ import re
 import numpy as np
 
 
-random.seed(42)
-
-
 # source for prompt fstrings: https://github.com/MMMU-Benchmark/MMMU/blob/7787d60648c82a9d40acd656fa541a6c74f58995/eval/configs/llava1.5.yaml#L3
 MULTI_CHOICE_EXAMPLE_FORMAT = """{}
 
@@ -80,10 +77,15 @@ def process_results(doc, results):
         option_letters = ["A", "B", "C", "D", "E", "F", "G", "H", "I"]
 
         all_choices = option_letters[: len(option_strs)]
-        index2ans = {index: ans for index, ans in zip(option_letters, option_strs)}
+        index2ans = {
+            index: ans for index, ans in zip(option_letters, option_strs, strict=False)
+        }
 
         pred = parse_multi_choice_response(results[0], all_choices, index2ans)
-        # print(pred, all_choices, index2ans)
+        if pred is None:
+            # Keep the benchmark's random guess stable across shards and retries.
+            seed = doc.get("id") or doc.get("question") or 42
+            pred = random.Random(seed).choice(all_choices)
         is_correct = eval_multi_choice(doc["answer"], pred)
     else:
         # freeform response handling
@@ -105,7 +107,7 @@ def process_results(doc, results):
 def parse_multi_choice_response(response, all_choices, index2ans):
     """
     Parse the prediction from the generated response.
-    Return the predicted index e.g., A, B, C, D.
+    Return the predicted label (A, B, C, D, etc.) or None if no option matches.
     """
     for char in [",", ".", "!", "?", ";", ":", "'"]:
         response = response.strip(char)
@@ -131,9 +133,9 @@ def parse_multi_choice_response(response, all_choices, index2ans):
                 candidates.append(index)
                 index_ans = False  # it's content ans.
 
-    if len(candidates) == 0:  # still not get answer, randomly choose one.
-        pred_index = random.choice(all_choices)
-    elif len(candidates) > 1:
+    if not candidates:
+        return None
+    if len(candidates) > 1:
         start_indexes = []
         if index_ans:
             if ans_with_brack:
@@ -258,19 +260,17 @@ def parse_open_response(response):
                             shortest_key_response = resp.split(indicator)[-1].strip()
                     # key_responses.append(resp.split(indicator)[1].strip())
 
-            if shortest_key_response:
-                # and it's not trivial
-                if shortest_key_response.strip() not in [
-                    ":",
-                    ",",
-                    ".",
-                    "!",
-                    "?",
-                    ";",
-                    ":",
-                    "'",
-                ]:
-                    key_responses.append(shortest_key_response)
+            if shortest_key_response and shortest_key_response.strip() not in [
+                ":",
+                ",",
+                ".",
+                "!",
+                "?",
+                ";",
+                ":",
+                "'",
+            ]:
+                key_responses.append(shortest_key_response)
         if len(key_responses) == 0:  # did not found any
             return [response]
         return key_responses
