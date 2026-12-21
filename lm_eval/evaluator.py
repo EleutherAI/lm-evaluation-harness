@@ -51,6 +51,63 @@ if TYPE_CHECKING:
 eval_logger = logging.getLogger(__name__)
 
 
+def _get_preinitialized_lm_attr(lm: LM, attr: str) -> Any:
+    """Safely read an optional attribute or property from an LM instance."""
+    try:
+        return getattr(lm, attr)
+    except (AttributeError, NotImplementedError):
+        return None
+
+
+def _warn_ignored_preinitialized_model_args(
+    lm: LM,
+    *,
+    model_args: str | dict[str, str | int | float] | None,
+    batch_size: int | str | None,
+    max_batch_size: int | None,
+    device: str | None,
+) -> None:
+    """Warn when model-initialization kwargs are passed with a pre-initialized LM."""
+    ignored: list[tuple[str, Any]] = []
+    if model_args:
+        ignored.append(("model_args", model_args))
+    if batch_size is not None:
+        ignored.append(("batch_size", batch_size))
+    if max_batch_size is not None:
+        ignored.append(("max_batch_size", max_batch_size))
+    if device is not None:
+        ignored.append(("device", device))
+
+    if not ignored:
+        return
+
+    ignored_names = {name for name, _ in ignored}
+    ignored_str = ", ".join(f"{name}={value!r}" for name, value in ignored)
+    current: list[str] = []
+    for attr in ("batch_size", "max_batch_size", "device"):
+        if attr in ignored_names:
+            val = _get_preinitialized_lm_attr(lm, attr)
+            if val is not None:
+                display = str(val) if attr == "device" else val
+                current.append(f"{attr}={display!r}")
+
+    current_hint = (
+        f" (the model is currently configured with {', '.join(current)})"
+        if current
+        else ""
+    )
+    model_cls = type(lm).__name__
+    eval_logger.warning(
+        "Ignoring %s passed to simple_evaluate() because `model` is already an "
+        "initialized %s instance%s. Pass these arguments when initializing %s(...) "
+        "instead, or pass a model name string to simple_evaluate().",
+        ignored_str,
+        model_cls,
+        current_hint,
+        model_cls,
+    )
+
+
 @positional_deprecated
 def simple_evaluate(
     model: str | LM,
@@ -97,11 +154,12 @@ def simple_evaluate(
             Task objects will be taken to have name task.EVAL_HARNESS_NAME if defined
             and type(task).__name__ otherwise.
         num_fewshot (int): Number of examples in few-shot context.
-        batch_size (int | str | None): Batch size for model.
+        batch_size (int | str | None): Batch size for model. Ignored if ``model``
+            argument is an ``LM`` object (configure on the ``LM`` instance instead).
         max_batch_size (int | None): Maximal batch size to try with automatic
-            batch size detection.
+            batch size detection. Ignored if ``model`` argument is an ``LM`` object.
         device (str | None): PyTorch device (e.g. "cpu" or "cuda:0") for running
-            models.
+            models. Ignored if ``model`` argument is an ``LM`` object.
         use_cache (str | None): A path to a sqlite db file for caching model
             responses. `None` if not caching.
         cache_requests (bool): Speed up evaluation by caching the building of
@@ -269,6 +327,13 @@ def simple_evaluate(
             )
         eval_logger.info("Using pre-initialized model")
         lm = model
+        _warn_ignored_preinitialized_model_args(
+            lm,
+            model_args=model_args,
+            batch_size=batch_size,
+            max_batch_size=max_batch_size,
+            device=device,
+        )
 
     # Under TP launchers (torchrun) every rank reports lm.rank==0; fall back to
     # LOCAL_RANK so each process gets its own cache db and only LOCAL_RANK==0
@@ -398,14 +463,22 @@ def simple_evaluate(
         # add more detailed model info if available
         if hasattr(lm, "get_model_info"):
             results["config"].update(lm.get_model_info())  # type: ignore
+        if isinstance(model, str):
+            config_batch_size = batch_size
+            config_device = device
+        else:
+            config_batch_size = _get_preinitialized_lm_attr(model, "batch_size")
+            model_device = _get_preinitialized_lm_attr(model, "device")
+            config_device = str(model_device) if model_device is not None else None
+
         # add info about execution
         results["config"].update(
             {
-                "batch_size": batch_size,
+                "batch_size": config_batch_size,
                 "batch_sizes": (
                     list(lm.batch_sizes.values()) if hasattr(lm, "batch_sizes") else []  # type: ignore
                 ),
-                "device": device,
+                "device": config_device,
                 "use_cache": use_cache,
                 "limit": limit,
                 "bootstrap_iters": bootstrap_iters,

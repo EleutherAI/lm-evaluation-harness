@@ -67,6 +67,8 @@ results = lm_eval.simple_evaluate(
 )
 ```
 
+> **Note:** When passing a pre-initialized `LM` instance to `simple_evaluate()`, model initialization parameters (`model_args`, `batch_size`, `max_batch_size`, and `device`) are ignored. Configure them on the `LM` instance (e.g., `HFLM(..., batch_size=16)`) before calling `simple_evaluate()`.
+
 ### With External Tasks
 
 ```python
