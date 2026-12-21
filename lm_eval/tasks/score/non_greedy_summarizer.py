@@ -24,6 +24,7 @@ import pandas as pd
 
 from lm_eval.tasks._yaml_loader import load_yaml
 from lm_eval.tasks.score.math.math_grader import math_equal
+from lm_eval.tasks.score.mmlu_pro.utils_mmlu_pro import non_greedy_macro_accuracy
 from lm_eval.utils import handle_non_serializable, make_table
 
 
@@ -48,7 +49,8 @@ def load_json_logs(file_paths, subtasks):
     _search_key = None
     for i in range(len(file_paths)):
         file_path = file_paths[i]
-        with open(file_path) as f:
+        start = len(per_seed_df["question_id"])
+        with open(file_path, encoding="utf-8") as f:
             for line in f:
                 datapoint = json.loads(line)
                 if _search_key is None:
@@ -63,6 +65,8 @@ def load_json_logs(file_paths, subtasks):
                 per_seed_df["final_answer_seed_"].append(final_answer)
                 per_seed_df["gt"].append(gt)
                 per_seed_df["category"].append(category)
+        if len(per_seed_df["question_id"]) == start:
+            raise ValueError(f"Empty sample log: {file_path}")
     df = pd.DataFrame(per_seed_df)
     return df
 
@@ -212,16 +216,30 @@ def main():
                 "Invalid dataset name. only agieval, mmlu_pro and math are supported."
             )
 
-        df = load_json_logs(file_paths, subtasks)
-
-        # merge all dfs by question_id, category and gt
-        if seed == 1:
-            df_all = df
-            df_all[f"final_answer_seed_{seed}"] = df["final_answer_seed_"]
-        else:
-            df_all = df_all.merge(
-                df, on=["question_id", "category"], suffixes=("", seed)
+        # Question IDs can repeat across subtasks. An inner join would silently
+        # drop missing questions or multiply duplicate rows across seeds.
+        df = load_json_logs(file_paths, subtasks).set_index(["category", "question_id"])
+        if not df.index.is_unique:
+            duplicate = df.index[df.index.duplicated()][0]
+            raise ValueError(
+                f"Duplicate (category, question_id) in seed {seed}: {duplicate}"
             )
+
+        if seed == 1:
+            df_all = df[["gt"]].copy()
+        else:
+            missing = df_all.index.difference(df.index)
+            unexpected = df.index.difference(df_all.index)
+            if len(missing) or len(unexpected):
+                raise ValueError(
+                    f"Seed {seed} differs from seed 1: {len(missing)} missing "
+                    f"and {len(unexpected)} unexpected questions."
+                )
+            df = df.reindex(df_all.index)
+            if not df["gt"].equals(df_all["gt"]):
+                raise ValueError(f"Seed {seed} has different ground truth from seed 1.")
+
+        df_all[f"final_answer_seed_{seed}"] = df["final_answer_seed_"]
 
     responses = df_all[
         [f"final_answer_seed_{seed}" for seed in range(1, N_SEEDS + 1)]
@@ -259,11 +277,17 @@ def main():
             }
         )
 
+        df_all = df_all.reset_index()
         for seed in range(1, N_SEEDS + 1):
-            df_all[f"accuracy_seed_{seed}"] = (
-                df_all[f"final_answer_seed_{seed}"] == df_all["gt"]
-            )
-            accuracy = df_all[f"accuracy_seed_{seed}"].mean()
+            answer = f"final_answer_seed_{seed}"
+            if args.dataset == "mmlu_pro":
+                # Match the task's subject weighting and rounding.
+                rows = df_all[["question_id", answer, "gt", "category"]]
+                accuracy = non_greedy_macro_accuracy(
+                    list(rows.itertuples(index=False, name=None))
+                )
+            else:
+                accuracy = (df_all[answer] == df_all["gt"]).mean()
             results[f"seed_{seed}_accuracy,none"] = accuracy
             results[f"seed_{seed}_accuracy_stderr,none"] = "N/A"
 

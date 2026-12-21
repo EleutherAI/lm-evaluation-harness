@@ -120,21 +120,53 @@ def test_native_prompt_task_keeps_consistency_and_accuracy():
         assert aggregate[f"{prompt}_macro_accuracy,none"] == expected
 
 
-def test_non_greedy_summary_keeps_persisted_consistency(tmp_path, monkeypatch):
-    responses = [["A", "A", "B", "B", "A"], ["C"] * 5]
-    for seed in range(1, 6):
-        directory = tmp_path / f"seed_{seed}" / "model"
-        directory.mkdir(parents=True)
-        records = [
-            {"non_greedy_macro_accuracy": [index, row[seed - 1], "A", "test"]}
-            for index, row in enumerate(responses)
-        ]
-        path = directory / "samples_score_non_greedy_robustness_mmlu_pro_test.jsonl"
-        path.write_text("\n".join(json.dumps(record) for record in records))
+def _write_seed_log(tmp_path, seed, rows):
+    directory = tmp_path / f"seed_{seed}" / "model"
+    directory.mkdir(parents=True)
+    path = directory / "samples_score_non_greedy_robustness_mmlu_pro_test.jsonl"
+    path.write_text(
+        "\n".join(json.dumps({"non_greedy_macro_accuracy": row}) for row in rows),
+        encoding="utf-8",
+    )
+
+
+def _run_summary(tmp_path, monkeypatch):
     monkeypatch.setattr(
         sys, "argv", ["summarizer", "--log_dir", str(tmp_path), "--dataset", "mmlu_pro"]
     )
     non_greedy_summarizer.main()
+
+
+@pytest.mark.parametrize(
+    ("rows", "error"),
+    [
+        ([], "Empty"),
+        ([(0, "A", "A", "test")], "missing"),
+        ([(0, "A", "A", "test"), (0, "A", "A", "test")], "Duplicate"),
+        ([(0, "A", "A", "test"), (2, "C", "A", "test")], "unexpected"),
+        ([(0, "A", "A", "test"), (1, "C", "B", "test")], "ground truth"),
+    ],
+)
+def test_non_greedy_rejects_incompatible_seed_logs(tmp_path, monkeypatch, rows, error):
+    baseline = [(0, "A", "A", "test"), (1, "C", "A", "test")]
+    for seed in range(1, 6):
+        _write_seed_log(tmp_path, seed, rows if seed == 3 else baseline)
+
+    with pytest.raises(ValueError, match=error):
+        _run_summary(tmp_path, monkeypatch)
+    assert not list(tmp_path.glob("mmlu_pro_results_*.json"))
+
+
+@pytest.mark.parametrize("keys", [[(0, "test"), (1, "test")], [(0, "a"), (0, "b")]])
+def test_non_greedy_summary_keeps_persisted_consistency(tmp_path, monkeypatch, keys):
+    responses = [["A", "A", "B", "B", "A"], ["C"] * 5]
+    for seed in range(1, 6):
+        rows = [
+            (question_id, row[seed - 1], "A", category)
+            for (question_id, category), row in zip(keys, responses, strict=True)
+        ]
+        _write_seed_log(tmp_path, seed, rows if seed % 2 else rows[::-1])
+    _run_summary(tmp_path, monkeypatch)
     [output] = tmp_path.glob("mmlu_pro_results_*.json")
     metrics = json.loads(output.read_text())["results"][
         "score_non_greedy_robustness_mmlu_pro"
@@ -154,3 +186,24 @@ def test_non_greedy_summary_keeps_persisted_consistency(tmp_path, monkeypatch):
 )
 def test_math_consistency_still_uses_numeric_equivalence(function):
     assert function([["0.5", "0.50", "2"], ["3.0", "3"]]) == 0.5
+
+
+def test_mmlu_pro_summary_matches_task_macro_accuracy(tmp_path, monkeypatch):
+    task_path = (
+        Path(__file__).parents[1]
+        / "lm_eval/tasks/score/mmlu_pro/score_non_greedy_robustness_mmlu_pro.yaml"
+    )
+    aggregate = load_yaml(task_path)["metric_list"][0]["aggregation"]
+    rows = [(0, "A", "A", "law"), (1, "A", "A", "law"), (2, "B", "A", "math")]
+    for seed in range(1, 6):
+        _write_seed_log(tmp_path, seed, rows)
+
+    _run_summary(tmp_path, monkeypatch)
+    [output] = tmp_path.glob("mmlu_pro_results_*.json")
+    metrics = json.loads(output.read_text())["results"][
+        "score_non_greedy_robustness_mmlu_pro"
+    ]
+    assert aggregate(rows) == 0.5
+    for seed in range(1, 6):
+        assert metrics[f"seed_{seed}_accuracy,none"] == aggregate(rows)
+    assert metrics["consistency_rate,none"] == 1.0
