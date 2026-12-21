@@ -1,5 +1,12 @@
 import re
 import string
+from decimal import Decimal, InvalidOperation
+
+
+# Keep signs, thousands separators, decimal places and exponents with their number.
+_NUMBER = re.compile(
+    r"(?:(?<![\d.])[+-])?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
+)
 
 
 # adapted from https://github.com/mistralai/mistral-evals/blob/main/eval/tasks/chartqa.py
@@ -202,21 +209,13 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
         # Fallback: check if reference answer appears anywhere in the model answer.
         for ref in reference_answer:
             try:
-                # Try to parse as a float
-                number = float(ref)
-
-                # Revert to int if it is actually an int.
-                if int(number) == number:
-                    number = int(number)
-                # Check if the number is in the model answer with commas (e.g. 1,000)
-                if format(number, ",") in model_answer:
+                number = Decimal(ref)
+                if any(
+                    Decimal(token.replace(",", "")) == number
+                    for token in _NUMBER.findall(model_answer)
+                ):
                     return 1.0
-                # Check if the number is in the model answer without commas (e.g. 1000)
-                elif str(number) in model_answer:
-                    return 1.0
-                elif str(number) + "%" in model_answer:
-                    return 1.0
-            except ValueError:
+            except InvalidOperation:
                 # Reference answer was a text string. We search for typical patterns
                 # in the model answer. Note that directly searching for the reference
                 # is not a good idea for letter-option choice questions, hence we look
@@ -233,7 +232,7 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
                             f"\n\n{ref}",
                         ]
                     )
-                if any([c.lower() in model_answer for c in candidates]):
+                if any(c.lower() in model_answer for c in candidates):
                     return 1.0
 
         return 0
