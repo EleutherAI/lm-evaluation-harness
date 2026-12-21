@@ -52,6 +52,25 @@ def load_dataset(**kwargs):
     return {qa_split: dataset}
 
 
+def _score_label(
+    doc: dict, results: list[str], labels: tuple[str, ...]
+) -> dict[str, float]:
+    """Require a single answer label, following BABILong's compare_answers."""
+    # https://github.com/booydar/babilong/blob/7a6efee29f5cac03c3c410e6799c80fd2ffe3610/babilong/metrics.py
+    answer = re.split(r"\.|<context>|<example>", results[0].lower(), maxsplit=1)[0]
+    question = doc["question"].lower()
+    predicted = {label for label in labels if label in answer and label not in question}
+    return {"acc": float(predicted == {doc["target"].strip().lower()})}
+
+
+def process_results_yes_no(doc: dict, results: list[str]) -> dict[str, float]:
+    return _score_label(doc, results, ("yes", "no"))
+
+
+def process_results_yes_no_maybe(doc: dict, results: list[str]) -> dict[str, float]:
+    return _score_label(doc, results, ("yes", "no", "maybe"))
+
+
 def process_results(doc: dict, results: list[str]) -> dict[str, float]:
     pred = postprocess_pred(results)
     target = doc.get("target", "").strip()

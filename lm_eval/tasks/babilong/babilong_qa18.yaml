@@ -1,6 +1,9 @@
 include: _babilong_common_yaml
 task: babilong_qa18
 test_split: qa18
+process_results: !function common_utils.process_results_yes_no
+metadata:
+  version: 0.1
 dataset_name: 0k
 description: "I will give you context with the facts about different objects and their sizes, hidden in some random text and a question. You need to answer the question based only on the information from the facts.\nYour answer should contain only one word - $yes$ or $no$. Do not write anything else.\nDo not explain your answer.\n\n"
 doc_to_text: "{{input.strip()}}\n{{question.strip()}}"
