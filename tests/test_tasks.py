@@ -1,14 +1,12 @@
 import os
 from itertools import islice
-from typing import cast
 
 import datasets
 import pytest
 
 from lm_eval.api.task import ConfigurableTask
-from lm_eval.tasks import TaskManager
 
-from .utils import new_tasks
+from .utils import new_tasks, task_class
 
 
 datasets.config.HF_DATASETS_TRUST_REMOTE_CODE = True
@@ -26,23 +24,6 @@ def get_new_tasks_else_default():
     task_list = new_tasks()
     # Check if task_classes is empty
     return task_list or TASKS
-
-
-def task_class(
-    task_names: list[str], task_manager: TaskManager | None = None
-) -> list[ConfigurableTask]:
-    """
-    Convert a list of task names to a list of ConfigurableTask instances
-    """
-    if task_manager is None:
-        from lm_eval.tasks import TaskManager
-
-        task_manager = TaskManager()
-
-    res = task_manager.load(task_names)
-    res = res["tasks"]
-
-    return cast("list[ConfigurableTask]", res.values())
 
 
 @pytest.fixture()
