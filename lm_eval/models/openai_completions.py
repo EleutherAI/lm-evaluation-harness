@@ -102,25 +102,35 @@ class LocalCompletionsAPI(TemplateAPI):
         ctxlens: list[int] | None = None,
         **kwargs,
     ) -> list[tuple[float, bool]]:
-        res = []
+        if ctxlens is None:
+            raise ValueError("Context lengths are required to score logprobs")
         if not isinstance(outputs, list):
             outputs = [outputs]
+
+        choices = []
         for out in outputs:
-            for choice, ctxlen in zip(
-                sorted(out["choices"], key=itemgetter("index")),
-                ctxlens,
-                strict=False,
-            ):
-                assert ctxlen > 0, "Context length must be greater than 0"
-                logprobs = sum(choice["logprobs"]["token_logprobs"][ctxlen:-1])
-                tokens_logprobs = choice["logprobs"]["token_logprobs"][ctxlen:-1]
-                top_logprobs = choice["logprobs"]["top_logprobs"][ctxlen:-1]
-                is_greedy = True
-                for tok, top in zip(tokens_logprobs, top_logprobs, strict=False):
-                    if tok != max(top.values()):
-                        is_greedy = False
-                        break
-                res.append((logprobs, is_greedy))
+            ordered = sorted(out["choices"], key=itemgetter("index"))
+            if [choice["index"] for choice in ordered] != list(range(len(ordered))):
+                raise ValueError(
+                    "Logprob response choice indices must begin at zero and contain no gaps or duplicates"
+                )
+            choices.extend(ordered)
+        if len(choices) != len(ctxlens):
+            raise ValueError(
+                f"Logprob response choice indices cover {len(choices)} of {len(ctxlens)} requested prompts"
+            )
+
+        res = []
+        for choice, ctxlen in zip(choices, ctxlens, strict=True):
+            assert ctxlen > 0, "Context length must be greater than 0"
+            tokens_logprobs = choice["logprobs"]["token_logprobs"][ctxlen:-1]
+            top_logprobs = choice["logprobs"]["top_logprobs"][ctxlen:-1]
+            is_greedy = True
+            for tok, top in zip(tokens_logprobs, top_logprobs, strict=False):
+                if tok != max(top.values()):
+                    is_greedy = False
+                    break
+            res.append((sum(tokens_logprobs), is_greedy))
         return res
 
     @staticmethod
