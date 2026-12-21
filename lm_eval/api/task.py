@@ -71,6 +71,8 @@ def _scalar_metric_values(metric: str, values: Mapping[str, Any]) -> dict[str, A
     """
     scores: dict[str, Any] = {}
     for key, value in values.items():
+        if isinstance(value, np.ndarray) and value.ndim == 0:
+            value = value.item()
         if isinstance(value, (list, tuple, np.ndarray)) and len(value) == 1:
             item = value[0]
             if isinstance(item, np.generic):

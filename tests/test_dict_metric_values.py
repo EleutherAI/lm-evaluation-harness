@@ -86,3 +86,8 @@ def test_bertscore_like_metric_completes_an_evaluation(tmp_path):
     assert results["precision,none"] == 0.5
     assert results["recall,none"] == 0.5
     assert not any(key.startswith("hashcode") for key in results)
+
+
+def test_zero_dimensional_arrays_are_unwrapped():
+    out = _scalar_metric_values("m", {"a": np.array(0.5), "b": np.array(True)})
+    assert out == {"a": 0.5, "b": True}
