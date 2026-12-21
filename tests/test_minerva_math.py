@@ -199,3 +199,12 @@ def test_equation_gold_does_not_match_any_answer_ending_in_zero():
     assert norm("6x - 7y + 11z + 4 = 0") != gold
     assert norm("x = 0") != gold
     assert norm("0") != gold
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["(-3/2,0)", "(2,-3,-1)", "[0,1)", "\\begin{pmatrix}1\\\\2\\end{pmatrix}"],
+)
+def test_putnam_answer_identical_to_gold_matches(answer):
+    putnam_utils = pytest.importorskip("lm_eval.tasks.putnam_axiom.utils")
+    assert putnam_utils.is_equiv(answer, answer)
