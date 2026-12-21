@@ -397,7 +397,7 @@ class TemplateAPI(TemplateLM):
         self,
         string: str,
         left_truncate_len: int | None = None,
-        add_special_tokens: bool = False,
+        add_special_tokens: bool | None = None,
         truncation: bool = False,
         **kwargs,
     ) -> list[list[int]] | list[int] | list[str]:
@@ -405,7 +405,7 @@ class TemplateAPI(TemplateLM):
             return [string]
         elif self.tokenizer_backend == "huggingface":
             # by default for CausalLM - false or self.add_bos_token is set
-            if not add_special_tokens:
+            if add_special_tokens is None:
                 add_special_tokens = self.add_bos_token or False
             encoding: list[list[int]] | list[int] = self.tokenizer(
                 string,
@@ -860,7 +860,7 @@ class TemplateAPI(TemplateLM):
                 map(
                     utils.make_disjoint_window,
                     utils.get_rolling_token_windows(
-                        token_list=self.tok_encode(string),
+                        token_list=self.tok_encode(string, add_special_tokens=False),
                         prefix_token=self.prefix_token_id,
                         # max_seq_len - (1 for context)
                         max_seq_len=self.max_length - 1,

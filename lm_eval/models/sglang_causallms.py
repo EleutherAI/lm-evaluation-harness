@@ -142,7 +142,7 @@ class SGLangLM(TemplateLM):
                 map(
                     make_disjoint_window,
                     get_rolling_token_windows(
-                        token_list=self.tok_encode(string),
+                        token_list=self.tok_encode(string, add_special_tokens=False),
                         prefix_token=self.prefix_token_id,
                         # max_seq_len - (1 for context)
                         max_seq_len=self.max_length - 1,
@@ -348,11 +348,11 @@ class SGLangLM(TemplateLM):
         self,
         string: Union[str, List[str]],
         left_truncate_len: int = None,
-        add_special_tokens: bool = False,
+        add_special_tokens: bool | None = None,
         truncation: bool = False,
     ) -> Union[List[int], List[List[int]]]:
-        if not add_special_tokens:
-            add_special_tokens = False or self.add_bos_token
+        if add_special_tokens is None:
+            add_special_tokens = self.add_bos_token or False
         encoding: Union[List[List[int]], List[int]] = self.tokenizer(
             string,
             add_special_tokens=add_special_tokens,

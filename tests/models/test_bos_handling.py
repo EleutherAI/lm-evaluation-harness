@@ -165,8 +165,21 @@ def create_api_mock(tokenizer, add_bos_token):
     mock = Mock()
     mock.add_bos_token = add_bos_token
     mock.tokenizer_backend = "huggingface"
+    mock.prefix_token_id = tokenizer.bos_token_id or 0
     mock.tokenizer = tokenizer
     mock.tok_encode = TemplateAPI.tok_encode.__get__(mock, TemplateAPI)
+    return mock
+
+
+def create_sglang_mock(tokenizer, add_bos_token):
+    """Create SGLangLM model mock with tokenization methods."""
+    from lm_eval.models.sglang_causallms import SGLangLM
+
+    mock = Mock()
+    mock.add_bos_token = add_bos_token
+    mock.prefix_token_id = tokenizer.bos_token_id or 0
+    mock.tokenizer = tokenizer
+    mock.tok_encode = SGLangLM.tok_encode.__get__(mock, SGLangLM)
     return mock
 
 
@@ -685,7 +698,7 @@ class TestLoglikelihoodRollingBosHandling:
         )
         return captured_reqs
 
-    @pytest.mark.parametrize("model_type", ["hf", "vllm"])
+    @pytest.mark.parametrize("model_type", ["hf", "vllm", "api", "sglang"])
     @pytest.mark.parametrize("tokenizer_name", ["pythia_tokenizer", "llama_tokenizer"])
     @pytest.mark.parametrize("add_bos_token", [None, True])
     def test_prefix_is_the_only_bos(
@@ -697,14 +710,20 @@ class TestLoglikelihoodRollingBosHandling:
         Expected: (context=[BOS], continuation=[document_tokens])
         Not: (context=[BOS], continuation=[BOS, document_tokens])
         """
+        from lm_eval.models.api_models import TemplateAPI
         from lm_eval.models.huggingface import HFLM
+        from lm_eval.models.sglang_causallms import SGLangLM
         from lm_eval.models.vllm_causallms import VLLM
 
         tokenizer = request.getfixturevalue(tokenizer_name)
         if model_type == "hf":
             mock, model_cls = create_hf_mock(tokenizer, add_bos_token), HFLM
-        else:
+        elif model_type == "vllm":
             mock, model_cls = create_vllm_mock(tokenizer, add_bos_token), VLLM
+        elif model_type == "api":
+            mock, model_cls = create_api_mock(tokenizer, add_bos_token), TemplateAPI
+        else:
+            mock, model_cls = create_sglang_mock(tokenizer, add_bos_token), SGLangLM
 
         text = "Hello world"
         windows = self._rolling_windows(mock, model_cls, text)
@@ -733,12 +752,18 @@ class TestLoglikelihoodRollingBosHandling:
 class TestEdgeCases:
     """Test edge cases and special scenarios."""
 
-    def test_explicit_override_takes_precedence(self, pythia_tokenizer):
+    @pytest.mark.parametrize("model_type", ["hf", "api", "sglang"])
+    def test_explicit_override_takes_precedence(self, model_type, pythia_tokenizer):
         """Explicit add_special_tokens should override add_bos_token."""
-        mock_hflm = create_hf_mock(pythia_tokenizer, add_bos_token=True)
+        if model_type == "hf":
+            mock = create_hf_mock(pythia_tokenizer, add_bos_token=True)
+        elif model_type == "api":
+            mock = create_api_mock(pythia_tokenizer, add_bos_token=True)
+        else:
+            mock = create_sglang_mock(pythia_tokenizer, add_bos_token=True)
 
         # Explicitly override to False
-        result = mock_hflm.tok_encode("Hello", add_special_tokens=False)
+        result = mock.tok_encode("Hello", add_special_tokens=False)
 
         # Should match tokenizer with add_special_tokens=False
         expected = pythia_tokenizer.encode("Hello", add_special_tokens=False)
