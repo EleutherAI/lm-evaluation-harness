@@ -53,4 +53,6 @@ If other tasks on this dataset are already supported:
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
 
 ### Changelog
+gen version 4.0 (2026-Dec-15) - Strip the leading `A:` label and surrounding whitespace before scoring. BLEU and ROUGE scores are not comparable with version 3.0.
+
 mc2 version 3.0 (2024-Mar-11) PR #2768 - original code assumed labels were in sorted order - not always true
