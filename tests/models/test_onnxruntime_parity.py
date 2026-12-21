@@ -182,6 +182,49 @@ def test_providers_explicit_cpu_forces_cpu():
     assert providers == ["CPUExecutionProvider"]
 
 
+def _make_kv_lm(width, decoder):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    lm = _make_provider_lm("cpu")
+    lm._genai_config["model"]["decoder"].update(decoder)
+    lm.session = Mock()
+    lm.session.get_inputs.return_value = [
+        SimpleNamespace(
+            name="input_ids",
+            type="tensor(int64)",
+            shape=["batch_size", "sequence_length"],
+        ),
+        *[
+            SimpleNamespace(
+                name=f"past_key_values.0.{kind}",
+                type="tensor(float)",
+                shape=["batch_size", 8, "past_sequence_length", width],
+            )
+            for kind in ("key", "value")
+        ],
+    ]
+    lm.session.get_outputs.return_value = [SimpleNamespace(name="logits")]
+    lm.session.run.return_value = [np.zeros((1, 3, 7), dtype=np.float32)]
+    return lm
+
+
+@pytest.mark.parametrize(("width", "expected"), [("kv_cache_dim", 16), (32, 32)])
+def test_empty_kv_cache_width(width, expected):
+    lm = _make_kv_lm(width, {"head_size": 16})
+    lm._introspect_graph()
+    lm._forward_logits([1, 2, 3])
+    feeds = lm.session.run.call_args.args[1]
+    for kind in ("key", "value"):
+        assert feeds[f"past_key_values.0.{kind}"].shape == (1, 8, 0, expected)
+
+
+def test_symbolic_kv_width_requires_head_size():
+    lm = _make_kv_lm("kv_cache_dim", {})
+    with pytest.raises(ValueError, match="head_size"):
+        lm._introspect_graph()
+
+
 def test_unavailable_provider_raises():
     lm = _make_provider_lm("cuda")
     with pytest.raises(ValueError, match="not available"):

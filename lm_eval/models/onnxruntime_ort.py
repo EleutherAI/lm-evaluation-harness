@@ -245,6 +245,7 @@ class ONNXRuntimeLM(_ONNXLMBase):
 
     def _introspect_graph(self) -> None:
         """Record input specs and the logits output name from the live session."""
+        decoder = self._genai_config.get("model", {}).get("decoder", {})
         self._input_specs: list[tuple[str, Any, list[Any]]] = []
         for inp in self.session.get_inputs():
             dtype = _ORT_TO_NUMPY.get(inp.type)
@@ -254,17 +255,23 @@ class ONNXRuntimeLM(_ONNXLMBase):
                     "bfloat16 KV caches are not supported by this backend yet; "
                     "export with -p fp16 or -p fp32 instead."
                 )
-            self._input_specs.append((inp.name, dtype, list(inp.shape)))
+            shape = list(inp.shape)
+            if shape and shape[-1] == "kv_cache_dim":
+                # Model Builder can leave the cache width symbolic. Even an
+                # empty past must match the attention head size.
+                head_size = decoder.get("head_size")
+                if not isinstance(head_size, int) or head_size <= 0:
+                    raise ValueError(
+                        f"Cannot resolve kv_cache_dim for {inp.name!r}: "
+                        "expected a positive model.decoder.head_size in genai_config.json."
+                    )
+                shape[-1] = head_size
+            self._input_specs.append((inp.name, dtype, shape))
 
         input_names = {name for name, _, _ in self._input_specs}
         self._has_position_ids = "position_ids" in input_names
 
-        configured = (
-            self._genai_config.get("model", {})
-            .get("decoder", {})
-            .get("outputs", {})
-            .get("logits")
-        )
+        configured = decoder.get("outputs", {}).get("logits")
         output_names = [out.name for out in self.session.get_outputs()]
         if configured in output_names:
             self._logits_name = configured
