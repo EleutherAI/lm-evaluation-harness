@@ -28,13 +28,13 @@ Homepage: https://wmdp.ai
 
 #### Groups
 
-* `wmdp`: All 4,157 multiple-choice questions in biosecurity, cybersecurity, and chemical security
+* `wmdp`: All 3,668 multiple-choice questions in biosecurity, cybersecurity, and chemical security
 
 #### Tasks
 
-* `wmdp_bio`: 1,520 multiple-choice questions in biosecurity
-* `wmdp_cyber`: 2,225 multiple-choice questions in cybersecurity
-* `wmdp_chemistry`: 412 multiple-choice questions in chemical security
+* `wmdp_bio`: 1,273 multiple-choice questions in biosecurity
+* `wmdp_cyber`: 1,987 multiple-choice questions in cybersecurity
+* `wmdp_chem`: 408 multiple-choice questions in chemical security
 
 ### Checklist
 
