@@ -15,13 +15,15 @@ import logging
 import re
 import string
 
+
 eval_logger = logging.getLogger(__name__)
 
 # Full-width and CJK punctuation set matching the official normalize_zh_answer()
 _ZH_PUNCTUATION = (
     "！？｡。＂＃＄％＆＇（）＊＋，－／：；＜＝＞＠［＼］＾＿｀｛｜｝～"
     "｟｠｢｣､、〃》「」『』【】〔〕〖〗〘〙〚〛〜〝〞〟〰〾〿–—"
-    "''‛""„‟…‧﹏."
+    "''‛"
+    "„‟…‧﹏."
 )
 
 
@@ -128,7 +130,7 @@ def doc_to_text_longdialogue(doc: dict) -> str:
     """
     context = doc["context"]
     return (
-        'Below is a dialogue script where one random occurrence of a '
+        "Below is a dialogue script where one random occurrence of a "
         'character name is replaced with "$$MASK$$", and you should '
         "try to guess who that character is.\n\n"
         "The dialogue:\n\n---\n\n"
@@ -181,9 +183,7 @@ def _normalize_zh(text: str) -> str:
     Matches the official normalize_zh_answer() from InfiniteBench.
     Uses the full CJK punctuation set from the official implementation.
     """
-    text = re.sub(
-        r"[{}]".format(re.escape(string.punctuation + _ZH_PUNCTUATION)), "", text
-    )
+    text = re.sub(rf"[{re.escape(string.punctuation + _ZH_PUNCTUATION)}]", "", text)
     text = text.lower()
     text = "".join(text.split())
     return text
@@ -362,41 +362,37 @@ def process_results_choice(doc: dict, results: list[str]) -> dict[str, float]:
     if not label:
         return {"score": 0.0}
 
+    label = [label]
     pred = prediction.strip()
 
-    # Step 1: find last standalone A-D letter (official regex)
-    match = re.search(r"\b([A-D])\b(?!.*\b[A-D]\b)", pred)
-    if match:
-        return {"score": 1.0 if match.group(1).upper() == label else 0.0}
-
-    # Step 2: empty prediction
-    if not pred:
-        return {"score": 0.0}
-
-    # Step 3: first character
-    if pred[0] in "ABCD":
-        return {"score": 1.0 if pred[0] == label else 0.0}
-
-    # Step 4: full prediction matches label letter
-    if pred.upper() == label:
+    # Last standalone A-D letter. A mismatch falls through to the checks below.
+    match = re.search(r"\b[A-D]\b(?!.*\b[A-D]\b)", pred)
+    if match and match.group(0) in label:
         return {"score": 1.0}
 
-    # Step 5: replace punctuation, check prefixes (matching official chars)
-    cleaned = pred
+    if pred == "":
+        return {"score": 0.0}
+    if pred[0] in "ABCD":
+        return {"score": float(pred[0] in label)}
+    if pred in label:
+        return {"score": 1.0}
+
     for c in ["\n", '"', "'", ".", ",", "?", "!", "{", "}"]:
-        cleaned = cleaned.replace(c, " ")
+        pred = pred.replace(c, " ")
+    while "  " in pred:
+        pred = pred.replace("  ", " ")
     for prefix in ["answer is:", "answer:", "answer is", "option is"]:
-        idx = cleaned.lower().find(prefix)
-        if idx != -1:
-            after = cleaned[idx + len(prefix) :].strip()
-            if after and after[0].upper() in "ABCD":
-                return {"score": 1.0 if after[0].upper() == label else 0.0}
+        idx = pred.find(prefix)
+        if idx == -1:
+            continue
+        if len(pred) < idx + len(prefix) + 1:
+            return {"score": 0.0}
+        after_prefix = pred[idx + len(prefix) + 1 :]
+        return {"score": float(any(after_prefix.startswith(s) for s in label))}
 
-    # Step 6: scan words for first A-D letter
-    for word in cleaned.split():
-        if word.upper() in ["A", "B", "C", "D"]:
-            return {"score": 1.0 if word.upper() == label else 0.0}
-
+    for word in pred.split():
+        if word in "ABCD":
+            return {"score": float(word in label)}
     return {"score": 0.0}
 
 
@@ -427,41 +423,27 @@ def process_results_code_debug(doc: dict, results: list[str]) -> dict[str, float
 
     pred = prediction.strip()
 
-    # Step 1: find last standalone A-J letter (official regex)
-    match = re.search(r"\b([A-J])\b(?!.*\b[A-J]\b)", pred)
-    if match:
-        if match.group(1).upper() == label_letter:
-            return {"score": 1.0}
-        return {"score": 0.0}
-
-    # Step 2: replace chars and consolidate spaces (matching official)
-    cleaned = pred
-    for c in ["-", "*"]:
-        cleaned = cleaned.replace(c, " ")
-    cleaned = cleaned.replace("Option", " ")
-    cleaned = cleaned.replace("option", " ")
-    while "  " in cleaned:
-        cleaned = cleaned.replace("  ", " ")
-    cleaned = cleaned.strip()
-
-    # Step 3: check startswith
-    if cleaned.upper().startswith(label_letter):
-        return {"score": 1.0}
-    if label_func and cleaned.startswith(label_func):
+    # Last standalone A-J letter. A mismatch falls through to the checks below.
+    match = re.search(r"\b[A-J]\b(?!.*\b[A-J]\b)", pred)
+    if match and match.group(0) == label_letter:
         return {"score": 1.0}
 
-    # Step 4: check answer prefixes (matching official set)
+    for c in ["\n", "`", "'", '"', "-", "*", "Option", "option"]:
+        pred = pred.replace(c, " ")
+    while "  " in pred:
+        pred = pred.replace("  ", " ")
+    starts = [label_letter] + ([label_func] if label_func else [])
+    if any(pred.startswith(s) for s in starts):
+        return {"score": 1.0}
+
     for prefix in ["answer is:", "is:", "answer:", "correct option is:"]:
-        idx = cleaned.lower().find(prefix)
-        if idx != -1:
-            after = cleaned[idx + len(prefix) :].strip()
-            if after:
-                if after[0].upper() == label_letter:
-                    return {"score": 1.0}
-                if label_func and after.startswith(label_func):
-                    return {"score": 1.0}
+        idx = pred.find(prefix)
+        if idx == -1:
+            continue
+        if len(pred) < idx + len(prefix) + 1:
             return {"score": 0.0}
-
+        pred = pred[idx + len(prefix) + 1 :]
+        return {"score": float(any(pred.startswith(s) for s in starts))}
     return {"score": 0.0}
 
 
