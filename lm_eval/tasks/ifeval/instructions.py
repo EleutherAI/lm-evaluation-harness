@@ -31,6 +31,7 @@ import logging
 import random
 import re
 import string
+import unicodedata
 from collections.abc import Sequence
 
 import langdetect
@@ -752,6 +753,29 @@ class RephraseChecker(Instruction):
         return re.sub(r"\*.*?\*", "", response)
 
 
+def _keyword_pattern(keyword):
+    """Regex matching `keyword` as a whole word, or its regular English plural.
+
+    The instructions ask for the word, so a keyword inside a longer word
+    ("cat" in "category", "story" in "history") must not count. Word boundaries
+    are only required on a side where the keyword starts or ends with a word
+    character, so keywords like "c++" or "#ai" still match next to other text.
+    A keyword ending in a single "s" may already be plural ("skills"), so it
+    only matches as written.
+    """
+    keyword = unicodedata.normalize("NFC", keyword)
+    stem, suffix = re.escape(keyword), ""
+    if re.search(r"ss$|(?:x|z|ch|sh)$", keyword, flags=re.IGNORECASE):
+        suffix = "(?:es)?"
+    elif re.search(r"[^aeiou\W\d_]y$", keyword, flags=re.IGNORECASE):
+        stem, suffix = re.escape(keyword[:-1]), "(?:y|ies)"
+    elif re.search(r"[^\W\d_s]$", keyword, flags=re.IGNORECASE):
+        suffix = "s?"
+    start = r"(?<!\w)" if re.match(r"\w", keyword) else ""
+    end = r"(?!\w)" if re.search(r"\w$", keyword) else ""
+    return start + stem + suffix + end
+
+
 class KeywordChecker(Instruction):
     """Check the existence of certain keywords."""
 
@@ -788,7 +812,11 @@ class KeywordChecker(Instruction):
     def check_following(self, value):
         """Check if the response contain the expected keywords."""
         for keyword in self._keywords:
-            if not re.search(keyword, value, flags=re.IGNORECASE):
+            if not re.search(
+                _keyword_pattern(keyword),
+                unicodedata.normalize("NFC", value),
+                flags=re.IGNORECASE,
+            ):
                 return False
         return True
 
@@ -856,7 +884,13 @@ class KeywordFrequencyChecker(Instruction):
 
     def check_following(self, value):
         """Checks if the response contain the keyword with required frequency."""
-        actual_occurrences = len(re.findall(self._keyword, value, flags=re.IGNORECASE))
+        actual_occurrences = len(
+            re.findall(
+                _keyword_pattern(self._keyword),
+                unicodedata.normalize("NFC", value),
+                flags=re.IGNORECASE,
+            )
+        )
 
         if self._comparison_relation == _COMPARISON_RELATION[0]:
             return actual_occurrences < self._frequency

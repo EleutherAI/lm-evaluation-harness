@@ -332,3 +332,7 @@ chain-of-thought to perform robust reasoning.
 - `leaderboard_musr_murder_mysteries`
 - `leaderboard_musr_object_placements`
 - `leaderboard_musr_team_allocation`
+
+### Changelog
+
+* `leaderboard_ifeval` v3.1 (2026-12-21): `keywords:existence` and `keywords:frequency` now match whole words. See the `ifeval` v4.1 entry in [`ifeval/README.md`](../ifeval/README.md). Rerun v3.0 baselines before comparing scores with v3.1.
