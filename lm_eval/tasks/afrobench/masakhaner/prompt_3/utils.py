@@ -1,8 +1,6 @@
 import collections
 import re
 
-from lm_eval.utils import weighted_f1_score
-
 
 def doc_to_target(doc):
     return transform_text(doc["ner_tags"])
@@ -53,7 +51,7 @@ def span_f1_agg(items):
     Returns:
     span f1 across all targets and predictions (Based on CoNLL script)
     """
-    unzipped_list = list(zip(*items))
+    unzipped_list = list(zip(*items, strict=True))
     targets = unzipped_list[0]
     predictions = unzipped_list[1]
 
@@ -85,10 +83,11 @@ def span_f1_agg(items):
             text = text.lower()
             return text
 
+        # Lowercase first: `remove_articles` only matches lowercase articles.
+        strings = lowercase(strings)
         strings = remove_punctuation(strings)
         strings = remove_articles(strings)
         strings = remove_blank_spaces(strings)
-        strings = lowercase(strings)
 
         return strings
 
@@ -102,20 +101,21 @@ def span_f1_agg(items):
             for item in sub.split("$")
             if item
         ]
-        tag_sequence_split = [
-            item.strip()
-            for value in tag_sequence_split
-            for sub in value.split(". ")
-            for item in sub.split(", ")
-        ]
         tags_entities = []
-        for tag_entity in tag_sequence_split:
-            tag_entity_split = tag_entity.split(": ")
-            if len(tag_entity_split) != 2:
-                continue
-            tag = normalize_text(tag_entity_split[0].strip())
-            entity = normalize_text(tag_entity_split[1].rstrip().lstrip())
-            tags_entities.append((tag, entity))
+        for value in tag_sequence_split:
+            tag = None
+            for sentence in value.split(". "):
+                for i, item in enumerate(sentence.split(",")):
+                    parts = item.strip().split(": ")
+                    if len(parts) == 2:
+                        tag = normalize_text(parts[0].strip())
+                    elif len(parts) > 2 or i == 0:
+                        continue
+                    # `format_span` repeats the label for each comma-separated part of a
+                    # prediction ("DATE: June 1, 2021"), so do the same for the target.
+                    entity = parts[-1].strip()
+                    if tag is not None and entity:
+                        tags_entities.append((tag, normalize_text(entity)))
         return tags_entities
 
     def compute_f1_metrics(true_positive, false_positive, false_negative):
@@ -124,7 +124,7 @@ def span_f1_agg(items):
         f1_measures = 2.0 * ((precision * recall) / (precision + recall + 1e-13))
         return precision, recall, f1_measures
 
-    for target, pred in zip(targets, predictions):
+    for target, pred in zip(targets, predictions, strict=True):
         gold_spans = tags_to_spans(target)
         predicted_spans = tags_to_spans(pred)
 
