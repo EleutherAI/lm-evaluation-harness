@@ -1,0 +1,22 @@
+task: workgrade_record_changes
+dataset_path: Cryptojim/workgrade-record-changes
+dataset_name: prompts
+dataset_kwargs:
+  revision: 350780ca784ee570de9dfac23ac74f133c89f823
+test_split: test
+output_type: generate_until
+num_fewshot: 0
+doc_to_text: prompt
+doc_to_target: expected_json
+generation_kwargs:
+  until: []
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 4096
+process_results: !function utils.process_results
+metric_list:
+  - metric: work_order_accuracy
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
