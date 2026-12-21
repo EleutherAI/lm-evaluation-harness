@@ -12,6 +12,9 @@ HomePage: https://github.com/masakhane-io/masakhane-ner
 
 ### Changelog
 
+* Version 1.2 accepts both `ORGANISATION` and `ORGANIZATION` as `ORG` labels.
+  Predictions using the British spelling can now affect span F1.
+
 * (tasks) 2026-08-21 -- (version 1.0 --> version 1.1) PR #3887
   * `format_span` now rewrites labels only where they directly precede a `:`, instead of an
     unanchored substring replacement; span F1 changes, so results differ from version 1.0.

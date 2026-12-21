@@ -69,6 +69,7 @@ class SPANFilter(Filter):
                 "person": "PER",
                 "location": "LOC",
                 "organization": "ORG",
+                "organisation": "ORG",
                 "counties": "LOC",
                 "places": "LOC",
                 "people": "PER",
