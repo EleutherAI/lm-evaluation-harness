@@ -1,0 +1,4 @@
+include: _mimir_template_yaml
+task: mimir_wikipedia
+dataset_kwargs:
+  source: "wikipedia_(en)"

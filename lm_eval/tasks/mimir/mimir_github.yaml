@@ -1,0 +1,4 @@
+include: _mimir_template_yaml
+task: mimir_github
+dataset_kwargs:
+  source: "github"

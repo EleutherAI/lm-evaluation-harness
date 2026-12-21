@@ -1,0 +1,4 @@
+include: _mimir_template_yaml
+task: mimir_hackernews
+dataset_kwargs:
+  source: "hackernews"

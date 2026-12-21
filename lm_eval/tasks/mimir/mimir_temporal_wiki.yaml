@@ -1,0 +1,5 @@
+include: _mimir_template_yaml
+task: mimir_temporal_wiki
+dataset_kwargs:
+  source: temporal_wiki
+  split: null
