@@ -53,6 +53,7 @@ None.
 - [ ] Majority voting "without CoT"
 
 ### Changelog
+- `bbh_cot_zeroshot` v3.1 (#4720): the `strict-match` regex no longer drops the last character of an answer that is not followed by a period (`(A)` was extracted as `(A`).
 - no version change: changed dataset to `SaylorTwift/bbh`. Do not expect any change in the results.
 - `bbh_cot_fewshot` v.4.0; 2025-07-14:
   - PR #3140. Removed duplicate "Let's think step by step" from the fewshots.
