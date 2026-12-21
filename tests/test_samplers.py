@@ -130,6 +130,24 @@ class TestContextSampler:
         assert len(result) == 2
         assert eval_doc not in result
 
+    def test_sample_full_pool_when_eval_doc_not_in_pool(self, sample_docs):
+        """Sampling all n docs succeeds when eval_doc is not in the pool."""
+        sampler = ContextSampler(sample_docs, rnd=42)
+        eval_doc = {"id": 99, "text": "unseen"}
+
+        result = sampler.sample(n=len(sample_docs), eval_doc=eval_doc)
+
+        assert len(result) == len(sample_docs)
+        assert eval_doc not in result
+        assert sorted(result, key=lambda d: d["id"]) == sample_docs
+
+    def test_sample_full_pool_raises_when_eval_doc_in_pool(self, sample_docs):
+        """Sampling n docs raises ValueError when excluding eval_doc leaves fewer than n."""
+        sampler = ContextSampler(sample_docs, rnd=42)
+
+        with pytest.raises(ValueError):
+            sampler.sample(n=len(sample_docs), eval_doc=sample_docs[0])
+
     def test_fewshot_indices_filters_documents(self, sample_docs):
         """fewshot_indices parameter limits which docs are available."""
         indices = [0, 2, 4]  # Only use docs at positions 0, 2, 4
