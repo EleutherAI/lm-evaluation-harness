@@ -104,29 +104,21 @@ def option_order_robustness_process_docs(
         new_batched_docs["original_answer_index"] = []
 
         for doc_ind in range(initial_len):
-            for label_ind, label in enumerate(labels):
-                new_batched_docs["original_answer_index"].append(
-                    batched_docs["answer_index"][doc_ind]
-                )
+            gold = batched_docs["answer_index"][doc_ind]
+            # A label beyond the available options would repeat the original
+            # prompt and score a position the question doesn't have.
+            num_options = len(batched_docs["options"][doc_ind])
+            for label_ind, label in enumerate(labels[:num_options]):
+                new_batched_docs["original_answer_index"].append(gold)
                 for key in keys:
                     new_batched_docs[key].append(
                         copy.deepcopy(batched_docs[key][doc_ind])
                     )
-                    if label_ind < len(batched_docs["options"][doc_ind]):
-                        if key == "options":
-                            # Swap correct answer with label_ind option
-                            new_batched_docs[key][-1][label_ind] = batched_docs[
-                                "options"
-                            ][doc_ind][batched_docs["answer_index"][doc_ind]]
-                            new_batched_docs[key][-1][
-                                batched_docs["answer_index"][doc_ind]
-                            ] = batched_docs["options"][doc_ind][label_ind]
-
-                        if key == "answer_index":
-                            new_batched_docs[key][-1] = label_ind
-
-                        if key == "answer":
-                            new_batched_docs[key][-1] = label
+                options = new_batched_docs["options"][-1]
+                options[gold], options[label_ind] = options[label_ind], options[gold]
+                new_batched_docs["answer_index"][-1] = label_ind
+                if "answer" in new_batched_docs:
+                    new_batched_docs["answer"][-1] = label
 
                 new_batched_docs["always_same_option"].append(label)
                 new_batched_docs["prompt"].append(prompt)

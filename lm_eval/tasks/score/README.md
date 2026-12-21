@@ -103,5 +103,7 @@ If other tasks on this dataset are already supported:
 
 ## Changelog
 
+- v3.0 of `score_option_order_robustness_mmlu_pro` tests only positions that exist in each question.
+  A four-choice question contributes to A through D and six pairwise comparisons. Earlier versions repeated the original order for E through J. Both per-option accuracy and consistency can change. If you cached requests, run once with `--cache_requests refresh` to rebuild them.
 - v2.0 (2026-12-14, PR #4336): `option_order_robustness_agieval_*` and `score_option_order_robustness_mmlu_pro`.
   Fixed `options_consistency_rate`, which mapped both swapped labels back to the original gold label instead of swapping them. Before the fix, a model that always repeated the original gold letter scored 1.0, and a model that consistently chose the same wrong option was penalised. Consistency Rate values for these tasks are not comparable with v1.0; per-option accuracy is unchanged.
