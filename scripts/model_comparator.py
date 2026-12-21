@@ -128,14 +128,15 @@ if __name__ == "__main__":
         device=args.device,
         batch_size=args.batch,
     )
+    hf_scores, vllm_scores = results_hf["results"], results_vllm["results"]
+    if hf_scores.keys() != vllm_scores.keys():
+        raise ValueError(
+            f"Task mismatch. HF only: {sorted(hf_scores.keys() - vllm_scores.keys())}, "
+            f"vLLM only: {sorted(vllm_scores.keys() - hf_scores.keys())}"
+        )
     all_res = {}
-    for task1, task2 in zip(
-        results_hf["results"].items(), results_vllm["results"].items(), strict=True
-    ):
-        assert task1[0] == task2[0]
-        z, p_value = calculate_z_value(task1[1], task2[1])
-        all_res[task1[0]] = {"z": z, "p_value": p_value}
-    df = print_results(
-        [results_hf["results"], results_vllm["results"]], all_res, args.alpha
-    )
+    for task, scores in hf_scores.items():
+        z, p_value = calculate_z_value(scores, vllm_scores[task])
+        all_res[task] = {"z": z, "p_value": p_value}
+    df = print_results([hf_scores, vllm_scores], all_res, args.alpha)
     print(df)
