@@ -4,6 +4,8 @@ import pytest
 
 from lm_eval.api.metrics import (
     _bootstrap_internal_no_mp,
+    acc_all,
+    acc_all_stderr,
     exact_match_hf_evaluate,
     mean,
 )
@@ -352,3 +354,26 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
 
     assert kept["exact_match"] == 0.0
     assert ignored["exact_match"] == 1.0
+
+
+def _multirc_item(paragraph, question, label, pred):
+    return (
+        pred,
+        {"idx": {"paragraph": paragraph, "question": question}, "label": label},
+    )
+
+
+def test_acc_all_stderr_groups_by_paragraph_and_question():
+    # Question ids repeat across paragraphs. acc_all keys on (paragraph, question),
+    # and acc_all_stderr must group the same way: here the two paragraphs both have
+    # question 0, so keying on the question id alone leaves one group and divides
+    # by zero.
+    items = [
+        _multirc_item(paragraph=0, question=0, label=1, pred=True),
+        _multirc_item(paragraph=0, question=0, label=0, pred=False),
+        _multirc_item(paragraph=1, question=0, label=1, pred=True),
+        _multirc_item(paragraph=1, question=0, label=0, pred=True),  # wrong
+    ]
+
+    assert acc_all(items) == 0.5
+    assert acc_all_stderr(items) == pytest.approx(0.5)
