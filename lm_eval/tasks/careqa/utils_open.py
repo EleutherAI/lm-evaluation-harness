@@ -12,29 +12,29 @@ try:
 except (ModuleNotFoundError, ImportError):
     raise ModuleNotFoundError(
         "Please install evaluation metrics via pip install evaluate and pip install bert-score",
-    )
+    ) from None
 except Exception as e:
     raise RuntimeError(
-        f"Error loading evaluation metrics: {str(e)}. Please check your installation."
-    )
+        f"Error loading evaluation metrics: {e!s}. Please check your installation."
+    ) from e
 
 
 def doc_eval(pred, refs):
     try:
         bleu_results = bleu.compute(predictions=pred, references=refs)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"Bleu error: {e}")
         bleu_results = {"bleu": np.nan}
 
     try:
         rouge_results = rouge.compute(predictions=pred, references=refs)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"Rouge error: {e}")
         rouge_results = {"rouge1": np.nan, "rouge2": np.nan, "rougeL": np.nan}
 
     try:
         bleurt_scores = bleurt.compute(predictions=pred, references=refs)["scores"]
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"Bleurt error: {e}")
         bleurt_scores = [np.nan]
 
@@ -42,7 +42,7 @@ def doc_eval(pred, refs):
         bert_scores = bertscore.compute(predictions=pred, references=refs, lang="en")[
             "f1"
         ]
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"Bert error: {e}")
         bert_scores = [np.nan]
 
