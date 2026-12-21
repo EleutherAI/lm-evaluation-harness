@@ -1,0 +1,4 @@
+include: _mimir_template_yaml
+task: mimir_dm_mathematics
+dataset_kwargs:
+  source: "dm_mathematics"

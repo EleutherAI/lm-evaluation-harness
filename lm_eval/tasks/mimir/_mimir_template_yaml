@@ -1,0 +1,17 @@
+custom_dataset: !function utils.load_mimir
+output_type: loglikelihood_rolling
+test_split: test
+doc_to_text: ""
+# The column itself, so a document that looks like a Python list stays text.
+doc_to_target: text
+target_delimiter: ""
+process_results: !function utils.process_results
+metric_list:
+  - metric: loss_auc
+    aggregation: !function utils.roc_auc
+    higher_is_better: false
+  - metric: zlib_auc
+    aggregation: !function utils.roc_auc
+    higher_is_better: false
+metadata:
+  version: 1.0

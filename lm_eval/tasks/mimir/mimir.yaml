@@ -1,0 +1,19 @@
+group: mimir
+group_alias: MIMIR
+task:
+  - mimir_wikipedia
+  - mimir_github
+  - mimir_pile_cc
+  - mimir_pubmed_central
+  - mimir_arxiv
+  - mimir_dm_mathematics
+  - mimir_hackernews
+aggregate_metric_list:
+  - metric: loss_auc
+    aggregation: mean
+    weight_by_size: false
+  - metric: zlib_auc
+    aggregation: mean
+    weight_by_size: false
+metadata:
+  version: 1.0

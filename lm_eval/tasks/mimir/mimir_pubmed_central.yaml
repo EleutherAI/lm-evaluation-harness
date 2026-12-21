@@ -1,0 +1,4 @@
+include: _mimir_template_yaml
+task: mimir_pubmed_central
+dataset_kwargs:
+  source: "pubmed_central"
