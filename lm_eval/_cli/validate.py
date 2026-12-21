@@ -30,7 +30,7 @@ class Validate(SubCommand):
                   # Validate tasks with external definitions
                   lm-eval validate --tasks my_custom_task --include_path ./custom_tasks
 
-                  # Validate tasks from multiple external paths
+                  # Validate tasks from multiple external paths (use ';' on Windows)
                   lm-eval validate --tasks custom_task1,custom_task2 --include_path "/path/to/tasks1:/path/to/tasks2"
 
                 validation check:

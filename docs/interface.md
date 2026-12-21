@@ -118,7 +118,7 @@ lm-eval run --config my_config.yaml --tasks mmlu
 
 | Argument | Description |
 |----------|-------------|
-| `--include_path` | Additional directory containing external task YAML files. |
+| `--include_path` | Additional directories containing external task YAML files. Separate paths with `:` on Unix or `;` on Windows. An existing directory that matches the full value takes precedence. |
 | `--plugins` | Modules to import before evaluation so their `@register_*` decorators run (models, filters, metrics, aggregations). See the [Plugin Guide](./plugins.md). |
 
 ### Logging and Tracking
@@ -217,7 +217,7 @@ lm-eval ls [tasks|groups|subtasks|tags] [--include_path DIR]
 | `groups` | List only task groups (e.g., `mmlu`, `glue`, `superglue`). |
 | `subtasks` | List only individual subtasks (e.g., `mmlu_anatomy`, `hellaswag`). |
 | `tags` | List task tags (e.g., `reasoning`, `knowledge`). |
-| `--include_path` | Additional directory for external task definitions. |
+| `--include_path` | Additional directories for external task definitions. Separate paths with `:` on Unix or `;` on Windows. An existing directory that matches the full value takes precedence. |
 
 ### Task Organization
 
@@ -253,7 +253,7 @@ lm-eval validate --tasks <task1,task2> [--include_path DIR]
 | Argument | Short | Description |
 |----------|-------|-------------|
 | `--tasks` | `-t` | **(Required)** Comma-separated list of task names to validate. |
-| `--include_path` | | Additional directory for external task definitions. |
+| `--include_path` | | Additional directories for external task definitions. Separate paths with `:` on Unix or `;` on Windows. An existing directory that matches the full value takes precedence. |
 
 ### Validation Checks
 

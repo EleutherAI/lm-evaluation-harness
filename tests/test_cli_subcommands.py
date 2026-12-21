@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -368,6 +369,29 @@ class TestValidateCommand:
 
         with pytest.raises(SystemExit):
             parser.parse_args(["validate"])
+
+    def test_validate_tasks_in_multiple_include_paths(self, tmp_path, capsys):
+        task_dirs = [tmp_path / name for name in ("suite_a", "suite_b")]
+        task_names = ["example_task_a", "example_task_b"]
+        for directory, task_name in zip(task_dirs, task_names, strict=True):
+            directory.mkdir()
+            (directory / "task.yaml").write_text(
+                f"task: {task_name}\n", encoding="utf-8"
+            )
+
+        cli = HarnessCLI()
+        argv = [
+            "lm-eval",
+            "validate",
+            "--tasks",
+            ",".join(task_names),
+            "--include_path",
+            os.pathsep.join(map(str, task_dirs)),
+        ]
+        with patch.object(sys, "argv", argv):
+            cli.execute(cli.parse_args())
+
+        assert "All tasks found and valid" in capsys.readouterr().out
 
     @patch("lm_eval.tasks.TaskManager")
     def test_validate_command_execute_success(self, mock_task_manager):

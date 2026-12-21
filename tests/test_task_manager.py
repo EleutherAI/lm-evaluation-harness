@@ -1,6 +1,8 @@
 import logging
+import os
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -462,6 +464,51 @@ class TestTaskManagerIntegration:
         tm = TaskManager(include_path=str(test_configs_path), include_defaults=False)
         # simple_task is defined in test_configs/simple_task.yaml
         assert "simple_task" in tm.all_tasks
+
+    @pytest.mark.parametrize("value_type", [str, list])
+    def test_multiple_include_paths_keep_later_override(self, tmp_path, value_type):
+        directories = [tmp_path / name for name in ("first", "second")]
+        for directory in directories:
+            directory.mkdir()
+            (directory / "shared.yaml").write_text("task: shared\n", encoding="utf-8")
+
+        include_path = (
+            os.pathsep.join(map(str, directories)) if value_type is str else directories
+        )
+        tm = TaskManager(include_path=include_path, include_defaults=False)
+
+        assert tm.task_index["shared"].yaml_path == directories[1] / "shared.yaml"
+
+    def test_include_path_prefers_existing_literal_directory(self, tmp_path):
+        directory = tmp_path / f"suite{os.pathsep}v2"
+        directory.mkdir()
+        (directory / "task.yaml").write_text("task: literal_task\n", encoding="utf-8")
+
+        tm = TaskManager(include_path=str(directory), include_defaults=False)
+
+        assert tm.all_tasks == ["literal_task"]
+
+    @pytest.mark.parametrize("include_path", [None, "", os.pathsep * 2])
+    def test_empty_include_path_skips_current_directory(
+        self, tmp_path, monkeypatch, include_path
+    ):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "task.yaml").write_text("task: local_task\n", encoding="utf-8")
+
+        tm = TaskManager(include_path=include_path, include_defaults=False)
+
+        assert tm.all_tasks == []
+
+    @patch.object(os, "pathsep", ";")
+    def test_windows_include_path_preserves_drive_and_unc_paths(self):
+        with patch.object(TaskIndex, "build", return_value={}) as build:
+            TaskManager(
+                include_path=r";C:\tasks;;\\server\share\tasks;", include_defaults=False
+            )
+
+        build.assert_called_once_with(
+            [Path(r"C:\tasks"), Path(r"\\server\share\tasks")]
+        )
 
     def test_include_defaults_false(self):
         """include_defaults=False excludes built-in tasks"""
