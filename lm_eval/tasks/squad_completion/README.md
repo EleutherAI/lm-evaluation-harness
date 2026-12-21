@@ -4,7 +4,7 @@
 
 Title: Simple Linear Attention Language Models Balance The Recall-Throughput Tradeoff
 
-A Variant of the SQuAD question answering task, as implemented by Based. See [https://github.com/EleutherAI/lm-evaluation-harness/lm_eval/tasks/squadv2/README.md] for more info.
+A Variant of the SQuAD question answering task, as implemented by Based. See [https://github.com/EleutherAI/lm-evaluation-harness/blob/main/lm_eval/tasks/squadv2/README.md] for more info.
 
 Homepage: https://github.com/HazyResearch/based-evaluation-harness
 

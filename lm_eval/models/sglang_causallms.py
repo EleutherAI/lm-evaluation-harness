@@ -44,7 +44,7 @@ class SGLangLM(TemplateLM):
         max_gen_toks: int = 256,
         add_bos_token: Optional[bool] = False,
         ########## SGlang native args ##########
-        # Todo(Jinwei): Include more args of SGLang Engine if needed. Refer to https://docs.sglang.ai/backend/server_arguments.html .
+        # Todo(Jinwei): Include more args of SGLang Engine if needed. Refer to https://docs.sglang.io/docs/advanced_features/server_arguments .
         tokenizer_path: Optional[str] = None,
         tokenizer_mode: str = "auto",
         load_format: str = "auto",
@@ -69,7 +69,7 @@ class SGLangLM(TemplateLM):
         if not find_spec("sglang"):
             raise ModuleNotFoundError(
                 "attempted to use 'sglang' LM type, but package `sglang` is not installed. "
-                "Please install sglang via official document here:https://docs.sglang.ai/start/install.html#install-sglang"
+                "Please install sglang via official document here:https://docs.sglang.io/docs/get-started/install"
             )
 
         assert "cuda" in device or device is None, "SGLang only supports CUDA"
@@ -106,7 +106,7 @@ class SGLangLM(TemplateLM):
         )
         if self.data_parallel_size > 1:
             eval_logger.warning(
-                "Data parallelism will be deprecated in the future version of SGLang. See here: https://docs.sglang.ai/backend/server_arguments.html#data-parallelism ."
+                "Data parallelism will be deprecated in the future version of SGLang. See here: https://docs.sglang.io/docs/advanced_features/server_arguments#data-parallelism ."
             )
         self.model = sgl.Engine(**self.model_args)
 
@@ -294,7 +294,7 @@ class SGLangLM(TemplateLM):
         top_logprobs_num: int = 1,
         logprob_start_len: int = -1,
     ):
-        # check sglang sampling parameters: https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/sampling/sampling_params.py#L21  and https://docs.sglang.ai/references/sampling_params.html.
+        # check sglang sampling parameters: https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/sampling/sampling_params.py#L21  and https://docs.sglang.io/docs/basic_usage/sampling_params.
         if not generate:
             sampling_params = sampling_params if sampling_params else {}
             sampling_params.update(
@@ -305,7 +305,7 @@ class SGLangLM(TemplateLM):
             )
         if not isinstance(sampling_params, List):
             sampling_params = [sampling_params] * len(requests)
-        # Refer to:  https://docs.sglang.ai/backend/offline_engine_api.html
+        # Refer to:  https://docs.sglang.io/docs/basic_usage/offline_engine_api
         outputs = self.model.generate(
             input_ids=requests,
             sampling_params=sampling_params,

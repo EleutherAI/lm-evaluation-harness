@@ -4,7 +4,7 @@ Teaching Machines to Read and Comprehend https://arxiv.org/abs/1506.03340
 
 The CNN/DailyMail dataset is an English-language dataset containing just over 300k unique news articles as written by journalists at CNN and the Daily Mail. It is widely used for abstractive text summarization tasks. This task uses the non-anonymized Version 3.0.0.
 
-Homepage: https://huggingface.co/datasets/cnn_dailymail
+Homepage: https://huggingface.co/datasets/abisee/cnn_dailymail
 
 ## Citation
 ```
