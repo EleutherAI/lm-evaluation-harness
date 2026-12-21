@@ -54,20 +54,23 @@ class ContextSampler:
             self.df = df
 
         assert self.df, "Error: no documents available for sampling."
-        res = (
-            self.rnd.sample(self.fewshot_docs(), n)
-            if not eval_doc
-            else self.rm_eval_doc(
-                eval_doc, self.rnd.sample(self.fewshot_docs(), n + 1), n
-            )
-        )
+        docs = self.fewshot_docs()
+        if not eval_doc:
+            res = self.rnd.sample(docs, n)
+        elif len(docs) > n:
+            res = self.rm_eval_doc(eval_doc, self.rnd.sample(docs, n + 1), n)
+        else:
+            # Avoid requesting n + 1 samples when the pool only has n docs
+            # (e.g., eval_doc is not in the pool).
+            pool = [x for x in docs if x != eval_doc]
+            res = self.rnd.sample(pool, n)
         if len(res) < n:
             # The eval_doc path samples n + 1 docs to leave headroom for removing
             # a single eval_doc occurrence. If the pool holds duplicate rows equal
             # to eval_doc, more than one copy can be drawn and removed, leaving
             # fewer than n. Resample from the pool with every eval_doc copy
             # removed so we still return n examples.
-            pool = [x for x in self.fewshot_docs() if x != eval_doc]
+            pool = [x for x in docs if x != eval_doc]
             res = self.rnd.sample(pool, n)
         assert len(res) == n, (
             f"Error: number of fewshot samples returned ({len(res)}) not equal to number requested ({n})."
