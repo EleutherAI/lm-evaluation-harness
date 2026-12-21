@@ -205,3 +205,29 @@ def test_strip_whitespace_in_target_and_metric(task_cls_path):
     # The prediction has no surrounding whitespace; with the unstripped target
     # this would be {"contains": 0}.
     assert task.process_results(doc, ["answer"]) == {"contains": 1}
+
+
+def test_template_decontamination_query_is_returned_as_text():
+    task = ConfigurableTask(
+        config={
+            "task": "decontamination_query_template",
+            "custom_dataset": lambda **kwargs: {
+                "test": datasets.Dataset.from_list(
+                    [{"question": "Why is the sky blue?", "answer": "Rayleigh"}]
+                )
+            },
+            "test_split": "test",
+            "output_type": "generate_until",
+            "doc_to_text": "{{question}}",
+            "doc_to_target": "{{answer}}",
+            "generation_kwargs": {"until": ["\n"]},
+            "should_decontaminate": True,
+            "doc_to_decontamination_query": "Question: {{question}}\nAnswer:",
+        }
+    )
+    doc = task.test_docs()[0]
+
+    assert (
+        task.doc_to_decontamination_query(doc)
+        == "Question: Why is the sky blue?\nAnswer:"
+    )
