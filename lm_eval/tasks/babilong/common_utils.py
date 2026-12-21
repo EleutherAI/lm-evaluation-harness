@@ -37,6 +37,12 @@ def postprocess_pred(prediction: list[str]) -> list[str]:
     return res
 
 
+def process_counting_results(doc: dict, results: list[str]) -> dict[str, float]:
+    # QA7 asks for one word. A substring match also counts "none" as "one".
+    answer = postprocess_pred(results)[0].lower().removesuffix(".")
+    return {"acc": float(answer == doc["target"].strip().lower())}
+
+
 def load_dataset(**kwargs):
     config_name = kwargs.get("max_seq_lengths", "0k")
 
