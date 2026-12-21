@@ -289,7 +289,7 @@ class HFMultimodalLM(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         images: list[list],  # TODO: images are pil.Image at the moment, update typehint
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
@@ -442,7 +442,7 @@ class HFMultimodalLM(HFLM):
             tuple[tuple[None, str, str], list[int], list[int], list[int]]
         ],  # TODO: update typehint to be correct
         disable_tqdm: bool = False,
-        override_bs: int = None,
+        override_bs: int | None = None,
     ) -> list[tuple[float, bool]]:
         res = []
 
@@ -690,7 +690,7 @@ class HFMultimodalLM(HFLM):
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             if "max_gen_toks" in kwargs.keys():
@@ -725,7 +725,7 @@ class HFMultimodalLM(HFLM):
             ### essentially same as HFLM beyond this line!
 
             cont_toks_list = cont.tolist()
-            for cont_toks, context in zip(cont_toks_list, contexts, strict=False):
+            for cont_toks, request_args in zip(cont_toks_list, chunk, strict=False):
                 # discard context + left-padding toks if using causal decoder-only VLM
                 cont_toks = cont_toks[context_enc.shape[1] :]
 
@@ -739,9 +739,7 @@ class HFMultimodalLM(HFLM):
                         s = s.split(term)[0]
 
                 res.append(s)
-                self.cache_hook.add_partial(
-                    "generate_until", (context, gen_kwargs), s
-                )  # TODO: cache key for multimodal input should be what?
+                self.cache_hook.add_partial("generate_until", request_args, s)
                 pbar.update(1)
         # reorder this group of results back to original unsorted form
         res = re_ords.get_original(res)
