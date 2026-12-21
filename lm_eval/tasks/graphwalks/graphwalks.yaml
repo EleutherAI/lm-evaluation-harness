@@ -8,4 +8,4 @@ aggregate_metric_list:
   - metric: flexible_f1
     weight_by_size: true
 metadata:
-  version: 0.0
+  version: 1.0
