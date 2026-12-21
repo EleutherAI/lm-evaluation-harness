@@ -207,6 +207,34 @@ class TestRunCommand:
         )
         assert args.model_args == {"pretrained": "gpt2", "device": "cuda"}
 
+    @pytest.mark.parametrize(
+        "values",
+        [
+            ['{"pretrained": "gpt2", "dtype": "auto"}', "dtype=float32"],
+            ["pretrained=gpt2,dtype=auto", '{"dtype": "float32"}'],
+            ['{"pretrained": "gpt2", "dtype": "auto"}', '{"dtype": "float32"}'],
+        ],
+    )
+    def test_run_command_merges_json_and_key_value_args_in_order(self, values):
+        parser = argparse.ArgumentParser()
+        Run.create(parser.add_subparsers())
+
+        args = parser.parse_args(["run", "--model_args", *values])
+
+        assert args.model_args == {"pretrained": "gpt2", "dtype": "float32"}
+
+    def test_run_command_rejects_malformed_json_after_valid_args(self, capsys):
+        parser = argparse.ArgumentParser()
+        Run.create(parser.add_subparsers())
+
+        with pytest.raises(SystemExit) as error:
+            parser.parse_args(
+                ["run", "--model_args", '{"pretrained": "gpt2"}', '{"dtype": }']
+            )
+
+        assert error.value.code == 2
+        assert "Invalid JSON" in capsys.readouterr().err
+
     def test_run_command_metadata(self):
         """Test Run command metadata parsing accepts key=value and JSON."""
         parser = argparse.ArgumentParser()
