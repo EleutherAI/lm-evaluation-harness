@@ -1,7 +1,6 @@
 import random
 
 import datasets
-import numpy as np
 
 
 def doc_to_text(doc):
@@ -31,8 +30,8 @@ def process_docs(dataset: datasets.Dataset):
             correct_answer,
         ]
 
-        # Shuffle the choices
-        random.shuffle(choices)
+        # Keep the same permutation across subsets and preprocessing runs.
+        random.Random(doc["question"]).shuffle(choices)
 
         answer_index = choices.index(correct_answer)
 

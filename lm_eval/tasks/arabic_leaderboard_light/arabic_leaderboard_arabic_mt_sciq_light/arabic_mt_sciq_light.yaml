@@ -19,5 +19,6 @@ metric_list:
   - metric: acc_norm
     aggregation: mean
     higher_is_better: true
+# Run with --cache_requests refresh once if using cached requests from v1.0.
 metadata:
-  version: 1.0
+  version: 2.0
