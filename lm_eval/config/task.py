@@ -188,21 +188,23 @@ class TaskConfig(dict):
 
         # TODO: should any default value in the TaskConfig not be printed?
         """
+
+        def serialize_callbacks(value):
+            if isinstance(value, list):
+                return [serialize_callbacks(item) for item in value]
+            if isinstance(value, dict):
+                return {key: serialize_callbacks(item) for key, item in value.items()}
+            if callable(value):
+                return self.serialize_function(value, keep_callable=keep_callable)
+            return value
+
         cfg_dict = asdict(self)
         # remove values that are `None`
         for k, v in list(cfg_dict.items()):
             if v is None:
                 cfg_dict.pop(k)
-            elif k == "metric_list":
-                for metric_dict in v:
-                    for metric_key, metric_value in metric_dict.items():
-                        if callable(metric_value):
-                            metric_dict[metric_key] = self.serialize_function(
-                                metric_value, keep_callable=keep_callable
-                            )
-                cfg_dict[k] = v
-            elif callable(v):
-                cfg_dict[k] = self.serialize_function(v, keep_callable=keep_callable)
+            elif k in ("metric_list", "filter_list") or callable(v):
+                cfg_dict[k] = serialize_callbacks(v)
         return cfg_dict
 
     def serialize_function(
