@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -9,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 from datasets import load_dataset
 from datasets.utils.metadata import MetadataConfigs
 
@@ -32,6 +34,17 @@ if TYPE_CHECKING:
 
 
 eval_logger = logging.getLogger(__name__)
+
+
+def _json_safe_numbers(value: Any) -> Any:
+    """Represent non-finite result values as null in JSON exports."""
+    if isinstance(value, (float, np.floating)):
+        return float(value) if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _json_safe_numbers(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe_numbers(item) for item in value]
+    return value
 
 
 @dataclass(init=False)
@@ -260,10 +273,11 @@ class EvaluationTracker:
                 results.update({"task_hashes": task_hashes})
                 results.update(asdict(self.general_config_tracker))
                 dumped = json.dumps(
-                    results,
+                    _json_safe_numbers(results),
                     indent=2,
                     default=handle_non_serializable,
                     ensure_ascii=False,
+                    allow_nan=False,
                 )
 
                 path = Path(self.output_path if self.output_path else Path.cwd())
@@ -365,9 +379,10 @@ class EvaluationTracker:
 
                         sample_dump = (
                             json.dumps(
-                                sample,
+                                _json_safe_numbers(sample),
                                 default=handle_non_serializable,
                                 ensure_ascii=False,
+                                allow_nan=False,
                             )
                             + "\n"
                         )
