@@ -1,0 +1,20 @@
+task: mortgageeval_open
+dataset_path: keeptheclient/mortgageeval-open-questions
+dataset_kwargs:
+  revision: 4f417e6075f20420f1472cc682d01d5b52966540
+test_split: open
+output_type: generate_until
+doc_to_text: !function utils.doc_to_text
+doc_to_target: expected_behavior
+process_results: !function utils.process_results
+generation_kwargs:
+  until: []
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 1024
+metric_list:
+  - metric: behavior_match
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
