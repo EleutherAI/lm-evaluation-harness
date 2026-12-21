@@ -211,9 +211,10 @@ def _parse_mixed_number(s: str) -> sympy.Rational | None:
         unwrapped = re.sub(r"^(?:" + _SPACING_COMMAND + r")+", "", s)
         unwrapped = re.sub(r"(?:" + _SPACING_COMMAND + r")+$", "", unwrapped)
         unwrapped = re.sub(
-            r"^(?:\\left)?\((.*?)(?:\\right)?\)$", r"\1", unwrapped
+            r"^([+-]?)(?:\\left)?\((.*?)(?:\\right)?\)$", r"\1\2", unwrapped
         )
         unwrapped = re.sub(r"^([+-]?)\{(\d+)\}", r"\1\2", unwrapped)
+        unwrapped = re.sub(r"^\{([+-]\d+)\}", r"\1", unwrapped)
         unwrapped = re.sub(
             r"\{(\\[dt]?frac\{\d+\}\{\d+\})\}$", r"\1", unwrapped
         )

@@ -210,6 +210,16 @@ keep their parse_latex meaning.
         (r"{3\frac{1}{2}}", r"\frac{7}{2}"),
         (r"\left((3\frac{1}{2})\right)", r"\frac{7}{2}"),
         (r"-3\frac{1}{2}\,", r"-\frac{7}{2}"),
+        # a sign inside the grouping, or outside parentheses wrapping the
+        # whole number, is the same signed mixed number
+        (r"{-3}\frac{1}{2}", r"-3\frac{1}{2}"),
+        (r"{-3}\frac{1}{2}", r"-\frac{7}{2}"),
+        (r"{+3}\frac{1}{2}", r"\frac{7}{2}"),
+        (r"-\left(3\frac{1}{2}\right)", r"-\frac{7}{2}"),
+        (r"-(3\frac{1}{2})", r"-\frac{7}{2}"),
+        (r"+\left(3\frac{1}{2}\right)", r"\frac{7}{2}"),
+        (r"{-3}\frac{1}{2}\,", r"-\frac{7}{2}"),
+        (r"-{3}\frac{1}{2}", r"-\frac{7}{2}"),
         (r"12\frac{3}{5}", "12.6"),
         (r"1\frac{4}{5}", r"\frac{9}{5}"),
     ],
@@ -228,6 +238,7 @@ def test_mixed_number_matches_its_value(pred, gold):
         (r"7.2", r"12\frac{3}{5}"),
         (r"-3\frac{1}{2}", r"-\frac{3}{2}"),
         (r"3\frac{1}{2}\,", r"\frac{3}{2}"),
+        (r"{-3}\frac{1}{2}", r"-\frac{3}{2}"),
         # explicit product keeps its meaning: 3 * 1/2 is not 7/2
         (r"3\cdot\frac{1}{2}", r"\frac{7}{2}"),
     ],
