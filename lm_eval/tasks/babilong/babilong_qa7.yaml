@@ -1,5 +1,8 @@
 include: _babilong_common_yaml
 task: babilong_qa7
+process_results: !function common_utils.process_counting_results
+metadata:
+  version: 0.1
 test_split: qa7
 custom_dataset: !function common_utils.load_dataset
 dataset_kwargs:
