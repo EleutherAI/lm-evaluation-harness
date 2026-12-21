@@ -2,80 +2,92 @@
 # https://github.com/ruixiangcui/AGIEval/blob/main/src/
 # math_equivalence.py and post_process.py
 import re
-from typing import Dict, List
 
 import numpy as np
 
 
-def parse_math_answer(raw_string):
-    def remove_boxed(s):
-        left = "\\boxed{"
-        try:
-            assert s[: len(left)] == left
-            assert s[-1] == "}"
-            answer = s[len(left) : -1]
-            if "=" in answer:
-                answer = answer.split("=")[-1].lstrip(" ")
-            return answer
-        except Exception:
-            return None
+_ANSWER_CUE = re.compile(r"\banswer(?:\s+is\b|\s*:)|答案\s*[是为:：]", re.IGNORECASE)
+_PROSE_WORD = re.compile(r"(?:^|\s)[^\W\d_]{2,}")
 
-    def last_boxed_only_string(string):
-        idx = string.rfind("\\boxed")
-        if idx < 0:
-            idx = string.rfind("\\fbox")
-            if idx < 0:
-                return None
-        i = idx
-        right_brace_idx = None
-        num_left_braces_open = 0
-        while i < len(string):
-            if string[i] == "{":
-                num_left_braces_open += 1
-            if string[i] == "}":
-                num_left_braces_open -= 1
-                if num_left_braces_open == 0:
-                    right_brace_idx = i
-                    break
-            i += 1
 
-        if right_brace_idx is None:
-            retval = None
-        else:
-            retval = string[idx : right_brace_idx + 1]
+def _last_boxed_answer(text: str) -> str | None:
+    start = text.rfind(r"\boxed")
+    if start < 0 or not text.startswith(r"\boxed{", start):
+        return None
 
-        return retval
+    start += len(r"\boxed{")
+    depth = 1
+    for i in range(start, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:i]
+    return None
 
-    def get_answer_with_dollar_sign(s):
-        first_pattern = r"\$(.*)\$"
-        last_match = None
-        matches = re.findall(first_pattern, s)
-        if matches:
-            last_match = matches[-1]
-            if "=" in last_match:
-                last_match = last_match.split("=")[-1].lstrip(" ")
-        return last_match
 
-    def get_answer_without_dollar_sign(s):
-        last_match = None
-        if "=" in s:
-            last_match = s.split("=")[-1].lstrip(" ").rstrip(".")
-            if "\\n" in last_match:
-                last_match = last_match.split("\\n")[0]
-        else:
-            pattern = "(?:\\$)?\\d+(?:\\.\\d+)?(?![\\w\\d])"
-            matches = re.findall(pattern, s)
-            if matches:
-                last_match = matches[-1]
-        return last_match
+def _answer_text(response: str) -> str:
+    # Both prompts end in an answer cue. A direct answer takes precedence over
+    # numbers, math and repeated cues in a subsequent explanation.
+    lines = response.strip().lstrip(":：").strip().splitlines()
+    if not lines:
+        return ""
+    first = lines[0]
+    if len(lines) == 1 or ";" in first:
+        return first
 
-    if "\\boxed" in raw_string:
-        answer = remove_boxed(last_boxed_only_string(raw_string))
-    else:
-        answer = get_answer_with_dollar_sign(raw_string)
-        if not answer:
-            answer = get_answer_without_dollar_sign(raw_string)
-    return answer
+    # A chain of calculations or introductory prose can precede a separate
+    # answer. A single equation can itself be the answer.
+    if first.count("=") > 1 or _PROSE_WORD.match(first):
+        for i, line in enumerate(lines):
+            if _ANSWER_CUE.search(line) or r"\boxed{" in line:
+                lines = lines[i:]
+                break
+
+    # The cue or opening brace may sit on a line of its own.
+    if (cue := _ANSWER_CUE.search(lines[0])) and not lines[0][cue.end() :].strip():
+        lines = [line for line in lines[1:] if line.strip()]
+        if not lines:
+            return ""
+    if r"\boxed{" in lines[0] and _last_boxed_answer(lines[0]) is None:
+        return "\n".join(lines)
+    return lines[0]
+
+
+def parse_math_answer(raw_string: str) -> str | None:
+    """Extract a final answer from free-form model output."""
+    if r"\boxed" in raw_string:
+        return _last_boxed_answer(raw_string)
+
+    # The two task prompts end in "The answer is" and "答案：" respectively.
+    # Models sometimes repeat this cue before an unboxed expression.
+    answer = _ANSWER_CUE.split(raw_string)[-1].strip()
+
+    # MathCloze may have several blanks, only some of which use dollar signs.
+    if ";" in answer:
+        return answer
+    matches = re.findall(r"\$(.*)\$", answer)
+    if matches:
+        return matches[-1]
+
+    # Restrict the numeric fallback to prose such as "We get 42 meters".
+    # A LaTeX command or a single variable does not count as a word.
+    has_words = _PROSE_WORD.search(answer)
+    lhs, sep, rhs = answer.rpartition("=")
+    # A calculation like 2 + 4 = 6 ends in a result. An equation like
+    # 2x + y = 6 can itself be the answer.
+    if sep and (has_words or not any(c.isalpha() for c in lhs)):
+        return rhs.split(r"\n")[0].strip()
+    if not has_words:
+        return answer
+
+    # If the last number belongs to a fraction, don't fall back to its
+    # denominator or to an earlier number in the explanation.
+    match = re.search(
+        r"(?:^|[\s:：])(\$?-?\d+(?:\.\d+)?)(?=[.,!?。]?(?:\s|$))\D*$", answer
+    )
+    return match.group(1) if match else answer
 
 
 # code from https://github.com/hendrycks/math/blob/main/modeling/math_equivalence.py
@@ -89,9 +101,7 @@ def _fix_fracs(string):
             if substr[0] == "{":
                 new_str += substr
             else:
-                try:
-                    assert len(substr) >= 2
-                except Exception:
+                if len(substr) < 2:
                     return string
                 a = substr[0]
                 b = substr[1]
@@ -119,10 +129,11 @@ def _fix_a_slash_b(string):
     try:
         a = int(a)
         b = int(b)
-        assert string == "{}/{}".format(a, b)
+        if string != f"{a}/{b}":
+            return string
         new_string = "\\frac{" + str(a) + "}{" + str(b) + "}"
         return new_string
-    except Exception:
+    except ValueError:
         return string
 
 
@@ -178,8 +189,8 @@ def _strip_string(string):
     string = string.replace("^{\\circ}", "")
     string = string.replace("^\\circ", "")
 
-    # remove dollar signs
-    string = string.replace("\\$", "")
+    # The Gaokao reference can wrap each blank in its own pair of dollar signs.
+    string = string.replace("\\$", "").replace("$", "")
 
     # remove units (on the right)
     string = _remove_right_units(string)
@@ -197,10 +208,10 @@ def _strip_string(string):
     if string[0] == ".":
         string = "0" + string
 
-    # to consider: get rid of e.g. "k = " or "q = " at beginning
-    if len(string.split("=")) == 2:
-        if len(string.split("=")[0]) <= 2:
-            string = string.split("=")[1]
+    # Drop a single-variable assignment like x = 3, but preserve 2x = 3.
+    lhs, sep, rhs = string.partition("=")
+    if sep and re.fullmatch(r"[a-zA-Z]", lhs.strip()) and "=" not in rhs:
+        string = rhs
 
     # fix sqrt3 --> sqrt{3}
     string = _fix_sqrt(string)
@@ -221,41 +232,45 @@ def _strip_string(string):
     return string
 
 
+def _normalize_answer(answer: str | None) -> str:
+    if not answer:
+        return ""
+    answer = answer.strip().removesuffix(".").removesuffix("。")
+    if (answer.startswith(r"\(") and answer.endswith(r"\)")) or (
+        answer.startswith("**") and answer.endswith("**")
+    ):
+        answer = answer[2:-2].strip()
+    try:
+        return _strip_string(answer)
+    except (AssertionError, IndexError):
+        # Malformed LaTeX may not have all the expected units or operands.
+        return answer
+
+
 def is_equiv(str1, str2, verbose=False):
-    if str1 is None and str2 is None:
-        print("WARNING: Both None")
-        return True
-    if str1 is None or str2 is None:
+    if not str1 or not str2:
+        return False
+    # A dataset reference is already the final answer. Applying the model
+    # output extractor here can reduce a fraction to just its denominator.
+    reference = _normalize_answer(
+        _last_boxed_answer(str2) if r"\boxed" in str2 else str2
+    )
+    if not reference:
         return False
 
-    str1, str2 = parse_math_answer(str1), parse_math_answer(str2)
+    # Select the answer before normalization removes line breaks.
+    str1 = _answer_text(str1)
+    # Accept a complete answer before interpreting the response as prose.
+    prediction = _normalize_answer(str1)
+    if prediction != reference:
+        prediction = _normalize_answer(parse_math_answer(str1))
+    if verbose:
+        print(prediction, reference)
+    return prediction == reference
 
-    try:
-        ss1 = _strip_string(str1)
-        ss2 = _strip_string(str2)
-        if verbose:
-            print(ss1, ss2)
-        return ss1 == ss2
-    except Exception:
-        return str1 == str2
 
-
-def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
-    candidate = results[0]
-
-    gold = doc["answer"]
-
-    if not gold:
-        print(doc, candidate, gold)
-    if is_equiv(candidate, gold):
-        retval = 1
-    else:
-        retval = 0
-
-    results = {
-        "acc": retval,
-    }
-    return results
+def process_results(doc: dict, results: list[str]) -> dict[str, int]:
+    return {"acc": int(is_equiv(results[0], doc["answer"]))}
 
 
 # use a custom process_results() function, because AGIEval can have multiple valid answers
