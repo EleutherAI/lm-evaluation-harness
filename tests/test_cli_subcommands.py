@@ -1265,3 +1265,52 @@ seed: 0
             EvaluatorConfig(
                 tasks=["arc_easy"], seed=[0, "abc", 1234, 1234]
             )._configure()
+
+
+class TestEvaluatorConfigNonAsciiFiles:
+    """Config and samples files are UTF-8 and must not depend on the locale encoding."""
+
+    @pytest.fixture
+    def cp1252_locale(self, monkeypatch):
+        """Make Path.read_text default to cp1252, as on a Windows machine with a Western locale."""
+        from pathlib import Path
+
+        original = Path.read_text
+
+        def read_text(self, encoding=None, errors=None):
+            return original(self, encoding=encoding or "cp1252", errors=errors)
+
+        monkeypatch.setattr(Path, "read_text", read_text)
+
+    def test_arabic_text_in_yaml_config(self, tmp_path, cp1252_locale):
+        """A --config file with Arabic metadata, saved as UTF-8, must load unchanged."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        yaml_config = tmp_path / "config.yaml"
+        yaml_config.write_text(
+            "model: hf\ntasks:\n  - arc_easy\nmetadata:\n  note: \u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645\n",
+            encoding="utf-8",
+        )
+
+        cfg = EvaluatorConfig.from_cli(Namespace(config=str(yaml_config)))
+
+        assert (
+            cfg.metadata["note"]
+            == "\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645"
+        )
+
+    def test_non_ascii_task_name_in_samples_file(self, tmp_path, cp1252_locale):
+        """A --samples JSON file keyed by a non-ASCII task name must load unchanged."""
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        samples_file = tmp_path / "samples.json"
+        samples_file.write_text(
+            '{"\u0627\u0645\u062a\u062d\u0627\u0646": [0, 1]}', encoding="utf-8"
+        )
+
+        cfg = EvaluatorConfig(tasks=["arc_easy"], samples=str(samples_file))
+        cfg._process_arguments()
+
+        assert cfg.samples == {"\u0627\u0645\u062a\u062d\u0627\u0646": [0, 1]}
