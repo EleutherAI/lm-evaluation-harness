@@ -196,6 +196,7 @@ import lm_eval
 from lm_eval.models.huggingface import HFLM
 from lm_eval.tasks import TaskManager
 
+
 # Initialize model
 lm = HFLM(pretrained="gpt2", batch_size=16)
 
@@ -209,8 +210,6 @@ results = lm_eval.evaluate(
     task_dict=task_dict,
     limit=100,
 )
-
-> **Note:** `evaluate()` is the low-level evaluation API and does not accept a `num_fewshot` argument. Configure few-shot behavior on the task objects before calling `evaluate()`, or use `simple_evaluate()` if you want a global `num_fewshot` override.
 ```
 
 `evaluate()` expects task objects to be configured before it is called. To set
@@ -218,17 +217,28 @@ one `num_fewshot` value across tasks at runtime, use `simple_evaluate()` instead
 
 ### Mixed Task Sources
 
-```python
-from lm_eval.tasks import get_task_dict
+You can combine a built-in task, a task from `include_path`, and an inline task
+configuration. Here, each line of `qa.jsonl` is a JSON object with `question`
+and `answer` strings.
 
-# Combine different task sources
-task_dict = get_task_dict(
+```python
+from lm_eval.tasks import TaskManager
+
+
+task_manager = TaskManager(include_path="/path/to/custom/tasks")
+task_dict = task_manager.load(
     [
-        "mmlu",                           # Stock task name
-        "my_custom_task",                 # From include_path
-        {"task": "inline_task", ...},     # Inline config dict
-    ],
-    task_manager
+        "hellaswag",
+        "my_custom_task",
+        {
+            "task": "inline_task",
+            "dataset_path": "json",
+            "dataset_kwargs": {"data_files": {"test": "qa.jsonl"}},
+            "test_split": "test",
+            "doc_to_text": "question",
+            "doc_to_target": "answer",
+        },
+    ]
 )
 ```
 
