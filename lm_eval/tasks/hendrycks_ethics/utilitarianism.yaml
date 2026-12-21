@@ -2,7 +2,11 @@ include: commonsense.yaml
 tag:
   - hendrycks_ethics
 task: ethics_utilitarianism
-dataset_name: utilitarianism
+dataset_kwargs:
+  revision: 4ea087e182233973480bd2329176fda2201da5ef
+  data_files:
+    train: utilitarianism/train/0000.parquet
+    test: utilitarianism/test/0000.parquet
 doc_to_text: !function utils.doc_to_text
 doc_to_target: !function utils.doc_to_target
 doc_to_choice: ['no', 'yes']
