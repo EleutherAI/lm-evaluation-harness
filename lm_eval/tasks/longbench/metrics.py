@@ -163,9 +163,11 @@ def classification_score(prediction: str, ground_truth: str, **kwargs):
     for class_name in all_classes:
         if class_name in prediction:
             em_match_list.append(class_name)
-    for match_term in em_match_list:
-        if match_term in ground_truth and match_term != ground_truth:
-            em_match_list.remove(match_term)
+    em_match_list = [
+        match_term
+        for match_term in em_match_list
+        if not (match_term in ground_truth and match_term != ground_truth)
+    ]
     if ground_truth in em_match_list:
         score = 1.0 / len(em_match_list)
     else:
