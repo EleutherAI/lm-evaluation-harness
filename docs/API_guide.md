@@ -32,6 +32,24 @@ You may also need to override other methods or properties depending on your API'
 > [!NOTE]
 > Currently loglikelihood and MCQ based tasks (such as MMLU) are only supported for completion endpoints. Not for chat-completion — those that expect a list of dicts — endpoints! Completion APIs which support instruct tuned models can be evaluated with the `--apply_chat_template` option in order to simultaneously evaluate models using a chat template format while still being able to access the model logits needed for loglikelihood-based tasks.
 
+## Evaluate an OpenAI-compatible chat endpoint
+
+Use `local-chat-completions` for an OpenAI-compatible chat endpoint, whether
+it runs locally or is hosted. Set `base_url` to the full POST URL: the
+harness sends requests to that URL as written, so a server root such as
+`https://inference.example/v1` does not become `/v1/chat/completions`.
+
+```bash
+lm-eval run --model local-chat-completions \
+  --model_args model=my-chat-model,base_url=https://inference.example/v1/chat/completions \
+  --apply_chat_template --tasks gsm8k --limit 1
+```
+
+Replace the example host and model with those of your server. If it requires
+bearer authentication, set `OPENAI_API_KEY` to a token for that server.
+`--apply_chat_template` supplies the chat messages this adapter expects.
+Use a generation task such as `gsm8k`, not a task that requires loglikelihood.
+
 ## TemplateAPI Arguments
 
 When initializing a `TemplateAPI` instance or a subclass, you can provide several arguments to customize its behavior. Here's a detailed explanation of some important arguments:
