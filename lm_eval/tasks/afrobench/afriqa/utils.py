@@ -56,12 +56,11 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "kin": "Kinyarwanda",
         "swa": "Swahili",
         "twi": "Twi",
-        "wol": "Wolof",
         "yor": "Yoruba",
         "zul": "Zulu",
     }
 
-    for lang in languages.keys():
+    for lang, language in languages.items():
         try:
             file_name = f"afriqa_{lang}.yaml"
             task_name = f"afriqa_{lang}_{mode}"
@@ -69,8 +68,8 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
             yaml_details = {
                 "include": yaml_template,
                 "task": task_name,
-                "dataset_name": lang,
-                "doc_to_text": prompt_func(mode, languages[lang]),
+                "dataset_kwargs": {"lang": lang},
+                "doc_to_text": prompt_func(mode, language),
             }
             file_path = os.path.join(output_dir, mode)
             os.makedirs(file_path, exist_ok=True)
