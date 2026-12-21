@@ -19,7 +19,7 @@ def maybe_delimit(prefix: str | None, suffix: str | None, delimiter: str = " ") 
 
 def requires_delimiter(prefix: str, suffix: str) -> bool:
     """Return True if neither string has whitespace at the join boundary."""
-    if prefix == "":
+    if not prefix or not suffix:
         return False
     return not (prefix[-1].isspace() or suffix[0].isspace())
 
@@ -64,21 +64,29 @@ def messages_to_text(messages: list[Message]) -> str:
 
 def multiturn_to_singleturn(messages: list[Message]) -> list[dict[str, Any]]:
     """Collapse multi-turn messages into a single user message (plus optional system/assistant)."""
-    system, messages = (
+    if not messages:
+        return []
+
+    system, rest = (
         (messages[0], messages[1:])
         if messages[0].role == "system"
         else (None, messages)
     )
 
-    if messages[-1].role == "assistant":
-        _user_message = messages[:-1]
-        _user_message[-1]._delimiter = ""
-        res = [
-            Message("user", "".join(m.to_text() for m in _user_message), "").to_dict()
-        ] + [messages[-1].to_dict()]
-    else:
-        messages[-1]._delimiter = ""
-        res = [Message("user", "".join(m.to_text() for m in messages), "").to_dict()]
+    res: list[dict[str, Any]] = []
+    if rest:
+        if rest[-1].role == "assistant":
+            user_messages = rest[:-1]
+            if user_messages:
+                content = (
+                    "".join(m.to_text() for m in user_messages[:-1])
+                    + user_messages[-1].content
+                )
+                res.append(Message("user", content, "").to_dict())
+            res.append(rest[-1].to_dict())
+        else:
+            content = "".join(m.to_text() for m in rest[:-1]) + rest[-1].content
+            res.append(Message("user", content, "").to_dict())
 
     return [system.to_dict()] + res if system else res
 

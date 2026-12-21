@@ -576,6 +576,12 @@ class TestRequiresDelimiter:
         """Suffix starts with tab - no delimiter needed."""
         assert requires_delimiter("hello", "\tworld") is False
 
+    def test_empty_prefix_or_suffix(self):
+        """Empty prefix or suffix needs no delimiter and must not raise IndexError."""
+        assert requires_delimiter("", "world") is False
+        assert requires_delimiter("hello", "") is False
+        assert requires_delimiter("", "") is False
+
 
 class TestMaybeDelimit:
     """Tests for maybe_delimit function."""

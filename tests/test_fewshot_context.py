@@ -177,6 +177,47 @@ class TestMultiturnToSingleturn:
         assert result[1]["role"] == "user"
         assert result[2]["role"] == "assistant"
 
+    def test_does_not_mutate_input_delimiters(self):
+        """Collapsing messages must not clear _delimiter on caller-owned Message objects."""
+        user_end = [
+            Message("user", "Q1", " "),
+            Message("assistant", "A1", "\n\n"),
+            Message("user", "Q2", " "),
+        ]
+        result_user = multiturn_to_singleturn(user_end)
+        assert result_user == [{"role": "user", "content": "Q1 A1\n\nQ2"}]
+        assert user_end[-1]._delimiter == " "
+
+        asst_end = [
+            Message("user", "Q1", " "),
+            Message("assistant", "A1", "\n\n"),
+            Message("user", "Q2", " "),
+            Message("assistant", "Final", "\n"),
+        ]
+        result_asst = multiturn_to_singleturn(asst_end)
+        assert result_asst == [
+            {"role": "user", "content": "Q1 A1\n\nQ2"},
+            {"role": "assistant", "content": "Final"},
+        ]
+        assert asst_end[2]._delimiter == " "
+        assert asst_end[3]._delimiter == "\n"
+
+    def test_empty_and_no_user_messages(self):
+        """Empty, system-only, and assistant-only lists return without IndexError."""
+        assert multiturn_to_singleturn([]) == []
+        assert multiturn_to_singleturn([Message("system", "Sys", "\n")]) == [
+            {"role": "system", "content": "Sys"}
+        ]
+        assert multiturn_to_singleturn([Message("assistant", "Hi", "")]) == [
+            {"role": "assistant", "content": "Hi"}
+        ]
+        assert multiturn_to_singleturn(
+            [Message("system", "Sys", ""), Message("assistant", "Hi", "")]
+        ) == [
+            {"role": "system", "content": "Sys"},
+            {"role": "assistant", "content": "Hi"},
+        ]
+
 
 # =============================================================================
 # build_qa_turn Tests
