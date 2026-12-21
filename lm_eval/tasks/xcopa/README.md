@@ -58,3 +58,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- 2026-12-21, `xcopa_th` and `xcopa_ta` (v1.1): stop cutting the last character off premises that do not end with a period. Scores are not comparable with earlier versions. The other languages are unchanged.
