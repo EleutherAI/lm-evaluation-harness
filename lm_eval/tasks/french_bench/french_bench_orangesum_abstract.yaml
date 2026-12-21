@@ -4,8 +4,13 @@ tag:
   - french_bench_gen
 description: "Résume l'article en une phrase."
 task: french_bench_orangesum_abstract
-dataset_path: orange_sum
-dataset_name: abstract
+dataset_path: EdinburghNLP/orange_sum
+dataset_kwargs:
+  revision: f5a70b74e1f21bf12ac067209e5652fffb1feb2d  # refs/convert/parquet
+  data_files:
+    train: abstract/train/0000.parquet
+    validation: abstract/validation/0000.parquet
+    test: abstract/test/0000.parquet
 output_type: generate_until
 validation_split: validation
 fewshot_split: validation

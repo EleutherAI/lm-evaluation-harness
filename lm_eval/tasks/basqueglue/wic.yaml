@@ -1,7 +1,12 @@
 tag: basque-glue
 task: wiceu
 dataset_path: orai-nlp/basqueGLUE
-dataset_name: wic
+dataset_kwargs:
+  revision: 2d8b17afeee558631b005212c9e1d02026ba93ed  # refs/convert/parquet
+  data_files:
+    train: wic/train/0000.parquet
+    validation: wic/validation/0000.parquet
+    test: wic/test/0000.parquet
 output_type: multiple_choice
 validation_split: validation
 test_split: test
