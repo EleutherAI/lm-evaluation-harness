@@ -1,9 +1,8 @@
 tag:
 - masakhaner_tasks
 - masakhaner_prompt_5
-dataset_path: masakhane/masakhaner-x
+dataset_path: json
 dataset_name: null
-dataset_kwargs: {trust_remote_code: True}
 output_type: generate_until
 generation_kwargs:
   do_sample: false

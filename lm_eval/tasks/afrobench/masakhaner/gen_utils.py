@@ -4,6 +4,14 @@ import os
 import yaml
 
 
+# masakhane/masakhaner-x on the Hub only holds a loading script, which `datasets` no longer
+# runs. These are the files that script downloads, pinned to a commit.
+DATA_URL = (
+    "https://raw.githubusercontent.com/masakhane-io/masakhane-ner/"
+    "ba5843cd08aa491d5f96a5e809e71eb9ec461391/xtreme-up/MasakhaNER-X"
+)
+
+
 class FunctionTag:
     def __init__(self, value):
         self.value = value
@@ -76,7 +84,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "zu": "isiZulu",
     }
 
-    for lang in languages.keys():
+    for lang, language in languages.items():
         try:
             file_name = f"masakhaner_{lang}.yaml"
             task_name = f"masakhaner_{lang}_{mode}"
@@ -85,7 +93,13 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
                 "include": yaml_template,
                 "task": task_name,
                 "dataset_name": lang,
-                "doc_to_text": prompt_func(mode, languages[lang]),
+                "dataset_kwargs": {
+                    "data_files": {
+                        split: f"{DATA_URL}/{split}/{lang}.jsonl"
+                        for split in ("train", "validation", "test")
+                    }
+                },
+                "doc_to_text": prompt_func(mode, language),
             }
             os.makedirs(f"{output_dir}/{mode}", exist_ok=True)
             with open(
