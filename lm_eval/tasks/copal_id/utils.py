@@ -6,8 +6,10 @@ def convert_choice(choice):
 
 
 def doc_to_text(doc, connector):
+    # Drop the period. Most colloquial premises end without one.
+    premise = doc["premise"].strip().removesuffix(".")
     conn = connector[doc["question"]]
-    return doc["premise"].strip()[:-1] + f" {conn}"
+    return premise + f" {conn}"
 
 
 def doc_to_choice(doc):
