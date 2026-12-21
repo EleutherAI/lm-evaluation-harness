@@ -275,11 +275,16 @@ def exact_match_hf_evaluate(
     """
     if regexes_to_ignore is not None:
         for s in regexes_to_ignore:
-            predictions = np.array([re.sub(s, "", x) for x in predictions])
-            references = np.array([re.sub(s, "", x) for x in references])
-    else:
-        predictions = np.asarray(predictions)
-        references = np.asarray(references)
+            predictions = [re.sub(s, "", x) for x in predictions]
+            references = [re.sub(s, "", x) for x in references]
+
+    predictions = np.asarray(predictions)
+    references = np.asarray(references)
+    if predictions.shape != references.shape:
+        raise ValueError(
+            "Predictions and references must have the same shape, "
+            f"got {predictions.shape} and {references.shape}"
+        )
 
     if ignore_case:
         predictions = np.char.lower(predictions)
