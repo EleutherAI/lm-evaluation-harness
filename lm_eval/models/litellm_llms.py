@@ -112,6 +112,8 @@ class LiteLLMChatCompletion(LocalChatCompletion):
         **kwargs,
     ) -> list[str] | list[tuple[float, bool]] | None:
         gen_kwargs = copy.deepcopy(gen_kwargs)
+        # `_create_payload` pops `until`, so keep the task's stop sequences here.
+        until = gen_kwargs.get("until") if gen_kwargs else None
         payload = self._create_payload(
             self.create_message(messages),
             generate=generate,
@@ -126,7 +128,9 @@ class LiteLLMChatCompletion(LocalChatCompletion):
             response = await self._litellm.acompletion(**payload)
             outputs = response.model_dump()
             answers = (
-                self.parse_generations(outputs=outputs)
+                self._truncate_at_stop_sequences(
+                    self.parse_generations(outputs=outputs), until, self.eos_string
+                )
                 if generate
                 else self.parse_logprobs(
                     outputs=outputs, tokens=messages, ctxlens=ctxlens
