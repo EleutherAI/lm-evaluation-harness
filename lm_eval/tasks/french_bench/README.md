@@ -63,6 +63,14 @@ The french bench also includes other tasks from various benchmarks:
 
 ### Usage
 
+`french_bench_wikitext_fr` reads the author's `wikitext_35/wiki.zip` at dataset
+revision `813f30b157f1b66b44b224fa33c116cb493d27cc` with the built-in text loader,
+so it does not require a dataset loading script. As in the original script, each
+line is one `paragraph`, including blank lines and trailing newlines. These are
+preserved because word and UTF-8 byte counts use the original text before
+detokenization. Train, validation, and test contain 376,313, 7,753, and 8,449
+paragraphs, respectively.
+
 ```bash
 # openai
 lm_eval --model openai-completions --model_args engine=text-davinci-003  --tasks french_bench  --limit 100 --num_fewshot 3 --batch_size auto --output_path data/french_bench/davinci-003/results_french_bench_3shot.json
