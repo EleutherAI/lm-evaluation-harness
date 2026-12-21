@@ -60,6 +60,14 @@ Note: Some questions have multiple images in context. To control for this use `m
 * `mmmu_val_history`
 * ...
 
+### Reproducibility
+
+In version 0.1, an unparseable multiple-choice response still gets a random
+guess. The scorer seeds that guess with the example ID, so a retry, subset,
+or different shard order gives the same result for that example. Earlier
+versions drew from a shared random sequence. Scores can change for these
+responses. Loading MMMU no longer resets Python's global random generator.
+
 ### Variants
 
 The `mmmu_val` group implements MMMU using processing code [from the original MMMU authors](https://github.com/MMMU-Benchmark/MMMU/tree/main/mmmu) and uses the prompt format found in [the MMMU repository for Llava-1.5](https://github.com/MMMU-Benchmark/MMMU/blob/main/mmmu/configs/llava1.5.yaml). This implementation should give scores on par with or slightly higher than those reported by [lmms-eval](https://github.com/EvolvingLMMs-Lab/lmms-eval/tree/main/lmms_eval/tasks/mmmu) for `mmmu_val` and the MMMU repository code.
