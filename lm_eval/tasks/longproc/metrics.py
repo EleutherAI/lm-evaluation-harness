@@ -175,7 +175,6 @@ def _evaluate_countdown_final_solution(nums, target, solution_text):
         if len(parts) != 2:
             return False, None, None, None, None
         lhs, rhs = parts
-        lhs_result = eval(lhs)  # noqa: S307 – trusted data
         if "+" in lhs:
             op = "+"
         elif "-" in lhs:
@@ -186,8 +185,19 @@ def _evaluate_countdown_final_solution(nums, target, solution_text):
             op = "/"
         else:
             return False, None, None, None, None
-        a, b = lhs.split(op)
-        return lhs_result == int(rhs), int(a), int(b), int(rhs), op
+        a_str, b_str = lhs.split(op)
+        a_val, b_val, rhs_val = int(a_str), int(b_str), int(rhs)
+        if op == "+":
+            lhs_result = a_val + b_val
+        elif op == "-":
+            lhs_result = a_val - b_val
+        elif op == "*":
+            lhs_result = a_val * b_val
+        else:
+            if b_val == 0:
+                return False, None, None, None, None
+            lhs_result = a_val / b_val
+        return lhs_result == rhs_val, a_val, b_val, rhs_val, op
 
     lines = solution_text.split("\n")
     if len(lines) != 3:
