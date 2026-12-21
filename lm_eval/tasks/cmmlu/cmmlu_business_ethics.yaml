@@ -1,4 +1,5 @@
-"dataset_name": "business_ethics"
+"dataset_kwargs":
+  "subject": "business_ethics"
 "description": "以下是关于商业伦理的单项选择题，请直接给出正确答案的选项。\n\n"
 "include": "_default_template_yaml"
 "task": "cmmlu_business_ethics"
