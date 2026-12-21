@@ -1,7 +1,13 @@
 task: ja_leaderboard_jsquad
 
-dataset_path: Rakuten/JGLUE
-dataset_name: JSQuAD
+# Rakuten/JGLUE only ships a loading script, which `datasets` no longer runs. Read the
+# same v1.2.0 files the script downloads; process_docs flattens them to one row per question.
+dataset_path: json
+dataset_kwargs:
+  field: data
+  data_files:
+    train: https://raw.githubusercontent.com/yahoojapan/JGLUE/refs/tags/v1.2.0/datasets/jsquad-v1.2/train-v1.2.json
+    validation: https://raw.githubusercontent.com/yahoojapan/JGLUE/refs/tags/v1.2.0/datasets/jsquad-v1.2/valid-v1.2.json
 
 training_split: train
 validation_split: validation
@@ -11,6 +17,7 @@ fewshot_split: train
 num_fewshot: 2
 
 description: "以下は、タスクを説明する指示と、文脈のある入力の組み合わせです。要求を適切に満たす応答を書きなさい。\n\n"
+process_docs: !function ja_leaderboard_jsquad.process_docs
 doc_to_text: "### 指示：\n与えられた文脈から、質問に対する答えを抜き出してください。\n\n### 入力：\n文脈：{% set _context = context.split('[SEP]')[-1] %}{{ _context | trim }}\n質問：{{ question }}\n\n### 応答："
 doc_to_target: "{{ answers['text'][0] }}"
 target_delimiter: "\n"
