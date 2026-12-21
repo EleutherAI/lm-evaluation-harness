@@ -15,11 +15,11 @@ from lm_eval.tasks.arab_culture.prompts import (
 ### get the conutry variable from environment
 
 ### Set this to one to add the country and region information to the prompt
-COUNTRY = True if os.getenv("COUNTRY", True) == "True" else False
+COUNTRY = os.getenv("COUNTRY", "False") == "True"
 ### Set this to one to add the region information to the prompt
-REGION = True if os.getenv("REGION", True) == "True" else False
+REGION = os.getenv("REGION", "False") == "True"
 ### Set this to change between Arabic and English for the answer keys and the choices keys
-ARABIC = True if os.getenv("ARABIC", True) == "True" else False
+ARABIC = os.getenv("ARABIC", "False") == "True"
 ### Get the model name
 MODEL_NAME = os.getenv("MODEL_NAME")
 ## Uncomment this to check if the environment variables are set correctly
