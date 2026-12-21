@@ -144,6 +144,40 @@ def _make_provider_lm(execution_provider, declared=None, provider_options=None):
     return lm
 
 
+@pytest.mark.parametrize("backend", ["ort", "genai"])
+@pytest.mark.parametrize("dtype", [np.float16, np.float32])
+def test_only_scored_positions_need_float32(backend, dtype):
+    from unittest.mock import Mock
+
+    from lm_eval.api.model import CacheHook
+    from lm_eval.models.onnxruntime_genai import ONNXRuntimeGenAILM
+
+    logits = np.zeros((1, 4, 7), dtype=dtype)
+    logits[0, 2, 5] = 1
+    if backend == "ort":
+        lm = _make_provider_lm(None)
+        lm.session = Mock()
+        lm.session.run.return_value = [logits]
+        lm._input_specs = [("input_ids", np.int64, [1, 4])]
+        lm._logits_name = "logits"
+    else:
+        lm = ONNXRuntimeGenAILM.__new__(ONNXRuntimeGenAILM)
+        lm.model = Mock()
+        lm.og = Mock()
+        lm.og.Generator.return_value.get_output.return_value = logits
+
+    lm.max_length = 4
+    lm.cache_hook = CacheHook(None)
+    # The prompt should not incur a full [sequence, vocab] float32 copy.
+    assert np.shares_memory(lm._forward_logits([1, 2, 3, 5]), logits)
+    [(score, greedy)] = lm._loglikelihood_tokens(
+        [(None, [1, 2, 3], [5])], disable_tqdm=True
+    )
+    # Computing log-softmax in fp16 would lose precision on this distribution.
+    assert score == pytest.approx(1 - np.log(np.e + 6), abs=1e-6)
+    assert greedy
+
+
 def test_providers_default_honors_genai_config():
     # Regression (mirrors test_select_ep_none_leaves_config_untouched for the
     # genai backend): with no execution_provider, the providers Model Builder

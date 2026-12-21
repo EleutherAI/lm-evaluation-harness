@@ -222,7 +222,9 @@ class _ONNXLMBase(TemplateLM, abc.ABC):
             # Logits at position i predict token i+1, so the continuation is
             # scored by rows [ctxlen-1 : ctxlen-1+contlen].
             cont_logits = logits[ctxlen - 1 : ctxlen - 1 + contlen]
-            log_probs = _log_softmax(cont_logits)
+            # Only upcast the scored rows. A full FP32 copy can dwarf the
+            # continuation for multiple-choice tasks with long prompts.
+            log_probs = _log_softmax(np.asarray(cont_logits, dtype=np.float32))
 
             # Left-truncation may have dropped leading continuation tokens.
             targets = np.asarray(continuation_enc[-contlen:], dtype=np.int64)

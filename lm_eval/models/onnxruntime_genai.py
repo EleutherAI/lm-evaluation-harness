@@ -111,7 +111,7 @@ class ONNXRuntimeGenAILM(_ONNXLMBase):
         params.set_search_options(max_length=len(tokens), do_sample=False)
         generator = self.og.Generator(self.model, params)
         generator.append_tokens(np.asarray(tokens, dtype=np.int32))
-        logits = np.asarray(generator.get_output("logits"), dtype=np.float32)
+        logits = np.asarray(generator.get_output("logits"))
         if logits.ndim == 3:  # (batch, seq, vocab)
             logits = logits[0]
         elif logits.ndim != 2:
