@@ -1,0 +1,12 @@
+group: mizanbench
+task:
+  - mizanbench_saudi
+  - mizanbench_uae
+  - mizanbench_qatar
+  - mizanbench_formal_arabic
+aggregate_metric_list:
+  - metric: exact_pass
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 1.1
