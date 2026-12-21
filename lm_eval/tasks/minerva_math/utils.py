@@ -160,6 +160,86 @@ class timeout:
         signal.alarm(0)
 
 
+# A standalone mixed number: an optionally signed integer directly followed
+# by a proper numeric fraction, e.g. ``3\frac{1}{2}``, ``-3\dfrac{1}{2}``,
+# ``12\,\frac{3}{5}`` or ``3\tfrac12``. sympy's parse_latex reads the
+# adjacency as multiplication (3 * 1/2), so these must be intercepted before
+# it sees them. Spacing commands (``\,`` ``\:`` ``\!`` ``\quad``) between
+# the parts, a braced fraction (``12{\frac{3}{5}}``) and wrapping
+# parentheses (``(12\frac{3}{5})``) are the same number and must be read
+# the same way, or a reference in the plain form would no longer match
+# them. The same goes for spacing left at the boundaries -- unit
+# stripping turns ``3\frac{1}{2}\,\text{cm}`` into ``3\frac{1}{2}\,`` --
+# and for redundant TeX grouping (``{3}\frac{1}{2}``, ``{3\frac{1}{2}}``).
+# The fullmatch keeps explicit products (``3\cdot\frac{1}{2}``),
+# symbolic fractions (``3\frac{x}{2}``) and larger expressions on the
+# parse_latex path with their current meaning.
+_SPACING_COMMAND = r"\\(?:[,;:!]|qquad|quad|thinspace|medspace|thickspace)"
+_MIXED_NUMBER_RE = re.compile(
+    r"(?P<sign>[+-]?)(?P<whole>\d+)(?:" + _SPACING_COMMAND + r")*\\[dt]?frac"
+    r"(?:\{(?P<num_braced>\d+)\}|(?P<num_bare>\d))"
+    r"(?:\{(?P<den_braced>\d+)\}|(?P<den_bare>\d))"
+)
+
+
+def _braces_wrap_whole(s: str) -> bool:
+    """True if s's first ``{`` is closed by its last character."""
+    depth = 0
+    for i, ch in enumerate(s):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i == len(s) - 1
+    return False
+
+
+def _parse_mixed_number(s: str) -> sympy.Rational | None:
+    r"""Return the value of a standalone mixed number, or None if `s` is not one.
+
+    Only proper fractions (numerator < denominator) count: ``3\frac{3}{2}``
+    is not a mixed number spelling and keeps its parse_latex product reading.
+    """
+    if not isinstance(s, str):
+        return None
+    # Strip boundary spacing and unwrap parentheses / redundant grouping
+    # so those spellings of the same mixed number are not left on the
+    # parse_latex product reading. Only the candidate is rewritten; a
+    # non-match still sends the untouched string to parse_latex.
+    for _ in range(8):
+        unwrapped = re.sub(r"^(?:" + _SPACING_COMMAND + r")+", "", s)
+        unwrapped = re.sub(r"(?:" + _SPACING_COMMAND + r")+$", "", unwrapped)
+        unwrapped = re.sub(
+            r"^([+-]?)(?:\\left)?\((.*?)(?:\\right)?\)$", r"\1\2", unwrapped
+        )
+        unwrapped = re.sub(r"^([+-]?)\{(\d+)\}", r"\1\2", unwrapped)
+        unwrapped = re.sub(r"^\{([+-]\d+)\}", r"\1", unwrapped)
+        unwrapped = re.sub(
+            r"\{(\\[dt]?frac\{\d+\}\{\d+\})\}$", r"\1", unwrapped
+        )
+        if (
+            len(unwrapped) >= 2
+            and unwrapped[0] == "{"
+            and unwrapped[-1] == "}"
+            and _braces_wrap_whole(unwrapped)
+        ):
+            unwrapped = unwrapped[1:-1]
+        if unwrapped == s:
+            break
+        s = unwrapped
+    match = _MIXED_NUMBER_RE.fullmatch(s)
+    if match is None:
+        return None
+    whole = int(match["whole"])
+    numerator = int(match["num_braced"] or match["num_bare"])
+    denominator = int(match["den_braced"] or match["den_bare"])
+    if denominator == 0 or numerator >= denominator:
+        return None
+    value = sympy.Rational(whole * denominator + numerator, denominator)
+    return -value if match["sign"] == "-" else value
+
+
 def is_equiv(x1: str, x2: str) -> bool:
     """x1 and x2 are normalized latex string."""
     # parse_latex raises on tuples, intervals and matrices, and the handler
@@ -172,8 +252,10 @@ def is_equiv(x1: str, x2: str) -> bool:
     try:
         with timeout(seconds=5):
             try:
-                parsed_x1 = parse_latex(x1)
-                parsed_x2 = parse_latex(x2)
+                mixed_x1 = _parse_mixed_number(x1)
+                mixed_x2 = _parse_mixed_number(x2)
+                parsed_x1 = mixed_x1 if mixed_x1 is not None else parse_latex(x1)
+                parsed_x2 = mixed_x2 if mixed_x2 is not None else parse_latex(x2)
             except (
                 sympy.parsing.latex.errors.LaTeXParsingError,
                 sympy.SympifyError,

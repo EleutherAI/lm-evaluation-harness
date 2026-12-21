@@ -171,6 +171,87 @@ def test_is_equiv_shorthand_still_works():
     assert is_equiv(normalize("\\sqrt8"), normalize("2\\sqrt{2}"))
 
 
+r"""Mixed numbers must not be read as products (issue #4892).
+
+sympy's parse_latex reads ``3\frac{1}{2}`` as 3 * 1/2, so a correct mixed
+number scored 0 against ``\frac{7}{2}`` while omitting the whole part of
+``1\frac{4}{5}`` scored 1. A standalone signed integer followed by a proper
+numeric fraction is one rational; explicit products and symbolic fractions
+keep their parse_latex meaning.
+"""
+
+
+@pytest.mark.parametrize(
+    "pred,gold",
+    [
+        (r"3\frac{1}{2}", r"\frac{7}{2}"),
+        (r"3\dfrac{1}{2}", r"\frac{7}{2}"),
+        (r"3\tfrac{1}{2}", r"\frac{7}{2}"),
+        (r"3\frac12", r"\frac{7}{2}"),
+        (r"-3\frac{1}{2}", r"-\frac{7}{2}"),
+        (r"-3\frac{1}{2}", "-3.5"),
+        (r"12\frac{3}{5}", r"12\,\frac{3}{5}"),
+        # spacing / braced / parenthesised spellings of the same number
+        (r"12\!\frac{3}{5}", r"12\frac{3}{5}"),
+        (r"12\:\frac{3}{5}", r"12\frac{3}{5}"),
+        (r"12\quad\frac{3}{5}", r"12\frac{3}{5}"),
+        (r"12{\frac{3}{5}}", r"12\frac{3}{5}"),
+        (r"(12\frac{3}{5})", r"12\frac{3}{5}"),
+        (r"\left(12\frac{3}{5}\right)", r"12\frac{3}{5}"),
+        # boundary spacing (e.g. left behind by unit stripping) and
+        # redundant grouping are the same number too
+        (r"3\frac{1}{2}\,", r"\frac{7}{2}"),
+        (r"3\frac{1}{2}\quad", r"\frac{7}{2}"),
+        (r"\,3\frac{1}{2}", r"\frac{7}{2}"),
+        (r"3\frac{1}{2}\,\text{cm}", r"\frac{7}{2}"),
+        (r"3\thinspace\frac{1}{2}", r"\frac{7}{2}"),
+        (r"3\qquad\frac{1}{2}", r"\frac{7}{2}"),
+        (r"{3}\frac{1}{2}", r"\frac{7}{2}"),
+        (r"{3\frac{1}{2}}", r"\frac{7}{2}"),
+        (r"\left((3\frac{1}{2})\right)", r"\frac{7}{2}"),
+        (r"-3\frac{1}{2}\,", r"-\frac{7}{2}"),
+        # a sign inside the grouping, or outside parentheses wrapping the
+        # whole number, is the same signed mixed number
+        (r"{-3}\frac{1}{2}", r"-3\frac{1}{2}"),
+        (r"{-3}\frac{1}{2}", r"-\frac{7}{2}"),
+        (r"{+3}\frac{1}{2}", r"\frac{7}{2}"),
+        (r"-\left(3\frac{1}{2}\right)", r"-\frac{7}{2}"),
+        (r"-(3\frac{1}{2})", r"-\frac{7}{2}"),
+        (r"+\left(3\frac{1}{2}\right)", r"\frac{7}{2}"),
+        (r"{-3}\frac{1}{2}\,", r"-\frac{7}{2}"),
+        (r"-{3}\frac{1}{2}", r"-\frac{7}{2}"),
+        (r"12\frac{3}{5}", "12.6"),
+        (r"1\frac{4}{5}", r"\frac{9}{5}"),
+    ],
+)
+def test_mixed_number_matches_its_value(pred, gold):
+    assert is_equiv(normalize(pred), normalize(gold))
+
+
+@pytest.mark.parametrize(
+    "pred,gold",
+    [
+        # omitting the whole part is wrong, not full credit
+        (r"\frac{4}{5}", r"1\frac{4}{5}"),
+        # different mixed numbers whose products coincide (both 7.2)
+        (r"9\frac{4}{5}", r"12\frac{3}{5}"),
+        (r"7.2", r"12\frac{3}{5}"),
+        (r"-3\frac{1}{2}", r"-\frac{3}{2}"),
+        (r"3\frac{1}{2}\,", r"\frac{3}{2}"),
+        (r"{-3}\frac{1}{2}", r"-\frac{3}{2}"),
+        # explicit product keeps its meaning: 3 * 1/2 is not 7/2
+        (r"3\cdot\frac{1}{2}", r"\frac{7}{2}"),
+    ],
+)
+def test_mixed_number_does_not_match_product_reading(pred, gold):
+    assert not is_equiv(normalize(pred), normalize(gold))
+
+
+def test_explicit_and_symbolic_products_keep_their_meaning():
+    assert is_equiv(r"3\cdot\frac{1}{2}", r"\frac{3}{2}")
+    assert is_equiv(r"3\frac{x}{2}", r"\frac{3x}{2}")
+
+
 @pytest.mark.parametrize(
     "answer",
     ["(-3/2,0)", "(2,-3,-1)", "[0,1)", "\\begin{pmatrix}1\\\\2\\end{pmatrix}"],
