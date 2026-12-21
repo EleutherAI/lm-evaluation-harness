@@ -266,7 +266,7 @@ class MyCustomLM(LM):
         ...
 
     def loglikelihood_rolling(self, requests):
-        # Return list of (logprob, is_greedy) tuples
+        # Return a list of floats, one total log-likelihood per request
         ...
 
     @property
