@@ -69,6 +69,32 @@ def get_tokenizer(
     return tok
 
 
+def warn_on_pool_exhaustion(
+    task_name: str, max_seq_length: int, exhausted_lengths: list[int]
+) -> None:
+    """Report substantial underfill once per generation call/target length.
+
+    Callers supply lengths only for samples using the entire finite source
+    pool, not samples shortened to fit the budget. As with the output row's
+    `length`, these counts include reserved generation tokens. A 10% tolerance
+    avoids warnings for small shortfalls near the pool's capacity.
+    """
+    short_lengths = [n for n in exhausted_lengths if n < 0.9 * max_seq_length]
+    if short_lengths:
+        eval_logger.warning(
+            "[%s] Source pool exhausted for %s sample(s): requested "
+            "max_seq_length=%s, actual length=%s-%s tokens "
+            "(including reserved generation tokens), below 90%% of the request. "
+            "These samples remain labelled with the requested max_length; "
+            "use a shorter max_seq_lengths value to evaluate at the intended length.",
+            task_name,
+            len(short_lengths),
+            max_seq_length,
+            min(short_lengths),
+            max(short_lengths),
+        )
+
+
 def postprocess_pred(prediction: list[str]) -> list[str]:
     res = []
     for predict_str in prediction:
