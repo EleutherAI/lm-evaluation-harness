@@ -32,7 +32,12 @@ from io import BytesIO
 from lm_eval import utils
 from lm_eval.api.instance import Instance
 from lm_eval.api.model import TemplateLM
-from lm_eval.models.utils import Collator, chunks, configure_pad_token
+from lm_eval.models.utils import (
+    Collator,
+    chunks,
+    configure_pad_token,
+    has_bos_prefix,
+)
 
 
 if TYPE_CHECKING:
@@ -734,6 +739,14 @@ class TemplateAPI(TemplateLM):
                 requests, add_special_tokens=self.add_bos_token
             )
             if self.add_bos_token and self.tokenizer_backend == "huggingface":
+                # A tokenizer that inserts BOS automatically would duplicate a
+                # BOS already present in the rendered prompt, so encode those
+                # prompts without special tokens.
+                for i, req in enumerate(requests):
+                    if has_bos_prefix(req, self.tokenizer.bos_token):
+                        encodings_list[i] = self.tokenizer(
+                            req, add_special_tokens=False, return_attention_mask=False
+                        ).input_ids
                 # add_special_tokens may leave BOS insertion disabled in the tokenizer.
                 bos_id = self.tokenizer.bos_token_id
                 if bos_id is not None:

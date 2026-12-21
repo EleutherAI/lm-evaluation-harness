@@ -421,3 +421,45 @@ def test_localchatcompletion_remote_tokenizer_unauthenticated(monkeypatch):
     assert captured["verify_certificate"] is False
     assert captured["ca_cert_path"] is None
     assert captured["auth_token"] is None
+
+
+def _auto_bos_tokenizer():
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import WhitespaceSplit
+    from tokenizers.processors import TemplateProcessing
+    from transformers import PreTrainedTokenizerFast
+
+    bos, eos, unk = "<s>", "</s>", "<unk>"
+    raw = Tokenizer(WordLevel({bos: 0, unk: 1, "a": 2, "b": 3, eos: 4}, unk_token=unk))
+    raw.pre_tokenizer = WhitespaceSplit()
+    raw.post_processor = TemplateProcessing(single="<s> $A", special_tokens=[(bos, 0)])
+    return PreTrainedTokenizerFast(
+        tokenizer_object=raw, bos_token=bos, eos_token=eos, unk_token=unk
+    )
+
+
+def test_local_completions_hf_no_double_bos_with_auto_bos_tokenizer():
+    with patch(
+        "transformers.AutoTokenizer.from_pretrained",
+        return_value=_auto_bos_tokenizer(),
+    ):
+        api = LocalCompletionsAPI(
+            base_url="http://test-url.com",
+            model="fixture",
+            tokenizer_backend="huggingface",
+            tokenized_requests=True,
+            add_bos_token=True,
+        )
+    requests = [
+        Instance("generate_until", {}, ("<s> a b", {}), 0),
+        Instance("generate_until", {}, ("a b", {}), 1),
+    ]
+    with patch("requests.post") as mock_post:
+        mock_post.return_value.json.return_value = {
+            "choices": [{"index": 0, "text": "done"}]
+        }
+        api.generate_until(requests)
+
+    sent_prompts = [call.kwargs["json"]["prompt"] for call in mock_post.call_args_list]
+    assert sent_prompts == [[[0, 2, 3]], [[0, 2, 3]]]
