@@ -1,5 +1,7 @@
 import os
 
+from lm_eval.api.task import Task
+from lm_eval.tasks import TaskManager
 from lm_eval.tasks._yaml_loader import load_yaml
 
 
@@ -31,6 +33,23 @@ def parser(full_path: list[str]) -> list[str]:
             elif isinstance(config["task"], list):
                 _output.add(config["group"])
     return list(_output)
+
+
+def task_class(
+    task_names: list[str], task_manager: TaskManager | None = None
+) -> list[Task]:
+    """Collect each distinct task configuration from the changed YAML files."""
+    manager = task_manager if task_manager is not None else TaskManager()
+    cases: dict[str, list[Task]] = {}
+    # Changed files are independent test inputs. Loading them as one evaluation
+    # rejects a group and its members before pytest can collect any tests.
+    for name in sorted(set(task_names)):
+        for task_name, task in manager.load(name)["tasks"].items():
+            variants = cases.setdefault(task_name, [])
+            # A group can override prompts or few-shot settings on a member.
+            if not any(task.config == other.config for other in variants):
+                variants.append(task)
+    return [task for variants in cases.values() for task in variants]
 
 
 def new_tasks() -> list[str] | None:
