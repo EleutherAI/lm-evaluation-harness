@@ -225,6 +225,7 @@ Metrics:
 
 - `acc` (accuracy)
 - `acc_norm` (length-normalized accuracy)
+- `acc_bytes` (accuracy normalized by UTF-8 byte length)
 - `acc_mutual_info` (baseline loglikelihood - normalized accuracy)
 - `perplexity`
 - `word_perplexity` (perplexity per word)
@@ -235,6 +236,8 @@ Metrics:
 - `bleu`
 - `chrf`
 - `ter`
+
+For the built-in `multiple_choice` scorer, a NaN conditional log-likelihood for any choice makes the sample's `acc`, `acc_norm`, `acc_bytes`, and `acc_mutual_info` NaN. A NaN in the unconditional scores alone affects only `acc_mutual_info`. The task mean for each affected metric is also NaN. If this happens, check the model dtype.
 
 Aggregation functions:
 

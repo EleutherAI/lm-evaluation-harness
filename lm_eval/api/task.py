@@ -619,6 +619,7 @@ class ConfigurableTask(Task):
     VERSION = "Yaml"
     OUTPUT_TYPE = None
     CONFIG = None
+    _warned_nan_lls = False
 
     def __init__(
         self,
@@ -1508,6 +1509,7 @@ class ConfigurableTask(Task):
             completion_len = np.array([float(len(i)) for i in choices])
             byte_length = np.array([float(len(i.encode("utf-8"))) for i in choices])
 
+            unconditional_has_nan = False
             if (
                 2 * len(choices) == len(lls)
                 and "acc_mutual_info" in self._metric_fn_list.keys()
@@ -1518,12 +1520,20 @@ class ConfigurableTask(Task):
                 lls_unconditional = lls[len(choices) :]
                 if len(lls_unconditional) != len(choices):
                     raise ValueError
+                unconditional_has_nan = np.isnan(lls_unconditional).any()
                 # and this stores our "regular" conditional loglikelihoods
                 lls = lls[: len(choices)]
 
+            has_nan = np.isnan(lls).any()
+            if (has_nan or unconditional_has_nan) and not self._warned_nan_lls:
+                eval_logger.warning(
+                    "[Task: %s] NaN choice log-likelihoods make accuracy undefined. Check the model dtype.",
+                    self.task_name,
+                )
+                self._warned_nan_lls = True
+
+            # Keep the original prediction for f1 and mcc.
             pred = np.argmax(lls)
-            pred_norm = np.argmax(lls / completion_len)
-            pred_byte = np.argmax(lls / byte_length)
 
             if self.multiple_input:
                 gold = self.doc_to_text(doc)
@@ -1551,16 +1561,18 @@ class ConfigurableTask(Task):
                 )
 
             if self.multiple_target:
-                acc = 1.0 if pred in gold else 0.0
-                acc_norm = 1.0 if pred_norm in gold else 0.0
-                acc_bytes = 1.0 if pred_byte in gold else 0.0
                 exact_match = int(any(is_greedy[i] if i != -100 else 0 for i in gold))
             else:
-                acc = 1.0 if pred == gold else 0.0
-                acc_norm = 1.0 if pred_norm == gold else 0.0
-                acc_bytes = 1.0 if pred_byte == gold else 0.0
                 # TODO: this gets score of 0 on arc_challenge for pythia-70m. need to test that this works properly
                 exact_match = int(is_greedy[gold]) if gold != -100 else 0
+
+            if has_nan:
+                acc = acc_norm = acc_bytes = float("nan")
+            else:
+                gold_indices = gold if self.multiple_target else [gold]
+                acc = float(pred in gold_indices)
+                acc_norm = float(np.argmax(lls / completion_len) in gold_indices)
+                acc_bytes = float(np.argmax(lls / byte_length) in gold_indices)
 
             prob_norm = utils.softmax(lls)
 
@@ -1582,11 +1594,14 @@ class ConfigurableTask(Task):
             }
 
             if "acc_mutual_info" in use_metric:
-                lls_mutual_info = [
-                    ll_c - ll_u
-                    for ll_c, ll_u in zip(lls, lls_unconditional, strict=True)
-                ]
-                acc_mutual_info = 1.0 if np.argmax(lls_mutual_info) == gold else 0.0
+                if has_nan or unconditional_has_nan:
+                    acc_mutual_info = float("nan")
+                else:
+                    lls_mutual_info = [
+                        ll_c - ll_u
+                        for ll_c, ll_u in zip(lls, lls_unconditional, strict=True)
+                    ]
+                    acc_mutual_info = 1.0 if np.argmax(lls_mutual_info) == gold else 0.0
                 result_dict["acc_mutual_info"] = acc_mutual_info
 
         elif self.OUTPUT_TYPE == "generate_until":
