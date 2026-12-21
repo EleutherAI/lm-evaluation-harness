@@ -331,10 +331,15 @@ class HFMultimodalLM(HFLM):
             self.device, self.model.dtype
         )  # TODO: This only casts the pixel values. Should they always be float16?
         if left_truncate_len:
-            encoding["input_ids"] = encoding["input_ids"][:, -left_truncate_len:]
-            encoding["attention_mask"] = encoding["attention_mask"][
-                :, -left_truncate_len:
-            ]
+            # Keep per-token fields aligned without slicing image patches or grid metadata.
+            for key in (
+                "input_ids",
+                "attention_mask",
+                "token_type_ids",
+                "mm_token_type_ids",
+            ):
+                if encoding.get(key) is not None:
+                    encoding[key] = encoding[key][:, -left_truncate_len:]
         self.tokenizer.padding_side = old_padding_side
 
         return encoding
