@@ -1,3 +1,4 @@
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -217,6 +218,29 @@ class GGUFLMTest(unittest.TestCase):
         self.assertEqual(GGUFLM._assign_slots_by_context(args, 2), [0, 0, 1, 0, 1])
         # parallel=1 pins everything to slot 0
         self.assertEqual(GGUFLM._assign_slots_by_context(args, 1), [0, 0, 0, 0, 0])
+
+    def test_parallel_scoring_uses_distinct_slots(self):
+        fake_post, calls = make_fake_server(
+            token_logprobs={ord(c): -i for i, c in enumerate("abcd", 1)}
+        )
+        # Hold each pair of scoring requests in flight together, as a server
+        # with two slots would do when forming a batch.
+        batch = threading.Barrier(2, timeout=5)
+
+        def post(url, **kwargs):
+            response = fake_post(url, **kwargs)
+            if url.endswith("/completions"):
+                batch.wait()
+            return response
+
+        requests = llm_instances([("x", "a"), ("x", "b"), ("y", "c"), ("y", "d")])
+        with patch("lm_eval.models.gguf.requests.post", side_effect=post):
+            results = GGUFLM(base_url, parallel=2).loglikelihood(requests)
+
+        slots = [c["id_slot"] for c in calls["completions"]]
+        self.assertCountEqual(slots[:2], [0, 1])
+        self.assertCountEqual(slots[2:], [0, 1])
+        self.assertEqual(results, [(-1, True), (-2, True), (-3, True), (-4, True)])
 
     def test_detect_total_slots(self):
         lm = GGUFLM(base_url)
