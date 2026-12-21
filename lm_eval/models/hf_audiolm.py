@@ -126,7 +126,7 @@ class HFAUDIOLMQWEN(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         audios: list[list],
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
@@ -148,9 +148,10 @@ class HFAUDIOLMQWEN(HFLM):
             for placeholder in DEFAULT_AUDIO_PLACEHOLDERS:
                 strings = _replace_placeholder(placeholder, strings)
 
+        # Qwen2AudioProcessor renamed its second argument from audios to audio.
         encoding = self.processor(
-            audios=audios,
-            text=strings,
+            strings,
+            audios,
             padding=True,
             return_tensors="pt",
             # **add_special_tokens, # TODO: at least some Processors error out when passing this. How do we control whether text gets BOS added?
@@ -202,7 +203,11 @@ class HFAUDIOLMQWEN(HFLM):
 
             audios = []
             for audio_lst_dict in aux_arguments:
-                for audio in audio_lst_dict["audio"]:
+                clips = audio_lst_dict["audio"]
+                if not self.chat_applied:
+                    # Match the per-prompt placeholder limit before flattening the batch.
+                    clips = clips[: self.max_audios]
+                for audio in clips:
                     audios.append(audio["array"])
 
             if not isinstance(contexts, list):
@@ -228,7 +233,7 @@ class HFAUDIOLMQWEN(HFLM):
                             f"Expected `kwargs['until']` to be of type Union[str,list] but got {until}"
                         )
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             # add EOS token to stop sequences
