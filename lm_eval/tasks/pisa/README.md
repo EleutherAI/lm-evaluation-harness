@@ -10,6 +10,13 @@ Vision-language models (VLMs) have demonstrated remarkable progress in multimoda
 
 HuggingFace Dataset: https://huggingface.co/datasets/PisaBench/pisa-bench
 
+### Scoring changes
+
+Version 1 of the rule-based tasks uses the last valid parenthesized label
+or, if none exists, the last standalone plain or dotted label. For example,
+`A. is too small. B. is correct` now scores as B. Letters at the ends of
+words such as `USA` no longer count as labels. The LLM judge is unchanged.
+
 ### Citation
 
 ```@misc{haller2025pisabenchpisaindexmultilingual,
