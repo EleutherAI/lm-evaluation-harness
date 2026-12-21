@@ -97,3 +97,33 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+MASAKHANER_DIR = (
+    Path(__file__).parent.parent / "lm_eval" / "tasks" / "afrobench" / "masakhaner"
+)
+
+
+@pytest.mark.parametrize("prompt", [f"prompt_{i}" for i in range(1, 6)])
+@pytest.mark.parametrize(
+    ("target", "prediction", "expected"),
+    [
+        # Articles are removed whatever their case.
+        ("ORG: The Punch $$ PER: Ada", "ORG: The Punch $ PER: Ada", 1.0),
+        ("ORG: A\u0300s\u0323ejere", "ORG: A\u0300s\u0323ejere", 1.0),
+        # A comma inside an entity splits the target and the prediction alike.
+        ("LOC: Otukpo $$ DATE: June 1, 2021", "LOC: Otukpo $ DATE: June 1, 2021", 1.0),
+        ("DATE: Jan. 6, 2021", "DATE: Jan. 6, 2021", 1.0),
+        # Wrong entities still score zero, and extra ones still cost precision.
+        ("LOC: Lagos", "PER: Lagos", 0.0),
+        ("LOC: Lagos", "LOC: Lagos, Abuja", 2 / 3),
+    ],
+)
+def test_masakhaner_span_f1(prompt, target, prediction, expected):
+    spec = importlib.util.spec_from_file_location(
+        f"masakhaner_{prompt}", MASAKHANER_DIR / prompt / "utils.py"
+    )
+    utils = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(utils)
+    filtered = SPANFilter().apply([[prediction]], [{}])[0][0]
+    assert utils.span_f1_agg([(target, filtered)]) == pytest.approx(expected)
