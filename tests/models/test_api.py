@@ -128,6 +128,77 @@ def test_model_generate_call_usage(
         assert result == {"result": "success"}
 
 
+@pytest.fixture
+def mock_remote_character_tokenizer(monkeypatch):
+    tokenizer = MagicMock()
+    tokenizer.encode.side_effect = lambda text: list(text.encode())
+    monkeypatch.setattr("lm_eval.utils.RemoteTokenizer", lambda *args: tokenizer)
+
+
+@pytest.mark.parametrize("num_concurrent", [1, 2])
+@pytest.mark.parametrize("continuation", ["abcd", "abcde"])
+def test_loglikelihood_rejects_continuations_without_room_for_context(
+    num_concurrent, continuation, mock_remote_character_tokenizer
+):
+    model = LocalCompletionsAPI(
+        base_url="http://test-url.com",
+        model="test-model",
+        tokenizer_backend="remote",
+        max_length=5,
+        num_concurrent=num_concurrent,
+        max_retries=1,
+    )
+    request = Instance("loglikelihood", {}, ("q", continuation), 0)
+
+    with (
+        patch.object(
+            model, "model_call", side_effect=AssertionError("unexpected API request")
+        ) as model_call,
+        patch.object(
+            model,
+            "get_batched_requests",
+            side_effect=AssertionError("unexpected API request"),
+        ) as get_batched_requests,
+        pytest.raises(ValueError, match="at least one context token"),
+    ):
+        model.loglikelihood([request], disable_tqdm=True)
+
+    model_call.assert_not_called()
+    get_batched_requests.assert_not_awaited()
+
+
+def test_loglikelihood_only_truncates_context(mock_remote_character_tokenizer):
+    model = LocalCompletionsAPI(
+        base_url="http://test-url.com",
+        model="test-model",
+        tokenizer_backend="remote",
+        max_length=5,
+    )
+    request = Instance("loglikelihood", {}, ("xy", "abc"), 0)
+    response = {
+        "choices": [
+            {
+                "index": 0,
+                "logprobs": {
+                    "token_logprobs": [None, -0.25, -0.5, -0.125, -0.03],
+                    "top_logprobs": [
+                        None,
+                        {"a": -0.25},
+                        {"b": -0.5},
+                        {"c": -0.125},
+                        {"d": -0.03},
+                    ],
+                },
+            }
+        ]
+    }
+
+    with patch.object(model, "model_call", return_value=response) as model_call:
+        assert model.loglikelihood([request], disable_tqdm=True) == [(-0.875, True)]
+
+    model_call.assert_called_once_with(messages=[list(b"yabc")], generate=False)
+
+
 def test_model_call_passes_configured_timeout():
     api = LocalCompletionsAPI(
         base_url="http://test-url.com",

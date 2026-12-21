@@ -570,6 +570,12 @@ class TemplateAPI(TemplateLM):
         cache_keys = []
         for chunk in chunks:
             for cache_key, context_enc, continuation_enc in chunk:
+                if len(continuation_enc) >= self.max_length:
+                    raise ValueError(
+                        f"Cannot score a {len(continuation_enc)}-token continuation "
+                        f"with an input limit of {self.max_length} tokens. "
+                        "Loglikelihood requires at least one context token. Increase max_length."
+                    )
                 # max_length - 1 as we always have 1 token for generation
                 inp = (context_enc + continuation_enc)[-self.max_length :]
                 if len(inp) < len(context_enc + continuation_enc):
