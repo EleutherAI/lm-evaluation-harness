@@ -4,6 +4,14 @@ import os
 import yaml
 
 
+# masakhane/mafand on the Hub only holds a loading script, which `datasets` no longer runs.
+# These are the files that script downloads, pinned to a commit.
+DATA_URL = (
+    "https://raw.githubusercontent.com/masakhane-io/lafand-mt/"
+    "c1a423500753a28b2fae8f5d5e1634de768cd89b/data/json_files"
+)
+
+
 class FunctionTag:
     def __init__(self, value):
         self.value = value
@@ -78,6 +86,12 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str, reverse: bool) -
                 "include": yaml_template,
                 "task": task_name,
                 "dataset_name": reverse_lang,
+                "dataset_kwargs": {
+                    "data_files": {
+                        "validation": f"{DATA_URL}/{reverse_lang}/dev.json",
+                        "test": f"{DATA_URL}/{reverse_lang}/test.json",
+                    }
+                },
             }
             file_dir = (
                 f"{output_dir}/{mode}/african-english"

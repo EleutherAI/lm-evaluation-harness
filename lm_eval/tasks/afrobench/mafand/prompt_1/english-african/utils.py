@@ -33,17 +33,17 @@ def get_target(doc):
 
 
 def get_target_reverse(doc):
-    target_key = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    target_key = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     target = doc["translation"][target_key]
     return target
 
 
 def create_text_prompt_1(doc):
-    source_key = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    source_key = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     source_sentence = doc["translation"][source_key]
     source_lang = "English" if "en" in doc["translation"].keys() else "French"
     prompt = (
@@ -55,9 +55,9 @@ def create_text_prompt_1(doc):
 
 
 def create_reverse_prompt_1(doc):
-    target_lang = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    target_lang = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     source_key = "en" if "en" in doc["translation"].keys() else "fr"
     source_lang = "English" if source_key == "en" else "French"
     source_sentence = doc["translation"][source_key]
@@ -70,34 +70,30 @@ def create_reverse_prompt_1(doc):
 
 
 def create_text_prompt_2(doc):
-    source_key = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    source_key = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     source_sentence = doc["translation"][source_key]
     source_lang = "English" if "en" in doc["translation"].keys() else "French"
-    prompt = (
-        f"{languages[source_key]} sentence: {source_sentence} \n{source_lang} sentence: ",
-    )
+    prompt = f"{languages[source_key]} sentence: {source_sentence} \n{source_lang} sentence: "
     return prompt
 
 
 def create_reverse_prompt_2(doc):
-    target_lang = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    target_lang = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     source_key = "en" if "en" in doc["translation"].keys() else "fr"
     source_lang = "English" if source_key == "en" else "French"
     source_sentence = doc["translation"][source_key]
-    prompt = (
-        f"{source_lang} sentence: {source_sentence} \n{languages[target_lang]} sentence: \n",
-    )
+    prompt = f"{source_lang} sentence: {source_sentence} \n{languages[target_lang]} sentence: \n"
     return prompt
 
 
 def create_text_prompt_3(doc):
-    source_key = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    source_key = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     source_sentence = doc["translation"][source_key]
     source_lang = "English" if "en" in doc["translation"].keys() else "French"
     prompt = (
@@ -108,9 +104,9 @@ def create_text_prompt_3(doc):
 
 
 def create_reverse_prompt_3(doc):
-    target_lang = [key for key in doc["translation"].keys() if key not in ["en", "fr"]][
-        0
-    ]
+    target_lang = next(
+        key for key in doc["translation"].keys() if key not in ["en", "fr"]
+    )
     source_key = "en" if "en" in doc["translation"].keys() else "fr"
     source_lang = "English" if source_key == "en" else "French"
     source_sentence = doc["translation"][source_key]
