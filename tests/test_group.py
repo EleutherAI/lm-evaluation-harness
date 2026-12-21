@@ -868,3 +868,52 @@ class TestAggMetricConfigValidation:
     def test_callable_aggregation_allowed(self):
         config = AggMetricConfig(metric="acc", aggregation=max)
         assert config.aggregation is max
+
+
+class TestAfrimgsmGroupMetrics:
+    """Regression tests for AfriMGSM group metric configuration (#4894)."""
+
+    @pytest.mark.parametrize(
+        ("rel_path", "group_name"),
+        [
+            ("lm_eval/tasks/afrimgsm/direct/afrimgsm.yaml", "afrimgsm-irokobench"),
+            ("lm_eval/tasks/afrimgsm/direct_cot/afrimgsm_cot.yaml", "afrimgsm_cot-irokobench"),
+            ("lm_eval/tasks/afrimgsm/translate/afrimgsm_tt.yaml", "afrimgsm_tt-irokobench"),
+            ("lm_eval/tasks/afrimgsm/translate_cot/afrimgsm_tt_cot.yaml", "afrimgsm_tt_cot-irokobench"),
+        ],
+    )
+    def test_afrimgsm_groups_aggregate_exact_match(self, rel_path, group_name):
+        from pathlib import Path
+
+        import yaml
+
+        repo_root = Path(__file__).resolve().parents[1]
+        cfg = yaml.safe_load((repo_root / rel_path).read_text(encoding="utf-8"))
+        assert cfg["group"] == group_name
+        group = Group.from_config(cfg)
+        assert [m.metric for m in group.aggregate_metric_list] == ["exact_match"]
+
+        t1 = MockTask("leaf_1")
+        t2 = MockTask("leaf_2")
+        group.add(t1)
+        group.add(t2)
+
+        metrics = {
+            "leaf_1": {
+                "name": "leaf_1",
+                "alias": "leaf_1",
+                "sample_len": 100,
+                "exact_match,flexible-extract": 0.4,
+                "exact_match_stderr,flexible-extract": 0.05,
+            },
+            "leaf_2": {
+                "name": "leaf_2",
+                "alias": "leaf_2",
+                "sample_len": 100,
+                "exact_match,flexible-extract": 0.5,
+                "exact_match_stderr,flexible-extract": 0.05,
+            },
+        }
+        agg = group.aggregate(metrics)
+        assert agg["exact_match,flexible-extract"] == pytest.approx(0.45)
+
