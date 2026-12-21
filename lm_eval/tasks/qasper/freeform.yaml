@@ -10,15 +10,19 @@ dataset_kwargs:
 output_type: generate_until
 training_split: train
 validation_split: validation
-process_docs: !function utils.process_docs_freeform
+process_docs: !function utils.process_docs_freeform_questions
+fewshot_config:
+  split: train
+  process_docs: !function utils.process_docs_freeform
+process_results: !function metrics.process_results
 doc_to_text: "TITLE: {{title}}\nABSTRACT: {{abstract}}\n\nQ: {{question}}\n\nA:"
 doc_to_target: answer
 generation_kwargs:
   until:
     - "\n"
 metric_list:
-  - metric: !function metrics.f1_abstractive
+  - metric: f1_abstractive
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 2.0
+  version: 3.0
