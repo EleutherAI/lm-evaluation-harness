@@ -1,4 +1,5 @@
-"dataset_name": "security_study"
+"dataset_kwargs":
+  "subject": "security_study"
 "description": "以下是关于安全研究的单项选择题，请直接给出正确答案的选项。\n\n"
 "include": "_default_template_yaml"
 "task": "cmmlu_security_study"
