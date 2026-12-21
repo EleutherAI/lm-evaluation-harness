@@ -43,3 +43,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+* `ifeval` v5.0 (2026-12-16, #4508): the section checker now counts a `Section N` marker only at the start of a line (leading punctuation or markdown such as `## ` or `- ` allowed) instead of wherever it appears, so a mid-line mention of "Section N" in prose no longer earns section credit, and markers written on a single line count once. Rerun v4.0 baselines before comparing scores with v5.0.
