@@ -1,3 +1,4 @@
+class: !function task.MLQA
 dataset_path: facebook/mlqa
 tag: mlqa
 test_split: test
