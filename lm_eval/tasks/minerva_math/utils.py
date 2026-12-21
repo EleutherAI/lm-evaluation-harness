@@ -168,14 +168,31 @@ class timeout:
 # the parts, a braced fraction (``12{\frac{3}{5}}``) and wrapping
 # parentheses (``(12\frac{3}{5})``) are the same number and must be read
 # the same way, or a reference in the plain form would no longer match
-# them. The fullmatch keeps explicit products (``3\cdot\frac{1}{2}``),
+# them. The same goes for spacing left at the boundaries -- unit
+# stripping turns ``3\frac{1}{2}\,\text{cm}`` into ``3\frac{1}{2}\,`` --
+# and for redundant TeX grouping (``{3}\frac{1}{2}``, ``{3\frac{1}{2}}``).
+# The fullmatch keeps explicit products (``3\cdot\frac{1}{2}``),
 # symbolic fractions (``3\frac{x}{2}``) and larger expressions on the
 # parse_latex path with their current meaning.
+_SPACING_COMMAND = r"\\(?:[,;:!]|qquad|quad|thinspace|medspace|thickspace)"
 _MIXED_NUMBER_RE = re.compile(
-    r"(?P<sign>[+-]?)(?P<whole>\d+)(?:\\[,:;!]|\\quad)*\\[dt]?frac"
+    r"(?P<sign>[+-]?)(?P<whole>\d+)(?:" + _SPACING_COMMAND + r")*\\[dt]?frac"
     r"(?:\{(?P<num_braced>\d+)\}|(?P<num_bare>\d))"
     r"(?:\{(?P<den_braced>\d+)\}|(?P<den_bare>\d))"
 )
+
+
+def _braces_wrap_whole(s: str) -> bool:
+    """True if s's first ``{`` is closed by its last character."""
+    depth = 0
+    for i, ch in enumerate(s):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i == len(s) - 1
+    return False
 
 
 def _parse_mixed_number(s: str) -> sympy.Rational | None:
@@ -186,10 +203,30 @@ def _parse_mixed_number(s: str) -> sympy.Rational | None:
     """
     if not isinstance(s, str):
         return None
-    # Unwrap parentheses / a braced fraction so those spellings of the
-    # same mixed number are not left on the parse_latex product reading.
-    s = re.sub(r"^(?:\\left)?\((.*?)(?:\\right)?\)$", r"\1", s)
-    s = re.sub(r"\{(\\[dt]?frac\{\d+\}\{\d+\})\}$", r"\1", s)
+    # Strip boundary spacing and unwrap parentheses / redundant grouping
+    # so those spellings of the same mixed number are not left on the
+    # parse_latex product reading. Only the candidate is rewritten; a
+    # non-match still sends the untouched string to parse_latex.
+    for _ in range(8):
+        unwrapped = re.sub(r"^(?:" + _SPACING_COMMAND + r")+", "", s)
+        unwrapped = re.sub(r"(?:" + _SPACING_COMMAND + r")+$", "", unwrapped)
+        unwrapped = re.sub(
+            r"^(?:\\left)?\((.*?)(?:\\right)?\)$", r"\1", unwrapped
+        )
+        unwrapped = re.sub(r"^([+-]?)\{(\d+)\}", r"\1\2", unwrapped)
+        unwrapped = re.sub(
+            r"\{(\\[dt]?frac\{\d+\}\{\d+\})\}$", r"\1", unwrapped
+        )
+        if (
+            len(unwrapped) >= 2
+            and unwrapped[0] == "{"
+            and unwrapped[-1] == "}"
+            and _braces_wrap_whole(unwrapped)
+        ):
+            unwrapped = unwrapped[1:-1]
+        if unwrapped == s:
+            break
+        s = unwrapped
     match = _MIXED_NUMBER_RE.fullmatch(s)
     if match is None:
         return None

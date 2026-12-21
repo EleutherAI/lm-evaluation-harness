@@ -198,6 +198,18 @@ keep their parse_latex meaning.
         (r"12{\frac{3}{5}}", r"12\frac{3}{5}"),
         (r"(12\frac{3}{5})", r"12\frac{3}{5}"),
         (r"\left(12\frac{3}{5}\right)", r"12\frac{3}{5}"),
+        # boundary spacing (e.g. left behind by unit stripping) and
+        # redundant grouping are the same number too
+        (r"3\frac{1}{2}\,", r"\frac{7}{2}"),
+        (r"3\frac{1}{2}\quad", r"\frac{7}{2}"),
+        (r"\,3\frac{1}{2}", r"\frac{7}{2}"),
+        (r"3\frac{1}{2}\,\text{cm}", r"\frac{7}{2}"),
+        (r"3\thinspace\frac{1}{2}", r"\frac{7}{2}"),
+        (r"3\qquad\frac{1}{2}", r"\frac{7}{2}"),
+        (r"{3}\frac{1}{2}", r"\frac{7}{2}"),
+        (r"{3\frac{1}{2}}", r"\frac{7}{2}"),
+        (r"\left((3\frac{1}{2})\right)", r"\frac{7}{2}"),
+        (r"-3\frac{1}{2}\,", r"-\frac{7}{2}"),
         (r"12\frac{3}{5}", "12.6"),
         (r"1\frac{4}{5}", r"\frac{9}{5}"),
     ],
@@ -215,6 +227,7 @@ def test_mixed_number_matches_its_value(pred, gold):
         (r"9\frac{4}{5}", r"12\frac{3}{5}"),
         (r"7.2", r"12\frac{3}{5}"),
         (r"-3\frac{1}{2}", r"-\frac{3}{2}"),
+        (r"3\frac{1}{2}\,", r"\frac{3}{2}"),
         # explicit product keeps its meaning: 3 * 1/2 is not 7/2
         (r"3\cdot\frac{1}{2}", r"\frac{7}{2}"),
     ],
