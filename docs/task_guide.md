@@ -102,6 +102,13 @@ filter_list:
       - function: "regex"
         regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
       - function: "majority_vote"
+        ignore:
+          - "[invalid]"
+        regexes_to_ignore:
+          - ','
+          - '\$'
+          - '(?s).*#### '
+          - '\.$'
       - function: "take_first"
   - name: "maj@8"
     filter:
@@ -110,10 +117,17 @@ filter_list:
       - function: "regex"
         regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
       - function: "majority_vote"
+        ignore:
+          - "[invalid]"
+        regexes_to_ignore:
+          - ','
+          - '\$'
+          - '(?s).*#### '
+          - '\.$'
       - function: "take_first"
 ```
 
-We are able to provide multiple different filter pipelines, each with their own name and list of filters to apply in sequence.
+We are able to provide multiple different filter pipelines, each with their own name and list of filters to apply in sequence. Here, the `ignore` and `regexes_to_ignore` options make the vote use the task metric's answer equivalence and drop `[invalid]` placeholders.
 
 Our first filter pipeline implements
 
@@ -142,6 +156,13 @@ Our second filter pipeline, "maj@64", does majority voting across all 64 answers
     - function: "regex"
       regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
     - function: "majority_vote"
+      ignore:
+        - "[invalid]"
+      regexes_to_ignore:
+        - ','
+        - '\$'
+        - '(?s).*#### '
+        - '\.$'
     - function: "take_first"
 ```
 
@@ -158,6 +179,13 @@ Our final filter pipeline, "maj@8", does majority voting across the first 8 of t
     - function: "regex"
       regex_pattern: "The answer is (\\-?[0-9\\.\\,]*[0-9]+)"
     - function: "majority_vote"
+      ignore:
+        - "[invalid]"
+      regexes_to_ignore:
+        - ','
+        - '\$'
+        - '(?s).*#### '
+        - '\.$'
     - function: "take_first"
 ```
 
