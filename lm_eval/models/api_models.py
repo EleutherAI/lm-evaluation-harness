@@ -321,7 +321,9 @@ class TemplateAPI(TemplateLM):
     @cached_property
     def header(self) -> dict:
         """Override this property to return the headers for the API request."""
-        return self._header or {"Authorization": f"Bearer {self.api_key}"}
+        return self._header or {
+            "Authorization": f"Bearer {self.auth_token or self.api_key}"
+        }
 
     @property
     def tokenizer_name(self) -> str:
