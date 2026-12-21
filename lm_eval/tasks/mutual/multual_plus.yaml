@@ -1,3 +1,8 @@
 include: mutual.yaml
 task: mutual_plus
-dataset_name: mutual_plus
+dataset_kwargs:
+  revision: 7d17faac465aedb828171dc7580b5ad71c0d3666  # refs/convert/parquet
+  data_files:
+    train: mutual_plus/train/0000.parquet
+    validation: mutual_plus/validation/0000.parquet
+    test: mutual_plus/test/0000.parquet

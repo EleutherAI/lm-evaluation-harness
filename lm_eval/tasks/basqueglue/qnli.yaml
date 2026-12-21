@@ -1,7 +1,12 @@
 tag: basque-glue
 task: qnlieu
 dataset_path: orai-nlp/basqueGLUE
-dataset_name: qnli
+dataset_kwargs:
+  revision: 2d8b17afeee558631b005212c9e1d02026ba93ed  # refs/convert/parquet
+  data_files:
+    train: qnli/train/0000.parquet
+    validation: qnli/validation/0000.parquet
+    test: qnli/test/0000.parquet
 output_type: multiple_choice
 validation_split: validation
 test_split: test
