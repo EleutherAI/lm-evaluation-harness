@@ -332,27 +332,11 @@ class Collator:
         cont_toks: list[int],
         logits: torch.Tensor,
     ) -> Iterator[tuple[tuple[str, str], list[int], torch.Tensor]]:
-        """Retrieves cached single-token continuations and their associated arguments, updating indices as necessary.
+        """Yields each request with the logits that score its continuation.
 
-        The behavior of this function varies depending on how the `group_by` attribute is set:
-
-        - When `group_by` is "contexts":
-            The function identifies single-token continuations by checking for keys that equate to
-            [context+continuation][-1] and logs the indices for re-ordering.
-            In this mode, this function can work in two scenarios:
-
-            1. Cache Hit - Single Match:
-                If a single matching context-continuation pair is found in the cache,
-                the function yields the original arguments.
-
-            2. Cache Hit - Multiple Matches:
-                If multiple matching context-continuation pairs are found in the cache,
-                the function expands the logits batch dimension to match the number of cache hits.
-                It updates the original requests and continuation tokens.
-
-        - When `group_by` is not set to "contexts":
-            This method yields the original arguments, logits and continuation tokens,
-            without checking for one-token continuations.
+        With context grouping, the representative has the longest continuation.
+        All members share the same model input and end at the same position, so
+        a shorter continuation uses the trailing rows of those logits.
 
         Parameters:
         - req_str (tuple[str, str]): Original strings used for CachingLM.
@@ -364,24 +348,18 @@ class Collator:
         - Iterator:
             - req_str (tuple[str, str]): strings used for CachingLM.
             - cont_toks (list[int]) : continuation tokens.
-            - logits (torch.Tensor [1, seq_length, vocab_size]): The original logits (repeated cache hit times)
+            - logits (torch.Tensor [1, seq_length, vocab_size]): Logits aligned to this continuation.
         """
         if self._group_by == "contexts":
             cache_hit: list[
                 tuple[int, tuple[tuple[str, str], list[int], list[int]]]
             ] = self._arr_with_indices.pop(tuple(cxt_toks + cont_toks[:-1]))
-            if (cache_size := len(cache_hit)) == 1:
-                self._reorder_indices.extend(x[0] for x in cache_hit)
-                yield req_str, cont_toks, logits
-            else:
-                # If we have matching requests then expand the batch dimension (no-op) and
-                # yield each along with its corresponding args.
-                multilogits = logits.expand(cache_size, -1, -1).chunk(cache_size)
-                indices, req_str, cont_toks = zip(
-                    *[(x[0], x[1][0], x[-1][-1]) for x in cache_hit], strict=True
-                )
-                self._reorder_indices.extend(indices)
-                yield from zip(req_str, cont_toks, multilogits, strict=True)
+            for index, (request, _, continuation) in cache_hit:
+                self._reorder_indices.append(index)
+                scores = logits
+                if len(continuation) < len(cont_toks):
+                    scores = logits[:, -len(continuation) :, :]
+                yield request, continuation, scores
         else:
             yield req_str, cont_toks, logits
 
