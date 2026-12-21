@@ -13,8 +13,8 @@ class Validate(SubCommand):
         super().__init__(*args, **kwargs)
         self._parser = subparsers.add_parser(
             "validate",
-            help="Validate task configurations",
-            description="Validate task configurations and check for errors.",
+            help="Check task, group, and tag names",
+            description="Check whether the requested names are in the task index.",
             usage="lm-eval validate --tasks <task1,task2> [--include_path DIR]",
             epilog=textwrap.dedent("""
                 examples:
@@ -34,14 +34,9 @@ class Validate(SubCommand):
                   lm-eval validate --tasks custom_task1,custom_task2 --include_path "/path/to/tasks1:/path/to/tasks2"
 
                 validation check:
-                  The validate command performs several checks:
-                  • Task existence: Verifies all specified tasks are available
-                  • Configuration syntax: Checks YAML/JSON configuration files
-                  • Dataset access: Validates dataset paths and configurations
-                  • Required fields: Ensures all mandatory task parameters are present
-                  • Metric definitions: Verifies metric functions and aggregation methods
-                  • Filter pipelines: Validates filter chains and their parameters
-                  • Template rendering: Tests prompt templates with sample data
+                  The command exits with status 1 if any name is missing.
+                  A match does not check dataset access, run metrics or filters,
+                  or render prompt templates.
 
                 task config files:
                   Tasks are defined using YAML configuration files with these key sections:
@@ -53,20 +48,9 @@ class Validate(SubCommand):
                   • output_type: Type of model output (loglikelihood, generate_until, etc.)
                   • filter_list: Post-processing filters for model outputs
 
-                common errors:
-                  • Missing required fields in YAML configuration
-                  • Invalid dataset paths or missing dataset splits
-                  • Malformed Jinja2 templates in doc_to_text/doc_to_target
-                  • Undefined metrics or aggregation functions
-                  • Invalid filter names or parameters
-                  • Circular dependencies in task inheritance
-                  • Missing external task files when using --include_path
-
                 debugging tips:
-                  • Use --include_path to test external task definitions
-                  • Check task configuration files for syntax errors
-                  • Verify dataset access and authentication if needed
-                  • Use 'lm-eval list tasks' to see available tasks
+                  • Use 'lm-eval ls tasks' to see available names.
+                  • For external tasks, pass the same --include_path to both commands.
 
                 For task configuration guide, see: https://github.com/EleutherAI/lm-evaluation-harness/blob/main/docs/task_guide.md
             """),
@@ -82,7 +66,7 @@ class Validate(SubCommand):
             required=True,
             type=str,
             metavar="TASK1,TASK2",
-            help="Comma-separated list of task names to validate",
+            help="Comma-separated list of task, group, or tag names",
         )
         self._parser.add_argument(
             "--include_path",
