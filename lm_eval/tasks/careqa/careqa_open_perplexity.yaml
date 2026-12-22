@@ -1,8 +1,8 @@
-include: careqa_open.yaml
+include: _careqa_open_common_yaml
 task: careqa_open_perplexity
 output_type: loglikelihood_rolling
 doc_to_text: ""
-doc_to_target: !function utils_open.doc_to_target
+doc_to_target: !function utils_perplexity.doc_to_target
 process_results: !function utils_perplexity.process_results
 metric_list:
   - metric: word_perplexity
