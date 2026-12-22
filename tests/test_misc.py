@@ -63,7 +63,15 @@ def test_brier_score_stderr():
     stderr_fn = metrics.stderr_for_metric(metrics.brier_score, bootstrap_iters=10000)
     assert stderr_fn is not None
 
-    per_doc = [metrics.brier_score([item]) for item in items]
-    expected = metrics.mean_stderr(per_doc)
-    # Closed form, so it matches exactly rather than within sampling noise.
-    assert stderr_fn(items) == pytest.approx(expected, rel=1e-12)
+    # Worked out here rather than through `metrics`, so the check is independent:
+    # the Brier score of each doc against a one-hot gold vector, then the
+    # standard error of their mean, sample standard deviation (n - 1) over sqrt(n).
+    per_doc = [
+        sum((p - (i == gold)) ** 2 for i, p in enumerate(probs))
+        for gold, probs in items
+    ]
+    n = len(per_doc)
+    mu = sum(per_doc) / n
+    expected = math.sqrt(sum((x - mu) ** 2 for x in per_doc) / (n - 1)) / math.sqrt(n)
+    # Closed form, so it matches to rounding rather than within sampling noise.
+    assert stderr_fn(items) == pytest.approx(expected, rel=1e-9)
