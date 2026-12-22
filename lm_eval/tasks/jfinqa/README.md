@@ -64,4 +64,4 @@ jfinqa is a benchmark of 1000 questions for evaluating LLMs on numerical reasoni
 
 ### Changelog
 
-* v0.4.0 (2026-12-22): `jfinqa_numerical` now also accepts answers that round to the gold, so 1.14% matches a gold of 1.1% (exact value 1.1388%). The 1% tolerance rejected these when the gold was small. The baseline table above uses the old rule.
+* v0.4.0 (2026-12-22, PR #4973): `jfinqa_numerical` now also accepts answers that round to the gold, so 1.14% matches a gold of 1.1% (exact value 1.1388%). The 1% tolerance rejected these when the gold was small. The baseline table above uses the old rule.
