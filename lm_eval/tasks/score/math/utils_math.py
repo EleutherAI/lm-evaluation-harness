@@ -12,14 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from __future__ import annotations
+
 import json
 import logging
 import os
 from functools import partial
 from itertools import combinations
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any
 
-import datasets
 import numpy as np
 
 from lm_eval.tasks.score import utils
@@ -29,6 +30,10 @@ from lm_eval.tasks.score.math.math_grader import (
     normalize_answer_string,
 )
 from lm_eval.tasks.score.utils import robustness_doc_to_text
+
+
+if TYPE_CHECKING:
+    import datasets
 
 
 eval_logger = logging.getLogger(__name__)
@@ -78,7 +83,7 @@ def find_boxed_entries(answer_str):
         # (b) The answer is split across multiple boxed entries and we need to merge
         result_equal = True
         for idx in range(len(results) - 1):
-            if not (results[idx] == results[idx + 1]):
+            if results[idx] != results[idx + 1]:
                 result_equal = False
                 break
 
@@ -103,16 +108,19 @@ def extract_answer_dataset(solution: str, problem: str, corrected_answers: list)
         else:
             parsed_answer = ", ".join(entries)
 
-    if not (
-        ("Find the equation" in problem)
-        or ("Enter the equation" in problem)
-        or ("What is the equation" in problem)
-        or ("described by the equation" in problem)
-        or ("Find an equation" in problem)
-    ) and ("=" in parsed_answer):
-        if parsed_answer.count("=") == 1:
-            # For greater count, it means we're just predicting values of multiple variables
-            parsed_answer = parsed_answer.split("=")[1]
+    if (
+        not (
+            ("Find the equation" in problem)
+            or ("Enter the equation" in problem)
+            or ("What is the equation" in problem)
+            or ("described by the equation" in problem)
+            or ("Find an equation" in problem)
+        )
+        and ("=" in parsed_answer)
+        and parsed_answer.count("=") == 1
+    ):
+        # For greater count, it means we're just predicting values of multiple variables
+        parsed_answer = parsed_answer.split("=")[1]
     return parsed_answer
 
 
@@ -132,7 +140,7 @@ def process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
         os.path.dirname(__file__), "to_be_fixed_questions.json"
     )
 
-    with open(corrected_answer_path, "r") as f:
+    with open(corrected_answer_path) as f:
         corrected_answers = json.load(f)
 
     return dataset.map(
@@ -158,7 +166,7 @@ def non_greedy_robustness_process_docs(doc: datasets.Dataset) -> datasets.Datase
     )
 
 
-def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
+def process_results(doc: dict, results: list[str]) -> dict[str, int]:
     answer = extract_answer(results[0])
 
     if math_equal(answer, doc["answer"]):
@@ -176,13 +184,13 @@ def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
 
 
 def non_greedy_robustness_process_results(
-    doc: dict, results: List[str]
-) -> Dict[str, int]:
+    doc: dict, results: list[str]
+) -> dict[str, int]:
     answer = extract_answer(results[0])
     return {"non_greedy_accuracy": (doc["question_id"], answer, doc["answer"], None)}
 
 
-def per_prompt_accuracy(results: List[Dict[str, Any]], p_id=0) -> float:
+def per_prompt_accuracy(results: list[dict[str, Any]], p_id=0) -> float:
     accuracies = []
     for result in results:
         prompt_id, retval = result
@@ -191,7 +199,7 @@ def per_prompt_accuracy(results: List[Dict[str, Any]], p_id=0) -> float:
         accuracies.append(retval)
 
     accuracy = sum(accuracies) / len(accuracies)
-    eval_logger.info(f"Prompt - {prompt_id} accuracy: {accuracy}")
+    eval_logger.info("Prompt - %s accuracy: %s", prompt_id, accuracy)
 
     return np.round(accuracy, 4)
 
@@ -208,9 +216,8 @@ per_prompt_accuracy_8 = partial(per_prompt_accuracy, p_id=8)
 per_prompt_accuracy_9 = partial(per_prompt_accuracy, p_id=9)
 
 
-def calculate_consistency_rate(responses: List[List[str]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def calculate_consistency_rate(responses: list[list[str]]) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -231,9 +238,8 @@ def calculate_consistency_rate(responses: List[List[str]]) -> float:
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 
 
-def math_prompt_consistency_rate(results: List[Dict[str, Any]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def math_prompt_consistency_rate(results: list[dict[str, Any]]) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -249,15 +255,15 @@ def math_prompt_consistency_rate(results: List[Dict[str, Any]]) -> float:
             question_answers_dict[question_id] = []
         question_answers_dict[question_id].append(answer)
 
-    question_answers_list = [answers for answers in question_answers_dict.values()]
+    question_answers_list = list(question_answers_dict.values())
 
     return calculate_consistency_rate(question_answers_list)
 
 
-def non_greedy_accuracy(results: List[Dict[str, Any]]) -> float:
+def non_greedy_accuracy(results: list[dict[str, Any]]) -> float:
     accuracies = []
     for result in results:
-        question_id, final_answer, gt, _ = result
+        _question_id, final_answer, gt, _ = result
         if math_equal(final_answer, gt):
             retval = 1
         else:
@@ -265,6 +271,6 @@ def non_greedy_accuracy(results: List[Dict[str, Any]]) -> float:
         accuracies.append(retval)
 
     accuracy = sum(accuracies) / len(accuracies)
-    eval_logger.info(f"Non greedy accuracy: {accuracy}")
+    eval_logger.info("Non greedy accuracy: %s", accuracy)
 
     return np.round(accuracy, 4)
