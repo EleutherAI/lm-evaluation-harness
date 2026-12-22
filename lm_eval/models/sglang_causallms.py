@@ -520,9 +520,9 @@ class SGLangLM(TemplateLM):
         # sampling_params
         kwargs["temperature"] = kwargs.get("temperature", 0.0)
         do_sample = kwargs.pop("do_sample", None)
-        if do_sample is False and "temperature" not in kwargs:
+        if do_sample is False and kwargs["temperature"] != 0.0:
             eval_logger.debug(
-                "Got `do_sample=False` and no temperature value, setting VLLM temperature to 0.0 ..."
+                "Got `do_sample=False` with a non-zero temperature, setting SGLang temperature to 0.0 ..."
             )
             kwargs["temperature"] = 0.0
         # hf defaults
