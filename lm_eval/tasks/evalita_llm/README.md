@@ -52,6 +52,7 @@ lm_eval --model hf --model_args pretrained=meta-llama/Llama-2-7b-hf --tasks eval
 ### Changelog
 
 - **v0.1**: Renamed `evalita-mp_sum_fp` small variant group to `evalita-mp_sum_fp_small` to resolve duplicate group name conflict with the full variant.
+- **RE v2**: Few-shot targets for documents without relations are now `&&NOREL&&`, the string the prompt asks for, and every prediction beyond the number of gold relations counts as a false positive, whatever its position.
 
 ### Checklist
 
