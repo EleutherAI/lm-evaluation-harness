@@ -1,0 +1,5 @@
+dataset_path: HPAI-BSC/CareQA
+dataset_name: CareQA_en_open
+test_split: test
+description: >
+  Instructions: The following text is a medical question. Answer it in the most factual, concise and informative way possible"
