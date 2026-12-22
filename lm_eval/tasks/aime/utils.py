@@ -6,12 +6,15 @@ def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
     retval = 0
     response = results[0]
 
-    # Try to extract answer from $...$ format first
-    indices = [pos for pos, char in enumerate(response) if char == "$"]
-    if len(indices) <= 1:
-        answer = response
-    else:
-        answer = response[indices[0] + 1 : indices[-1]]
+    # Find inline and display math delimiters without treating escaped dollars
+    # in prose as math. An unmatched delimiter leaves the fallback unmodified.
+    delimiters = list(re.finditer(r"(?<!\\)\$+", response))
+    answer = response
+    if delimiters and len(delimiters) % 2 == 0 and all(
+        opening[0] == closing[0] and opening[0] in ("$", "$$")
+        for opening, closing in zip(delimiters[::2], delimiters[1::2], strict=True)
+    ):
+        answer = response[delimiters[-2].end() : delimiters[-1].start()]
 
     # Extract from \\boxed{} if present
     boxed_answer = last_boxed_only_string(response)
