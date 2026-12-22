@@ -1472,6 +1472,10 @@ class ConfigurableTask(Task):
 
         result_dict = {}
         use_metric = list(self._metric_fn_list.keys())
+        # Short-circuit before output-type scoring so predict-only runs emit
+        # {"bypass": None} across all output types without indexing gold targets.
+        if use_metric == ["bypass"]:
+            return {"bypass": None}
         if self.OUTPUT_TYPE == "loglikelihood":
             results = results[0]
             ll, is_greedy = results
