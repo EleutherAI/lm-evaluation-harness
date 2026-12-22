@@ -297,7 +297,7 @@ class WatsonxLLM(LM):
         response_tokens = [token["text"] for token in input_tokens]
         context_length = len(context_tokens)
 
-        if self._has_stop_token(response_tokens, context_tokens):
+        if context_tokens and self._has_stop_token(response_tokens, context_tokens):
             context_length -= 1
 
         return LogLikelihoodResult(
@@ -305,7 +305,7 @@ class WatsonxLLM(LM):
                 token.get("logprob", 0) for token in input_tokens[context_length:]
             ),
             is_greedy=all(
-                token["rank"] == 1 for token in input_tokens[context_length:]
+                token.get("rank", 1) == 1 for token in input_tokens[context_length:]
             ),
         )
 
@@ -445,7 +445,7 @@ class WatsonxLLM(LM):
             requests,
             desc="Running loglikelihood_rolling function ...",
         ):
-            context, continuation = request
+            (context,) = request
             try:
                 response = self.model.generate_text(
                     prompt=context, params=generate_params, raw_response=True
@@ -460,7 +460,7 @@ class WatsonxLLM(LM):
             results.append(log_likelihood_response)
             self.cache_hook.add_partial(
                 "loglikelihood_rolling",
-                (context, continuation),
+                (context,),
                 log_likelihood_response.log_likelihood,
             )
 
