@@ -108,9 +108,8 @@ If your backend lives in your **own** package rather than in the `lm-eval` sourc
 tree, you do not need to fork or edit `lm-eval`. Declare an `lm_eval.models` entry
 point and `lm-eval --model <name>` resolves it at runtime:
 
-# in your_project/pyproject.toml
-
 ```toml
+# in your_project/pyproject.toml
 [project.entry-points."lm_eval.models"]
 my-backend = "my_pkg.models:MyBackendLM"
 ```
