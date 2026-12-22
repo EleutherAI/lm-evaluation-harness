@@ -1,4 +1,3 @@
-import copy
 import logging
 
 import torch
@@ -14,6 +13,7 @@ from lm_eval.models.utils import (
     Collator,
     flatten_image_list,
     handle_stop_sequences,
+    normalize_gen_kwargs,
     replace_placeholders,
     resize_image,
 )
@@ -686,17 +686,16 @@ class HFMultimodalLM(HFLM):
             gen_kwargs = all_gen_kwargs[0]
             # unpack our keyword arguments.
             if isinstance(gen_kwargs, dict):
-                kwargs = copy.deepcopy(gen_kwargs)  # edge case for repeats > 1
+                # copies the kwargs and maps max_new_tokens / max_tokens /
+                # max_completion_tokens onto max_gen_toks
+                kwargs = normalize_gen_kwargs(gen_kwargs, self.max_gen_toks)
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
                 raise ValueError(
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
-            if "max_gen_toks" in kwargs.keys():
-                max_gen_toks = kwargs.pop("max_gen_toks")
-            else:
-                max_gen_toks = self.max_gen_toks
+            max_gen_toks = kwargs.pop("max_gen_toks")
 
             ### end stuff that's entirely copied verbatim from HFLM ###
 
