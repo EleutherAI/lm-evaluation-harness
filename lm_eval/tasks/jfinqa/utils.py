@@ -15,6 +15,7 @@ import re
 import unicodedata
 from typing import Any
 
+
 # Relative tolerance for numerical matching.  Two numbers are considered
 # equivalent when ``|pred - gold| / |gold| <= NUMERICAL_TOLERANCE``.
 # 1 % is chosen because gold answers are rounded to 1 decimal place,
@@ -136,12 +137,19 @@ def _try_parse_number(text: str) -> float | None:
 def _numerical_match(
     predicted: str, gold: str, tolerance: float = NUMERICAL_TOLERANCE
 ) -> bool:
-    """Check numerical equivalence within *tolerance* (relative)."""
+    """Check equivalence within *tolerance* (relative) or the gold's own rounding."""
     pred_num = _try_parse_number(predicted)
     gold_num = _try_parse_number(gold)
 
     if pred_num is None or gold_num is None:
         return _normalize(predicted) == _normalize(gold)
+
+    # The gold is rounded, so the exact answer can be off by half of its last decimal
+    # place. For a small gold that is more than `tolerance`: 1.1388% has gold "1.1%".
+    # The 1e-9 absorbs floating-point error.
+    decimals = re.search(r"\.(\d+)", gold)
+    if decimals and abs(pred_num - gold_num) <= 0.5 * 10 ** -len(decimals[1]) + 1e-9:
+        return True
 
     if gold_num == 0:
         return pred_num == 0
