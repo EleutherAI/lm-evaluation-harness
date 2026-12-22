@@ -1,11 +1,15 @@
-import unittest.mock as mock
+import itertools
+from unittest import mock
 
+import numpy as np
 import pytest
 
 from lm_eval.api.metrics import (
     _bootstrap_internal_no_mp,
     exact_match_hf_evaluate,
     mean,
+    unweighted_mean_stderr,
+    weighted_mean_stderr,
 )
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
@@ -186,7 +190,8 @@ def test_bootstrap_internal_no_mp():
 
 def test_dict_metric_uses_custom_aggregation():
     """Regression test for #3314: dict-valued metrics must use the custom
-    aggregation function, not silently fall back to mean()."""
+    aggregation function, not silently fall back to mean().
+    """
     from collections import defaultdict
 
     from lm_eval.evaluator_utils import _compute_task_aggregations
@@ -221,7 +226,7 @@ def test_dict_metric_uses_custom_aggregation():
 
 
 def test_chrf_uses_zero_word_order():
-    """chrf aggregation should use word_order=0 (plain ChrF, not ChrF++)."""
+    """Chrf aggregation should use word_order=0 (plain ChrF, not ChrF++)."""
     import sacrebleu as sb
 
     from lm_eval.api.metrics import chrf
@@ -278,6 +283,42 @@ def test_chrfpp_perfect_match():
 
     items = [("the cat sat on the mat", "the cat sat on the mat")]
     assert chrfpp(items) == 100.0
+
+
+@pytest.mark.parametrize(
+    "samples",
+    [([0.0, 1.0], [0.0, 0.0, 2.0]), ([1.0, 2.0], [3.0, 3.0])],
+)
+def test_weighted_mean_stderr_matches_exact_stratified_bootstrap(samples):
+    """Enumerating every independent resample avoids a noisy Monte Carlo oracle."""
+    bootstrap_means = [
+        [mean(resample) for resample in itertools.product(sample, repeat=len(sample))]
+        for sample in samples
+    ]
+    sizes = [len(sample) for sample in samples]
+    stderrs = [np.std(means, ddof=0) for means in bootstrap_means]
+    group_means = [
+        sum(size * value for size, value in zip(sizes, means, strict=True)) / sum(sizes)
+        for means in itertools.product(*bootstrap_means)
+    ]
+
+    assert weighted_mean_stderr(stderrs, sizes) == pytest.approx(
+        np.std(group_means, ddof=0)
+    )
+
+
+@pytest.mark.parametrize("sizes", [[10, 10], [1, 1]])
+def test_weighted_mean_stderr_equal_sizes_matches_unweighted(sizes):
+    """Equal coefficients produce the same uncertainty in either averaging mode."""
+    stderrs = [0.02, 0.10]
+    assert weighted_mean_stderr(stderrs, sizes) == pytest.approx(
+        unweighted_mean_stderr(stderrs)
+    )
+
+
+def test_weighted_mean_stderr_single_task():
+    """A single subtask retains its standard error, including a singleton size."""
+    assert weighted_mean_stderr([0.25], [1]) == pytest.approx(0.25)
 
 
 if __name__ == "__main__":
@@ -337,7 +378,7 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
     # forms now behave the same way. Without the flag they stay distinct, so
     # numeric-answer tasks should leave ignore_punctuation off.
     pairs = [("１．５", "１５"), ("1.5", "15"), ("1，000", "1000")]
-    predictions, references = zip(*pairs)
+    predictions, references = zip(*pairs, strict=True)
 
     kept = exact_match_hf_evaluate(
         predictions=list(predictions),

@@ -6,9 +6,9 @@ import re
 import string
 import sys
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
 from functools import lru_cache
-from typing import Callable, List, Optional, Sequence, TypeVar
+from typing import TypeVar
 
 import numpy as np
 import sacrebleu
@@ -65,7 +65,7 @@ def bits_per_byte(items):
 def f1_score(items):
     from sklearn.metrics import f1_score
 
-    unzipped_list = list(zip(*items))
+    unzipped_list = list(zip(*items, strict=False))
     golds = unzipped_list[0]
     preds = unzipped_list[1]
     fscore = f1_score(golds, preds)
@@ -77,7 +77,7 @@ def f1_score(items):
 def matthews_corrcoef(items):
     from sklearn.metrics import matthews_corrcoef
 
-    unzipped_list = list(zip(*items))
+    unzipped_list = list(zip(*items, strict=False))
     golds = unzipped_list[0]
     preds = unzipped_list[1]
     return matthews_corrcoef(golds, preds)
@@ -95,15 +95,16 @@ def bleu(items):
 
     Higher is better
     """
-    refs = list(zip(*items))[0]
-    preds = list(zip(*items))[1]
+    unzipped_list = list(zip(*items, strict=False))
+    refs = unzipped_list[0]
+    preds = unzipped_list[1]
     refs, preds = _sacreformat(refs, preds)
     return sacrebleu.corpus_bleu(preds, refs).score
 
 
 @register_aggregation("chrf")
 def chrf(items):
-    """chrF is an evaluation metric for machine translation output based on
+    """The chrF score is an evaluation metric for machine translation output based on
     character n-gram precision and recall.
 
     Computed with sacrebleu's defaults: char_order=6, word_order=0, beta=2.
@@ -114,8 +115,9 @@ def chrf(items):
 
     Higher is better
     """
-    refs = list(zip(*items))[0]
-    preds = list(zip(*items))[1]
+    unzipped_list = list(zip(*items, strict=False))
+    refs = unzipped_list[0]
+    preds = unzipped_list[1]
     refs, preds = _sacreformat(refs, preds)
     return sacrebleu.corpus_chrf(preds, refs).score
 
@@ -134,8 +136,9 @@ def chrfpp(items):
 
     Higher is better
     """
-    refs = list(zip(*items))[0]
-    preds = list(zip(*items))[1]
+    unzipped_list = list(zip(*items, strict=False))
+    refs = unzipped_list[0]
+    preds = unzipped_list[1]
     refs, preds = _sacreformat(refs, preds)
     return sacrebleu.corpus_chrf(preds, refs, word_order=2).score
 
@@ -150,15 +153,16 @@ def ter(items):
 
     Lower is better
     """
-    refs = list(zip(*items))[0]
-    preds = list(zip(*items))[1]
+    unzipped_list = list(zip(*items, strict=False))
+    refs = unzipped_list[0]
+    preds = unzipped_list[1]
     refs, preds = _sacreformat(refs, preds)
     return sacrebleu.corpus_ter(preds, refs).score
 
 
 @register_aggregation("brier_score")
 def brier_score(items):  # This is a passthrough function
-    gold, predictions = list(zip(*items))
+    gold, predictions = list(zip(*items, strict=False))
     # Docs may have different numbers of choices (e.g. ARC mixes 3-, 4- and
     # 5-option questions), so score each doc against a one-hot vector of its
     # own length instead of stacking everything into one rectangular array.
@@ -365,12 +369,12 @@ def bits_per_byte_fn(items):  # This is a passthrough function
 
 def pop_stddev(arr):
     mu = mean(arr)
-    return math.sqrt(sum([(x - mu) ** 2 for x in arr]) / len(arr))
+    return math.sqrt(sum((x - mu) ** 2 for x in arr) / len(arr))
 
 
 def sample_stddev(arr: Sequence[T]) -> float:
     mu = mean(arr)
-    return math.sqrt(sum([(x - mu) ** 2 for x in arr]) / (len(arr) - 1))
+    return math.sqrt(sum((x - mu) ** 2 for x in arr) / (len(arr) - 1))
 
 
 def mean_stderr(arr):
@@ -456,10 +460,11 @@ def ter_fn(items):  # This is a passthrough function
 def acc_all(items):
     # Only count as correct if all answers are labeled correctly for each question
     question_scoring_dict = {}
-    preds = list(zip(*items))[0]
-    docs = list(zip(*items))[1]
+    unzipped_list = list(zip(*items, strict=False))
+    preds = unzipped_list[0]
+    docs = unzipped_list[1]
 
-    for doc, pred in zip(docs, preds):
+    for doc, pred in zip(docs, preds, strict=False):
         paragraph_id = doc["idx"]["paragraph"]
         question_id = doc["idx"]["question"]
         if (paragraph_id, question_id) not in question_scoring_dict:
@@ -475,10 +480,11 @@ def acc_all(items):
 def acc_all_stderr(items):
     # Only count as correct if all answers are labeled correctly for each question
     question_scoring_dict = {}
-    preds = list(zip(*items))[0]
-    docs = list(zip(*items))[1]
+    unzipped_list = list(zip(*items, strict=False))
+    preds = unzipped_list[0]
+    docs = unzipped_list[1]
 
-    for doc, pred in zip(docs, preds):
+    for doc, pred in zip(docs, preds, strict=False):
         question_id = doc["idx"]["question"]
         if question_id not in question_scoring_dict:
             question_scoring_dict[question_id] = []
@@ -500,7 +506,7 @@ def metric_max_over_ground_truths(metric_fn, prediction, ground_truths):
 
 
 def weighted_mean(items):
-    a, b = zip(*items)
+    a, b = zip(*items, strict=False)
     return sum(a) / sum(b)
 
 
@@ -523,7 +529,7 @@ def _sacreformat(refs, preds):
         refs = list(refs)
     if not is_non_str_iterable(refs[0]):
         refs = [[ref] for ref in refs]
-    refs = list(zip(*refs))
+    refs = list(zip(*refs, strict=False))
     # Note the number of refs in each ref list much match the number of preds
 
     # We expect preds to be List[str] or List[List[str]]. Must become List[str]
@@ -622,7 +628,7 @@ def bootstrap_stderr(
 
 def stderr_for_metric(
     metric: Callable[[Sequence[T]], float], bootstrap_iters: int
-) -> Optional[Callable[[Sequence[T]], float]]:
+) -> Callable[[Sequence[T]], float] | None:
     """
     Return a function that estimates the standard error of `metric(xs)`.
 
@@ -653,10 +659,10 @@ def stderr_for_metric(
 
     stderr = {mean: mean_stderr, acc_all: acc_all_stderr}
 
-    return stderr.get(metric, None)
+    return stderr.get(metric)
 
 
-def pooled_sample_stderr(stderrs: List[float], sizes: List[int]):
+def pooled_sample_stderr(stderrs: list[float], sizes: list[int]):
     # Used to aggregate bootstrapped stderrs across subtasks in a group,
     # when we are weighting by the size of each subtask.
     #
@@ -668,24 +674,41 @@ def pooled_sample_stderr(stderrs: List[float], sizes: List[int]):
     # this empirically seems to match running `stderr_for_metric` on all instances
     # from the subtasks concatenated with each other.
     pooled_sample_var = (
-        sum([(size - 1) * stderr**2 * size for size, stderr in zip(sizes, stderrs)])
+        sum(
+            (size - 1) * stderr**2 * size
+            for size, stderr in zip(sizes, stderrs, strict=False)
+        )
     ) / (sum(sizes) - len(sizes))
 
     return np.sqrt(pooled_sample_var / sum(sizes))
 
 
-def unweighted_mean_stderr(stderrs: List[float]) -> float:
+def weighted_mean_stderr(stderrs: list[float], sizes: list[int]) -> float:
+    """Propagate independent subtask errors through a size-weighted mean.
+
+    For fixed subtask sizes, the mean has weights ``w_i = n_i / sum(n_i)``
+    and variance ``sum(w_i**2 * se_i**2)``. Unlike pooling sample variances,
+    this does not assume that different subtasks have a common variance.
+    """
+    assert len(stderrs) == len(sizes)
+    total = sum(sizes)
+    return math.hypot(
+        *(stderr * (size / total) for stderr, size in zip(stderrs, sizes, strict=True))
+    )
+
+
+def unweighted_mean_stderr(stderrs: list[float]) -> float:
     # Used to aggregate stderrs across subtasks in a group when we are NOT weighting
     # by subtask size (weight_by_size=False), i.e. the group score is the simple
     # unweighted mean of the k subtask means. For k independent subtask means,
     # Var(mean) = (1 / k**2) * sum(se_i**2), so the stderr is sqrt(sum(se_i**2)) / k.
-    # (This coincides exactly with pooled_sample_stderr when all subtasks are the same
+    # (This coincides exactly with weighted_mean_stderr when all subtasks are the same
     # size; it diverges only for unequal sizes, which is precisely the case the pooled
     # formula mis-handles for an unweighted mean.)
     return np.sqrt(sum(stderr**2 for stderr in stderrs)) / len(stderrs)
 
 
-def combined_sample_stderr(stderrs: List[float], sizes: List[int], metrics=None):
+def combined_sample_stderr(stderrs: list[float], sizes: list[int], metrics=None):
     assert metrics is not None, (
         "Need to pass a list of each subtask's metric for this stderr aggregation"
     )
@@ -703,7 +726,7 @@ def combined_sample_stderr(stderrs: List[float], sizes: List[int], metrics=None)
     curr_size = sizes[0]
     curr_score = metrics[0]
 
-    for stderr, size, score in zip(stderrs[1:], sizes[1:], metrics[1:]):
+    for stderr, size, score in zip(stderrs[1:], sizes[1:], metrics[1:], strict=False):
         curr_score = ((curr_score * curr_size) + (score * size)) / (
             curr_size + size
         )  # NOTE: this assumes our aggregation fn is "mean"
@@ -726,4 +749,6 @@ def aggregate_subtask_metrics(metrics, sizes, weight_by_size=True):
 
     assert len(metrics) == len(sizes)
 
-    return sum([metric * size for metric, size in zip(metrics, sizes)]) / sum(sizes)
+    return sum(
+        metric * size for metric, size in zip(metrics, sizes, strict=False)
+    ) / sum(sizes)
