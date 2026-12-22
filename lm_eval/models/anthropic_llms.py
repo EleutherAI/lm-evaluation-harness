@@ -235,7 +235,7 @@ please install anthropic via `pip install 'lm-eval[anthropic]'` or `pip install 
                 request_args = request[1]
                 # generation_kwargs
                 until = request_args.get("until")
-                max_gen_toks = request_args.get("max_gen_toks", self.max_length)
+                max_gen_toks = request_args.get("max_gen_toks", self.max_gen_toks)
                 temperature = request_args.get("temperature", self.temperature)
                 response = anthropic_completion(
                     client=self.client,
