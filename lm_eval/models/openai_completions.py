@@ -105,22 +105,51 @@ class LocalCompletionsAPI(TemplateAPI):
         res = []
         if not isinstance(outputs, list):
             outputs = [outputs]
-        for out in outputs:
-            for choice, ctxlen in zip(
-                sorted(out["choices"], key=itemgetter("index")),
-                ctxlens,
-                strict=False,
+        choices = [
+            choice
+            for out in outputs
+            for choice in sorted(out["choices"], key=itemgetter("index"))
+        ]
+        if ctxlens is None or len(choices) != len(ctxlens):
+            raise ValueError("Expected one logprobs choice per input context.")
+        if tokens is not None and len(tokens) != len(choices):
+            raise ValueError("Expected one logprobs choice per input token sequence.")
+        for i, (choice, ctxlen) in enumerate(zip(choices, ctxlens, strict=True)):
+            assert ctxlen > 0, "Context length must be greater than 0"
+            logprobs = choice.get("logprobs")
+            token_scores = (
+                logprobs.get("token_logprobs") if isinstance(logprobs, dict) else None
+            )
+            top_scores = (
+                logprobs.get("top_logprobs") if isinstance(logprobs, dict) else None
+            )
+            # The request asks for the entire echoed prompt plus one generated
+            # token. Without the echo, slicing can silently score an empty or
+            # incomplete continuation.
+            expected_length = len(tokens[i]) + 1 if tokens is not None else None
+            if (
+                not isinstance(token_scores, list)
+                or not isinstance(top_scores, list)
+                or len(token_scores) != len(top_scores)
+                or len(token_scores) <= ctxlen
+                or (
+                    expected_length is not None and len(token_scores) != expected_length
+                )
             ):
-                assert ctxlen > 0, "Context length must be greater than 0"
-                logprobs = sum(choice["logprobs"]["token_logprobs"][ctxlen:-1])
-                tokens_logprobs = choice["logprobs"]["token_logprobs"][ctxlen:-1]
-                top_logprobs = choice["logprobs"]["top_logprobs"][ctxlen:-1]
-                is_greedy = True
-                for tok, top in zip(tokens_logprobs, top_logprobs, strict=False):
-                    if tok != max(top.values()):
-                        is_greedy = False
-                        break
-                res.append((logprobs, is_greedy))
+                raise ValueError(
+                    "local-completions loglikelihood requires complete prompt "
+                    "logprobs (echo=True) and one generated token with aligned "
+                    "token_logprobs and top_logprobs. Check endpoint support and "
+                    "tokenizer consistency."
+                )
+            tokens_logprobs = token_scores[ctxlen:-1]
+            top_logprobs = top_scores[ctxlen:-1]
+            is_greedy = True
+            for tok, top in zip(tokens_logprobs, top_logprobs, strict=True):
+                if tok != max(top.values()):
+                    is_greedy = False
+                    break
+            res.append((sum(tokens_logprobs), is_greedy))
         return res
 
     @staticmethod
