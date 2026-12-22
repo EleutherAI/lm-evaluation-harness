@@ -494,7 +494,9 @@ class NeMoLM(LM):
         res = []
 
         def get_until(req_args):
-            until = req_args.get("until", [])
+            until = req_args.get("until") or []
+            if isinstance(until, str):
+                until = [until]
             until = deepcopy(until)  # prevent from modifying req_args for cache_key
             if self.tokenizer.ids_to_tokens([self.eot_token_id])[0] not in until:
                 until.append(self.tokenizer.ids_to_tokens([self.eot_token_id])[0])
