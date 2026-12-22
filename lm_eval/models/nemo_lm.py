@@ -542,7 +542,7 @@ class NeMoLM(LM):
                 continuations = [answer.split(term)[0] for answer in continuations]
 
             for request, answer in zip(chunk, continuations, strict=True):
-                self.cache_hook.add_partial("greedy_until", request, answer)
+                self.cache_hook.add_partial("generate_until", request, answer)
                 res.append(answer)
 
         return re_ords.get_original(res)
