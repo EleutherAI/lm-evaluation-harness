@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from functools import cached_property
 from operator import itemgetter
 from typing import Any
@@ -10,6 +11,14 @@ from lm_eval.models.utils import handle_stop_sequences, postprocess_generated_te
 
 
 eval_logger = logging.getLogger(__name__)
+
+# OpenAI reasoning models (o1/o3/o4 and the gpt-5 family) reject ``stop`` and any
+# ``temperature`` other than 1. Match the family name as a whole token, so a plain
+# substring test does not catch unrelated models such as ``gpt-3.5-turbo`` or
+# ``gpt-4o-2024-05-13``, which merely contain a "5".
+_REASONING_MODEL_RE = re.compile(
+    r"(?<![a-z0-9])(?:o[134](?![0-9])|gpt-5)", re.IGNORECASE
+)
 
 
 @register_model("local-completions")
@@ -356,12 +365,7 @@ class OpenAIChatCompletion(LocalChatCompletion):
             "seed": seed,
             **gen_kwargs,
         }
-        if (
-            "o1" in self.model
-            or "5" in self.model
-            or "o3" in self.model
-            or "o4" in self.model
-        ):
+        if _REASONING_MODEL_RE.search(self.model):
             output.pop("stop")
             output["temperature"] = 1
         return output
