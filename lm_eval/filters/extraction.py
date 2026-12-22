@@ -85,9 +85,18 @@ class POSFilter(Filter):
 
     def apply(self, resps: Iterable[Sequence[str]], docs: Sequence[dict[str, Any]]):
         def extract_tagged_tokens(text):
-            # Extract tagged tokens list from text input using regex
-            tokens = re.findall(r"\('([^']*)', '([^']*)'\)", text)
-            return [(token, pos) for token, pos in tokens]
+            # Extract tagged tokens from text. Accept either quote style so a
+            # token containing an apostrophe is not dropped: Python writes those
+            # as double-quoted strings, e.g. ("Singer's", 'PROPN'). Dropping the
+            # pair would shift every later POS tag and silently corrupt scoring.
+            pair_re = re.compile(
+                r"""\((?:'((?:\\'|[^'])*)'|"([^"]*)")\s*,\s*'([^']*)'\)"""
+            )
+            tokens = []
+            for match in pair_re.finditer(text):
+                token = match.group(1) if match.group(1) is not None else match.group(2)
+                tokens.append((token.replace("\\'", "'"), match.group(3)))
+            return tokens
 
         def extract_pos_tags(result):
             pos_tags = []

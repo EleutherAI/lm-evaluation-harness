@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from lm_eval.filters.extraction import MultiChoiceRegexFilter
+from lm_eval.filters.extraction import MultiChoiceRegexFilter, POSFilter
 from lm_eval.filters.transformation import SPANFilter
 
 
@@ -97,3 +97,36 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+def test_regex_pos_extracts_tags_from_single_quoted_tuples():
+    filt = POSFilter()
+    resps = [["[('The', 'DET'), ('cat', 'NOUN'), ('.', 'PUNCT')]"]]
+
+    assert list(filt.apply(resps, [{}])) == [[["DET", "NOUN", "PUNCT"]]]
+
+
+def test_regex_pos_keeps_later_tags_when_token_contains_apostrophe():
+    # Python repr switches tokens with apostrophes to double quotes, e.g.
+    # ("Singer's", 'PROPN'). The previous regex only matched single-quoted
+    # tokens, so that pair was dropped and every later tag shifted left.
+    filt = POSFilter()
+    tagged = str([("Singer's", "PROPN"), ("sang", "VERB"), (".", "PUNCT")])
+
+    assert tagged == "[(\"Singer's\", 'PROPN'), ('sang', 'VERB'), ('.', 'PUNCT')]"
+    assert list(filt.apply([[tagged]], [{}])) == [[["PROPN", "VERB", "PUNCT"]]]
+
+
+def test_regex_pos_apostrophe_token_in_the_middle_does_not_shift_tags():
+    filt = POSFilter()
+    tagged = str(
+        [("The", "DET"), ("singer's", "NOUN"), ("voice", "NOUN"), ("was", "AUX")]
+    )
+
+    assert list(filt.apply([[tagged]], [{}])) == [[["DET", "NOUN", "NOUN", "AUX"]]]
+
+
+def test_regex_pos_falls_back_when_no_tagged_pairs_are_found():
+    filt = POSFilter()
+
+    assert list(filt.apply([["no tuples here"]], [{}])) == [[["invalid"]]]
