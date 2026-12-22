@@ -1,8 +1,5 @@
 import logging
 
-from evaluate import load
-from sklearn.metrics import f1_score
-
 
 eval_logger = logging.getLogger("lm-eval")
 
@@ -214,7 +211,7 @@ def ner_process_results(doc, results):
                     matched_gold_idx.append(i)
         # Since we have more results than gold, we artificially set to false positive the remaining labels
         # extend gold label list
-        for i in range(len(results) - len(gold)):
+        for _ in range(len(results) - len(gold)):
             gold_labels.append(3)
             res_labels.append(2)
     elif len(results) == 0 and len(gold) == 0:
@@ -232,9 +229,7 @@ def ner_process_results(doc, results):
         for i in range(len(gold_labels)):
             if i in matched_gold_idx:
                 continue
-            if gold_labels[i] == 1:
-                res_labels[i] = 3
-            elif gold_labels[i] == 0:
+            if gold_labels[i] == 1 or gold_labels[i] == 0:
                 res_labels[i] = 3
             else:
                 res_labels[i] = 3
@@ -272,7 +267,7 @@ def ner_process_results_v2(doc, results):
                     matched_gold_idx.append(i)
         # Since we have more results than gold, we artificially set to false positive the remaining labels
         # extend gold label list
-        for i in range(len(results) - len(gold)):
+        for _ in range(len(results) - len(gold)):
             # gold_labels.append(3)
             # res_labels.append(2)
             gold_labels.append(4)
@@ -393,7 +388,7 @@ def re_doc_to_target(doc):
     targ_str = ""
     # Entità$Tipo%Entità$Tipo.
     if ents == []:
-        return NO_ENT_STRING
+        return NO_REL_STRING
     else:
         for e in ents:
             targ_str += e[0] + INTRA_REL_SEPARATOR + e[1] + INTER_REL_SEPARATOR
@@ -481,12 +476,9 @@ def rel_process_results_v3(doc, results):
                 else:
                     pass
         # if there are more predictions than gold, we set the remaining predictions to false positive
-        if len(results) - len(gold) > 0:
-            for i in range(len(results) - len(gold)):
-                if results[i] == ("DELETED", "DELETED"):
-                    continue
-                res_labels.append(1)
-                gold_labels.append(0)
+        for _ in range(len(results) - len(gold)):
+            res_labels.append(1)
+            gold_labels.append(0)
 
     assert len(gold_labels) == len(res_labels)
     return {"f1": (res_labels, gold_labels)}
