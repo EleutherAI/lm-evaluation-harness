@@ -175,6 +175,7 @@ class EvaluationTracker:
         self.general_config_tracker = GeneralConfigTracker()
 
         self.output_path = output_path
+        self.local_save_failed = False
         self.push_results_to_hub = push_results_to_hub
         self.push_samples_to_hub = push_samples_to_hub
         self.public_repo = public_repo
@@ -243,6 +244,7 @@ class EvaluationTracker:
         self.general_config_tracker.log_end_time()
 
         if self.output_path:
+            saved_locally = False
             try:
                 eval_logger.info("Saving results aggregated")
 
@@ -280,6 +282,7 @@ class EvaluationTracker:
 
                 file_results_aggregated.write_text(dumped, encoding="utf-8")
 
+                saved_locally = True
                 if self.api and self.push_results_to_hub:
                     repo_id = (
                         self.results_repo
@@ -310,6 +313,8 @@ class EvaluationTracker:
                     )
 
             except Exception as e:
+                if not saved_locally:
+                    self.local_save_failed = True
                 eval_logger.warning("Could not save results aggregated")
                 eval_logger.info(repr(e))
         else:
@@ -331,6 +336,7 @@ class EvaluationTracker:
             samples (dict): The samples results to save.
         """
         if self.output_path:
+            saved_locally = False
             try:
                 eval_logger.debug(f"Saving per-sample results for: {task_name}")
 
@@ -373,6 +379,7 @@ class EvaluationTracker:
                         )
                         f.write(sample_dump)
 
+                saved_locally = True
                 if self.api and self.push_samples_to_hub:
                     from huggingface_hub.utils import (
                         build_hf_headers,
@@ -416,6 +423,8 @@ class EvaluationTracker:
                     )
 
             except Exception as e:
+                if not saved_locally:
+                    self.local_save_failed = True
                 eval_logger.warning("Could not save sample results")
                 eval_logger.info(repr(e))
         else:

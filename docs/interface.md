@@ -96,7 +96,7 @@ lm-eval run --config my_config.yaml --tasks mmlu
 
 | Argument | Short | Description |
 |----------|-------|-------------|
-| `--output_path` | `-o` | Output directory or JSON file for results. Required with `--log_samples`. |
+| `--output_path` | `-o` | Output directory or JSON file for results. Required with `--log_samples`. The command exits with a nonzero status if a local result or sample file cannot be saved. |
 | `--log_samples` | `-s` | Save all model inputs/outputs for post-hoc analysis. |
 | `--samples` | `-E` | JSON mapping task names to sample indices, e.g., `'{"task1": [0,1,2]}'`. Incompatible with `--limit`. |
 
