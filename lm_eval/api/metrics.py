@@ -447,12 +447,6 @@ def ter_fn(items):  # This is a passthrough function
     return items
 
 
-@register_metric(
-    metric="acc_all",
-    higher_is_better=True,
-    output_type="loglikelihood",
-    aggregation="mean",
-)
 def _acc_all_question_scores(items):
     # Only count as correct if all answers are labeled correctly for each
     # question. Question ids repeat across paragraphs, so group by both.
@@ -468,6 +462,12 @@ def _acc_all_question_scores(items):
     return [int(all(x)) for x in question_scoring_dict.values()]
 
 
+@register_metric(
+    metric="acc_all",
+    higher_is_better=True,
+    output_type="loglikelihood",
+    aggregation="mean",
+)
 def acc_all(items):
     return np.mean(_acc_all_question_scores(items))
 
