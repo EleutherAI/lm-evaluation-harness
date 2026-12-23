@@ -4,7 +4,10 @@ import os
 import random
 import re
 import string
+import sys
+import unicodedata
 from collections.abc import Iterable
+from functools import lru_cache
 from typing import Callable, List, Optional, Sequence, TypeVar
 
 import numpy as np
@@ -156,11 +159,16 @@ def ter(items):
 @register_aggregation("brier_score")
 def brier_score(items):  # This is a passthrough function
     gold, predictions = list(zip(*items))
-    bs, num_class = np.array(predictions).shape
-
-    gold = list(gold)
-    gold_one_hot = np.eye(num_class)[gold]
-    return np.mean(np.sum((predictions - gold_one_hot) ** 2, axis=1))
+    # Docs may have different numbers of choices (e.g. ARC mixes 3-, 4- and
+    # 5-option questions), so score each doc against a one-hot vector of its
+    # own length instead of stacking everything into one rectangular array.
+    scores = []
+    for g, pred in zip(gold, predictions, strict=True):
+        pred = np.asarray(pred, dtype=float)
+        gold_one_hot = np.zeros(len(pred))
+        gold_one_hot[g] = 1.0
+        scores.append(np.sum((pred - gold_one_hot) ** 2))
+    return np.mean(scores)
 
 
 @register_metric(
@@ -213,6 +221,27 @@ def acc_bytes_fn(items):  # This is a passthrough function
     return items
 
 
+@lru_cache(maxsize=1)
+def _punctuation_table() -> dict[int, None]:
+    """Characters removed by ``ignore_punctuation``.
+
+    Every Unicode punctuation character (categories ``P*``), such as curly
+    quotes, en dashes and CJK full stops, as ``MultiChoiceRegexFilter`` strips,
+    plus ASCII ``string.punctuation`` for backward compatibility. The ASCII set
+    also covers symbols such as ``$``, ``+`` and ``|``; their full-width forms
+    (``＄``, ``＋``, ``｜``) are symbols, not punctuation, and are kept.
+    """
+    table: dict[int, None] = dict.fromkeys(map(ord, string.punctuation))
+    table.update(
+        dict.fromkeys(
+            i
+            for i in range(sys.maxunicode + 1)
+            if unicodedata.category(chr(i)).startswith("P")
+        )
+    )
+    return table
+
+
 ### the code used in the `exact_match_hf_evaluate` function is ported from
 ### https://github.com/huggingface/evaluate/blob/main/metrics/exact_match/exact_match.py
 ### which is under the apache license.
@@ -239,6 +268,11 @@ def exact_match_hf_evaluate(
     ignore_punctuation=False,
     ignore_numbers=False,
 ):
+    """Exact match between predictions and references.
+
+    For numeric answers, leave ``ignore_punctuation`` disabled: removing
+    decimal or thousands separators can make distinct answers compare equal.
+    """
     if regexes_to_ignore is not None:
         for s in regexes_to_ignore:
             predictions = np.array([re.sub(s, "", x) for x in predictions])
@@ -252,7 +286,7 @@ def exact_match_hf_evaluate(
         references = np.char.lower(references)
 
     if ignore_punctuation:
-        repl_table = string.punctuation.maketrans("", "", string.punctuation)
+        repl_table = _punctuation_table()
         predictions = np.char.translate(predictions, table=repl_table)
         references = np.char.translate(references, table=repl_table)
 
@@ -592,7 +626,7 @@ def stderr_for_metric(
     """
     Return a function that estimates the standard error of `metric(xs)`.
 
-    * If `bootstrap_iters > 0` and the metric is in the pre-approved
+    * If `bootstrap_iters > 1` and the metric is in the pre-approved
       bootstrappable list, use `bootstrap_stderr` with that many draws.
     * If the metric has a closed-form SE (e.g. `mean`, `acc_all`), use it.
     * Otherwise, return `None`.
@@ -614,7 +648,7 @@ def stderr_for_metric(
         nanmean,
     ]
 
-    if metric in bootstrappable:
+    if bootstrap_iters > 1 and metric in bootstrappable:
         return lambda x: bootstrap_stderr(metric, x, iters=bootstrap_iters)
 
     stderr = {mean: mean_stderr, acc_all: acc_all_stderr}

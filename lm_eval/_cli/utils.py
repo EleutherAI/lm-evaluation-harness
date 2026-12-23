@@ -23,7 +23,7 @@ def try_parse_json(value: str | dict[str, Any] | None) -> str | dict[str, Any] |
     try:
         return json.loads(value)
     except json.JSONDecodeError:
-        if "{" in value:
+        if value.lstrip().startswith("{"):
             raise ValueError(
                 f"Invalid JSON: {value}. Hint: Use double quotes for JSON strings."
             ) from None
@@ -101,8 +101,10 @@ def handle_cli_value_string(arg: str) -> bool | int | float | str:
         return True
     elif arg.lower() == "false":
         return False
-    elif arg.isnumeric():
+    try:
         return int(arg)
+    except ValueError:
+        pass
     try:
         return float(arg)
     except ValueError:
@@ -118,10 +120,15 @@ def split_top_level(args: str) -> list[str]:
     buf: list[str] = []
     depth = 0
     quote: str | None = None
+    escaped = False
 
     for char in args:
         if quote is not None:
-            if char == quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
                 quote = None
         elif char in "\"'":
             quote = char
@@ -134,6 +141,12 @@ def split_top_level(args: str) -> list[str]:
             buf = []
             continue
         buf.append(char)
+
+    if quote is not None:
+        raise ValueError(
+            f"unterminated {quote} quote in {''.join(buf)!r}. "
+            "Hint: a backslash before a quote escapes it; write `\\\\` for a literal backslash."
+        )
 
     parts.append("".join(buf))
     return [part for part in parts if part]
