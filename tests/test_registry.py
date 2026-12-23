@@ -177,6 +177,41 @@ class TestRegistryCollisions:
 
         assert "already registered" in str(exc_info.value)
 
+    @pytest.mark.parametrize("aliases", [("free", "taken"), ("taken", "free")])
+    def test_alias_collision_leaves_registry_unchanged(self, aliases):
+        reg = Registry("test")
+
+        class Existing:
+            pass
+
+        class New:
+            pass
+
+        reg.register("taken")(Existing)
+
+        with pytest.raises(ValueError, match="already registered"):
+            reg.register(*aliases)(New)
+
+        assert dict(reg.items()) == {"taken": Existing}
+
+    def test_alias_collision_does_not_upgrade_placeholder(self):
+        reg = Registry("test")
+
+        class Existing:
+            pass
+
+        class New:
+            pass
+
+        path = f"{New.__module__}:{New.__name__}"
+        reg.register("lazy", target=path)
+        reg.register("taken")(Existing)
+
+        with pytest.raises(ValueError, match="already registered"):
+            reg.register("lazy", "taken")(New)
+
+        assert dict(reg.items()) == {"lazy": path, "taken": Existing}
+
     def test_placeholder_upgrade(self):
         """Test that placeholder can be upgraded to concrete class."""
         reg = Registry("test")
