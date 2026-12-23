@@ -76,3 +76,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- `xnli_ar` v2.0: the contradiction label is now "لا" ("no"). It was "رقم" ("number"), a mistranslation of "No". Scores for `xnli_ar`, and the `xnli` group average that includes it, are not comparable with v1.0.
