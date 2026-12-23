@@ -61,3 +61,9 @@ jfinqa is a benchmark of 1000 questions for evaluating LLMs on numerical reasoni
 - [x] Is the dataset publicly available? — Yes, on HuggingFace Hub and PyPI.
 - [x] Does the task have a dedicated README.md? — This file.
 - [x] Have you cited the original paper? — Yes (see Citation above).
+
+### Changelog
+
+* v0.4.0 (2026-12-23), all tasks. Scores are not comparable with v0.3.0, and the baseline table above uses the earlier prompt and scoring.
+  * The prompt states the unit of the table, `(単位: 百万円)`.
+  * `numerical_match` compares units. `3,234%` no longer matches `3,234百万円`, and `32億3,400万円` now does. A reply without a unit is still accepted.

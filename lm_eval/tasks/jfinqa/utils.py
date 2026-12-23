@@ -7,13 +7,18 @@ _try_parse_number, _numerical_match) mirrors ``jfinqa._metrics``
 from the canonical jfinqa package (https://github.com/ajtgjmdjp/jfinqa).
 It is duplicated here so the lm-eval task remains self-contained.
 When updating scoring logic, keep both copies in sync.
+
+Since v0.4.0 two things here differ from that package: the prompt states the
+table's unit, and _numerical_match compares units (see _parse_quantity).
 """
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from typing import Any
+
 
 # Relative tolerance for numerical matching.  Two numbers are considered
 # equivalent when ``|pred - gold| / |gold| <= NUMERICAL_TOLERANCE``.
@@ -39,7 +44,10 @@ def doc_to_text(doc: dict[str, Any]) -> str:
         header_line = "| " + " | ".join(str(h) for h in headers) + " |"
         sep_line = "| " + " | ".join("---" for _ in headers) + " |"
         row_lines = ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
-        parts.append("\n".join([header_line, sep_line, *row_lines]))
+        # The unit of the table's amounts, in the form used by the original filings
+        scale = doc.get("scale", "")
+        unit_lines = [f"(単位: {scale})"] if scale else []
+        parts.append("\n".join([*unit_lines, header_line, sep_line, *row_lines]))
 
     # Post-text paragraphs
     post_text = doc.get("post_text", [])
@@ -60,6 +68,10 @@ def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]
     predicted = _extract_answer(predicted)
 
     em = 1.0 if _normalize(predicted) == _normalize(gold) else 0.0
+    # An amount without a unit is in the unit of the table
+    scale = doc.get("scale", "")
+    if _parse_quantity(gold) is None and _parse_quantity(gold + scale):
+        gold += scale
     nm = 1.0 if _numerical_match(predicted, gold) else 0.0
 
     return {"exact_match": em, "numerical_match": nm}
@@ -133,12 +145,73 @@ def _try_parse_number(text: str) -> float | None:
         return None
 
 
+_MULTIPLIERS: dict[str, float] = {
+    "十": 1e1,
+    "百": 1e2,
+    "千": 1e3,
+    "万": 1e4,
+    "億": 1e8,
+    "兆": 1e12,
+}
+
+# Unit -> (kind, size). Only units of the same kind can be compared.
+_UNITS: dict[str, tuple[str, float]] = {
+    "円": ("yen", 1.0),
+    "ドル": ("dollar", 1.0),
+    "%": ("ratio", 1.0),
+    "パーセント": ("ratio", 1.0),
+    "ポイント": ("ratio", 1.0),
+    "pt": ("ratio", 1.0),
+    "bps": ("ratio", 0.01),
+}
+
+_NUMBER = r"\d+(?:\.\d+)?"
+_MULTIPLIED = rf"({_NUMBER})\s*([十百千]?[万億兆]|[十百千])\s*"
+_UNIT = "|".join(_UNITS)
+# A text with a single quantity in a single unit, e.g. "約32億3400万円の増加"
+_QUANTITY = re.compile(
+    rf"[^\d\-]*(?P<sign>-?)(?=\d)(?P<multiplied>(?:{_MULTIPLIED})*)"
+    rf"(?P<rest>{_NUMBER})?\s*(?P<unit>{_UNIT})?(?!.*(?:{_UNIT}))\D*"
+)
+
+
+def _parse_quantity(text: str) -> tuple[str, float] | None:
+    """Read a quantity that states its unit, as (kind of unit, value in that kind).
+
+    "3,234百万円" and "32億3,400万円" both give ("yen", 3234000000.0).
+    """
+    match = _QUANTITY.fullmatch(_normalize(text))
+    if match is None:
+        return None
+    value = float(match["rest"] or 0)
+    for number, multiplier in re.findall(_MULTIPLIED, match["multiplied"]):
+        value += float(number) * math.prod(_MULTIPLIERS[c] for c in multiplier)
+    # "32億" on its own is an amount of money
+    unit = match["unit"] or ("円" if match["multiplied"] else None)
+    if unit is None:
+        return None
+    kind, size = _UNITS[unit]
+    return kind, (-value if match["sign"] else value) * size
+
+
 def _numerical_match(
     predicted: str, gold: str, tolerance: float = NUMERICAL_TOLERANCE
 ) -> bool:
     """Check numerical equivalence within *tolerance* (relative)."""
     pred_num = _try_parse_number(predicted)
     gold_num = _try_parse_number(gold)
+
+    pred_quantity = _parse_quantity(predicted)
+    gold_quantity = _parse_quantity(gold)
+    # A prediction without a unit is taken to be in the gold's unit
+    if pred_quantity and gold_quantity:
+        pred_kind, pred_num = pred_quantity
+        gold_kind, gold_value = gold_quantity
+        if pred_kind != gold_kind:
+            return False
+        if gold_num and gold_value:
+            # Express the prediction in the gold's unit
+            pred_num *= gold_num / gold_value
 
     if pred_num is None or gold_num is None:
         return _normalize(predicted) == _normalize(gold)
