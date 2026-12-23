@@ -296,6 +296,7 @@ class TestRunCommand:
         mock_cfg_instance = MagicMock()
         mock_cfg_instance.wandb_args = None
         mock_cfg_instance.trackio_args = None
+        mock_cfg_instance.swanlab_args = None
         mock_cfg_instance.output_path = None
         mock_cfg_instance.hf_hub_log_args = {}
         mock_cfg_instance.include_path = None
@@ -725,6 +726,21 @@ class TestEvaluatorConfigFromCLI:
         assert cfg.model_args == {"pretrained": "gpt2", "dtype": "float16"}
         assert cfg.gen_kwargs == {"temperature": 0.7, "max_tokens": 100}
         assert cfg.trackio_args == {"project": "lm-eval", "name": "test-run"}
+
+    def test_string_dict_args_from_config_swanlab(self, tmp_path):
+        """Test that CLI-style dict strings from a config file are parsed."""
+        from argparse import Namespace
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        config_path = tmp_path / "eval.yaml"
+        config_path.write_text(
+            "tasks: [hellaswag]\n" 'swanlab_args: "project=lm-eval,name=test-run"\n'
+        )
+
+        cfg = EvaluatorConfig.from_cli(Namespace(config=str(config_path)))
+
+        assert cfg.swanlab_args == {"project": "lm-eval", "name": "test-run"}
 
     def test_string_dict_args_from_config(self, tmp_path):
         """Test that from_config parses CLI-style dict strings."""
