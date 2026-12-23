@@ -4,6 +4,8 @@ import pytest
 
 from lm_eval.api.metrics import (
     _bootstrap_internal_no_mp,
+    acc_all,
+    acc_all_stderr,
     exact_match_hf_evaluate,
     mean,
 )
@@ -352,3 +354,17 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
 
     assert kept["exact_match"] == 0.0
     assert ignored["exact_match"] == 1.0
+
+
+def test_acc_all_stderr_groups_questions_by_paragraph():
+    # The same question id in two paragraphs is two questions. Grouping by
+    # question id alone merged them into one all-or-nothing score, which
+    # both changed the stderr and crashed mean_stderr on a single value.
+    items = [
+        (True, {"idx": {"paragraph": 0, "question": 0}, "label": 1}),
+        (False, {"idx": {"paragraph": 1, "question": 0}, "label": 1}),
+    ]
+
+    assert acc_all(items) == 0.5
+    # mean_stderr of the per-question scores [1, 0]
+    assert acc_all_stderr(items) == 0.5
