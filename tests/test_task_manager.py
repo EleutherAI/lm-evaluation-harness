@@ -1253,3 +1253,25 @@ class TestIrokobenchRegistration:
                 cfg = load_yaml(entry.yaml_path, resolve_func=True)
                 aggregations = [m.get("aggregation") for m in cfg["metric_list"]]
                 assert any(callable(agg) for agg in aggregations), entry.yaml_path
+
+
+def test_toksuite_abridged_loads(shared_task_manager, monkeypatch):
+    """An inline subgroup was named after the task ``toksuite_math_latex``.
+
+    The builder treated it as a reference to that task and passed the member
+    list as the task name, so loading raised ``TypeError``.
+    """
+
+    class OfflineTask:
+        def __init__(self, config):
+            self.task_name = config["task"]
+
+    monkeypatch.setattr("lm_eval.tasks._factory.ConfigurableTask", OfflineTask)
+
+    loaded = shared_task_manager.load(["toksuite_abridged"])
+
+    latex = loaded["groups"]["toksuite_abridged::toksuite_latex"]
+    assert sorted(child.task_name for child in latex) == [
+        "toksuite_math_latex",
+        "toksuite_stem_latex",
+    ]

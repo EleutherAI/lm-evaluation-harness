@@ -73,7 +73,7 @@ task:
       - toksuite_italian_typographical_errors
       - toksuite_chinese_word_spacing_zero-width_characters_extra_space
       - toksuite_farsi_word_spacing_zero-width_characters_extra_space
-  - group: toksuite_math_latex
+  - group: toksuite_latex
     task:
       - toksuite_stem_latex
       - toksuite_math_latex
