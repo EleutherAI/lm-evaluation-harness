@@ -453,41 +453,27 @@ def ter_fn(items):  # This is a passthrough function
     output_type="loglikelihood",
     aggregation="mean",
 )
-def acc_all(items):
-    # Only count as correct if all answers are labeled correctly for each question
+def _acc_all_question_scores(items):
+    # Only count as correct if all answers are labeled correctly for each
+    # question. Question ids repeat across paragraphs, so group by both.
     question_scoring_dict = {}
     preds = list(zip(*items))[0]
     docs = list(zip(*items))[1]
 
     for doc, pred in zip(docs, preds):
-        paragraph_id = doc["idx"]["paragraph"]
-        question_id = doc["idx"]["question"]
-        if (paragraph_id, question_id) not in question_scoring_dict:
-            question_scoring_dict[(paragraph_id, question_id)] = []
-
+        key = (doc["idx"]["paragraph"], doc["idx"]["question"])
         gold_label = doc["label"] == 1
+        question_scoring_dict.setdefault(key, []).append(gold_label == pred)
 
-        question_scoring_dict[(paragraph_id, question_id)].append(gold_label == pred)
-    acc = np.mean([int(all(x)) for x in question_scoring_dict.values()])
-    return acc
+    return [int(all(x)) for x in question_scoring_dict.values()]
+
+
+def acc_all(items):
+    return np.mean(_acc_all_question_scores(items))
 
 
 def acc_all_stderr(items):
-    # Only count as correct if all answers are labeled correctly for each question
-    question_scoring_dict = {}
-    preds = list(zip(*items))[0]
-    docs = list(zip(*items))[1]
-
-    for doc, pred in zip(docs, preds):
-        question_id = doc["idx"]["question"]
-        if question_id not in question_scoring_dict:
-            question_scoring_dict[question_id] = []
-
-        gold_label = doc["label"] == 1
-        question_scoring_dict[question_id].append(gold_label == pred)
-
-    acc = mean_stderr([int(all(x)) for x in question_scoring_dict.values()])
-    return acc
+    return mean_stderr(_acc_all_question_scores(items))
 
 
 def metric_max_over_ground_truths(metric_fn, prediction, ground_truths):
