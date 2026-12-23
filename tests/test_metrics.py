@@ -1,4 +1,5 @@
-import unittest.mock as mock
+import math
+from unittest import mock
 
 import pytest
 
@@ -6,6 +7,8 @@ from lm_eval.api.metrics import (
     _bootstrap_internal_no_mp,
     exact_match_hf_evaluate,
     mean,
+    nanmean,
+    stderr_for_metric,
 )
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
@@ -186,7 +189,8 @@ def test_bootstrap_internal_no_mp():
 
 def test_dict_metric_uses_custom_aggregation():
     """Regression test for #3314: dict-valued metrics must use the custom
-    aggregation function, not silently fall back to mean()."""
+    aggregation function, not silently fall back to mean().
+    """
     from collections import defaultdict
 
     from lm_eval.evaluator_utils import _compute_task_aggregations
@@ -221,7 +225,7 @@ def test_dict_metric_uses_custom_aggregation():
 
 
 def test_chrf_uses_zero_word_order():
-    """chrf aggregation should use word_order=0 (plain ChrF, not ChrF++)."""
+    """Chrf aggregation should use word_order=0 (plain ChrF, not ChrF++)."""
     import sacrebleu as sb
 
     from lm_eval.api.metrics import chrf
@@ -278,6 +282,40 @@ def test_chrfpp_perfect_match():
 
     items = [("the cat sat on the mat", "the cat sat on the mat")]
     assert chrfpp(items) == 100.0
+
+
+def test_bootstrap_stderr_drops_replicates_the_statistic_could_not_evaluate(
+    monkeypatch,
+):
+    """A resample holding no usable value makes nanmean report NaN.
+
+    Those resamples say nothing about the spread of the statistic, and a
+    single one of them used to make the whole standard error NaN, losing the
+    stderr for a run whose point estimate is a perfectly good number.
+    """
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    # 18 of the 20 samples are NaN, so resamples of that size run into
+    # all-NaN draws often enough to matter at 100 iterations.
+    xs = [float("nan")] * 18 + [1.0, 2.0]
+
+    assert nanmean(xs) == 1.5
+    assert not math.isnan(stderr_for_metric(nanmean, 100)(xs))
+
+
+def test_bootstrap_stderr_stays_nan_when_no_replicate_is_usable(monkeypatch):
+    """A statistic that does not ignore NaN is left reporting NaN.
+
+    Only nanmean gets the resampling treatment, so `mean` still reports NaN
+    here even though some of its replicates happen to be computable.
+    """
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+
+    xs = [1.0, float("nan"), 3.0]
+
+    assert math.isnan(stderr_for_metric(mean, 100)(xs))
 
 
 if __name__ == "__main__":
@@ -337,7 +375,7 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
     # forms now behave the same way. Without the flag they stay distinct, so
     # numeric-answer tasks should leave ignore_punctuation off.
     pairs = [("１．５", "１５"), ("1.5", "15"), ("1，000", "1000")]
-    predictions, references = zip(*pairs)
+    predictions, references = zip(*pairs, strict=True)
 
     kept = exact_match_hf_evaluate(
         predictions=list(predictions),
