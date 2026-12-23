@@ -10,7 +10,7 @@ validation_split: validation
 fewshot_split: validation
 test_split: test
 doc_to_target: !function utils.get_target
-doc_to_text: !function utils.create_text_prompt_2
+doc_to_text: !function utils.create_text_prompt_3
 metric_list:
   - metric: bleu
     aggregation: bleu
