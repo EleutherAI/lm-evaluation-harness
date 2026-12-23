@@ -516,3 +516,9 @@ class Run(SubCommand):
 
             if cfg.trackio_args:
                 trackio_logger.finish()
+
+            # Keep the results table and logger cleanup even when a local write failed.
+            if evaluation_tracker.local_save_failed:
+                raise SystemExit(
+                    f"Could not save all requested evaluation outputs to {evaluation_tracker.output_path}"
+                )

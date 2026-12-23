@@ -309,6 +309,7 @@ class TestRunCommand:
         mock_cfg_instance.log_samples = False
         mock_cfg_instance.process_tasks.return_value = MagicMock()
         mock_config.from_cli.return_value = mock_cfg_instance
+        mock_tracker.return_value.local_save_failed = False
 
         # Mock evaluation results
         mock_simple_evaluate.return_value = {
@@ -332,6 +333,50 @@ class TestRunCommand:
         mock_config.from_cli.assert_called_once()
         mock_simple_evaluate.assert_called_once()
         mock_make_table.assert_called_once()
+
+    @pytest.mark.parametrize("failure", ["aggregate", "samples", None])
+    def test_run_command_local_output(self, tmp_path, monkeypatch, capsys, failure):
+        """Report a failed output after printing results and saving the other file."""
+        parser = argparse.ArgumentParser()
+        run_cmd = Run.create(parser.add_subparsers())
+        output = tmp_path / "run.json"
+        args = parser.parse_args(
+            ["run", "--tasks", "fixture", "--output_path", str(output), "--log_samples"]
+        )
+        monkeypatch.delenv("HF_TOKEN", raising=False)
+        results = {
+            "config": {"batch_sizes": []},
+            "configs": {"fixture": {}},
+            "samples": {"fixture": []},
+        }
+        if failure == "aggregate":
+            monkeypatch.setattr(
+                "pathlib.Path.write_text", MagicMock(side_effect=OSError("disk full"))
+            )
+        elif failure == "samples":
+            monkeypatch.setattr(
+                "lm_eval.loggers.evaluation_tracker.open",
+                MagicMock(side_effect=OSError("disk full")),
+                raising=False,
+            )
+
+        with (
+            patch("lm_eval.config.evaluate_config.EvaluatorConfig.process_tasks"),
+            patch("lm_eval.simple_evaluate", return_value=results),
+            patch("lm_eval.utils.make_table", return_value="results table"),
+        ):
+            if failure:
+                with pytest.raises(SystemExit) as exc:
+                    run_cmd._execute(args)
+                assert str(output) in str(exc.value)
+            else:
+                run_cmd._execute(args)
+
+        assert "results table" in capsys.readouterr().out
+        assert bool(list(tmp_path.glob("run_*.json"))) == (failure != "aggregate")
+        assert bool(list(tmp_path.glob("samples_fixture_*.jsonl"))) == (
+            failure != "samples"
+        )
 
 
 class TestValidateCommand:
