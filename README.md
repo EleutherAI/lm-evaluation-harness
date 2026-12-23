@@ -823,6 +823,29 @@ lm_eval \
 
 In the stdout, you will find the link to the W&B run page as well as link to the generated report. You can find an example of this workflow in [examples/visualize-wandb.ipynb](examples/visualize-wandb.ipynb), and an example of how to integrate it beyond the CLI.
 
+### SwanLab
+
+With the [SwanLab](https://github.com/SwanHubX/SwanLab) integration, evaluation results are logged to the SwanLab platform so you can track metrics across runs.
+
+First you'll need to install the lm_eval[swanlab] package extra. Do `pip install lm_eval[swanlab]`.
+
+Run eval harness as usual with a `swanlab_args` flag. Use this flag to provide arguments for initializing a swanlab run ([swanlab.init](https://docs.swanlab.cn/api/api-init.html)) as space separated string arguments.
+
+```bash
+lm_eval \
+    --model hf \
+    --model_args pretrained=microsoft/phi-2,trust_remote_code=True \
+    --tasks hellaswag,mmlu_abstract_algebra \
+    --device cuda:0 \
+    --batch_size 8 \
+    --output_path output/phi-2 \
+    --limit 10 \
+    --swanlab_args project=lm-eval-harness \
+    --log_samples
+```
+
+In the stdout, you will find the link to the SwanLab run page.
+
 ## Contributing
 
 Check out our [open issues](https://github.com/EleutherAI/lm-evaluation-harness/issues) and feel free to submit pull requests!
@@ -905,6 +928,7 @@ These extras install dependencies required for specific evaluation tasks:
 | dev           | Linting & contributions        |
 | hf_transfer   | Speed up HF downloads          |
 | sentencepiece | Sentencepiece tokenizer        |
+| swanlab       | SwanLab logging                |
 | unitxt        | Unitxt tasks                   |
 | wandb         | Weights & Biases logging       |
 | zeno          | Zeno result visualization      |
