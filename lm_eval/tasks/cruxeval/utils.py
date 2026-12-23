@@ -259,6 +259,15 @@ def pass_at_k(
     if isinstance(k, int):
         k = [k]
 
+    # The estimator's n - c < k shortcut would give full credit even for c = 0 if n < k.
+    for pred_list in predictions:
+        for kv in k:
+            if not 1 <= kv <= len(pred_list):
+                raise ValueError(
+                    f"Cannot compute pass@{kv} with {len(pred_list)} predictions. "
+                    "Choose a positive k no larger than the number of samples per problem."
+                )
+
     # Execute all predictions and collect results
     all_results = []
     for pred_list in predictions:
