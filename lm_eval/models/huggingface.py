@@ -1072,6 +1072,9 @@ class HFLM(TemplateLM):
         # encode a batch of strings. converts to tensors and pads automatically, unlike tok_encode.
         old_padding_side = self.tokenizer.padding_side
         self.tokenizer.padding_side = padding_side
+        # tokenizers truncate from the right by default, which would cut off the end of the prompt
+        old_truncation_side = self.tokenizer.truncation_side
+        self.tokenizer.truncation_side = "left"
 
         add_special_tokens = {}
         if self.backend == "causal":
@@ -1102,6 +1105,7 @@ class HFLM(TemplateLM):
                 :, -left_truncate_len:
             ]
         self.tokenizer.padding_side = old_padding_side
+        self.tokenizer.truncation_side = old_truncation_side
 
         return encoding["input_ids"], encoding["attention_mask"]
 
