@@ -581,6 +581,57 @@ def _bootstrap_internal_no_mp(
     return res
 
 
+class _score_from_segment_stats:
+    """
+    `f(xs)` for a sacrebleu aggregation, computed from per-segment statistics
+    that were extracted once instead of from the raw strings.
+    """
+
+    def __init__(self, name: str, metric) -> None:
+        self.__name__ = name
+        self.metric = metric
+
+    def __call__(self, stats: Sequence[list]) -> float:
+        return self.metric._aggregate_and_compute(stats).score
+
+
+def _segment_stats(
+    f: Callable[[Sequence[T]], float], xs: Sequence[T]
+) -> tuple[_score_from_segment_stats, list] | None:
+    """
+    For bleu, chrf, chrf++ and ter, return a scorer and one row of statistics
+    per item, so bootstrap resamples don't re-tokenize every segment.
+
+    Returns None for other aggregations, or when the items could be formatted
+    differently from one resample to the next (mixed types or reference counts).
+    """
+    if f not in (bleu, chrf, chrfpp, ter):
+        return None
+
+    from sacrebleu.metrics import BLEU, CHRF, TER
+
+    if f is bleu:
+        metric = BLEU()
+    elif f is ter:
+        metric = TER()
+    else:
+        metric = CHRF(word_order=2 if f is chrfpp else 0)
+
+    # private sacrebleu 2.x API; older releases keep the string path
+    if not hasattr(metric, "_extract_corpus_statistics"):
+        return None
+
+    refs, preds = list(zip(*xs, strict=False))[:2]
+    for column in (refs, preds):
+        shapes = {len(v) if is_non_str_iterable(v) else None for v in column}
+        if len(shapes) != 1 or 0 in shapes:
+            return None
+
+    refs, preds = _sacreformat(refs, preds)
+    stats = metric._extract_corpus_statistics(preds, refs)
+    return _score_from_segment_stats(f.__name__, metric), stats
+
+
 def bootstrap_stderr(
     f: Callable[[Sequence[T]], float], xs: Sequence[T], iters: int
 ) -> float:
@@ -590,6 +641,10 @@ def bootstrap_stderr(
 
     Executes in parallel unless the env-var `DISABLE_MULTIPROC` is set;
     """
+    precomputed = _segment_stats(f, xs)
+    if precomputed is not None:
+        f, xs = precomputed
+
     if not os.getenv("DISABLE_MULTIPROC"):
         import multiprocessing as mp
 
