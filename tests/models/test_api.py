@@ -146,6 +146,26 @@ def test_model_call_passes_configured_timeout():
         assert mock_post.call_args.kwargs["timeout"] == 17
 
 
+@pytest.mark.parametrize("gen_key", ["max_tokens", "max_gen_toks"])
+def test_generate_until_truncates_context_using_request_max_tokens(api, gen_key):
+    # The context is left-truncated so that context + generation fits max_length.
+    # The generation budget must be the one that is actually sent to the API.
+    api.tokenized_requests = True
+    api.max_length = 1000
+    api.tok_encode = lambda strings, **kwargs: [list(range(900)) for _ in strings]
+    requests = [Instance("generate_until", {}, ("ctx", {gen_key: 600}), 0)]
+
+    with patch("requests.post") as mock_post:
+        mock_post.return_value.json.return_value = {
+            "choices": [{"index": 0, "text": "done"}]
+        }
+        api.generate_until(requests)
+
+    payload = mock_post.call_args.kwargs["json"]
+    assert payload["max_tokens"] == 600
+    assert len(payload["prompt"][0]) + payload["max_tokens"] <= api.max_length
+
+
 @pytest.mark.parametrize(
     "api_tokenized", [False, True], indirect=True, ids=["off", "on"]
 )
