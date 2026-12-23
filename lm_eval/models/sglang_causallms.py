@@ -213,9 +213,7 @@ class SGLangLM(TemplateLM):
             # - any OOMs will happen right away rather than near the end
             return -len(_requests[0][1]), _requests[0][0]
 
-        # we group requests by their generation_kwargs,
-        # so that we don't try to execute e.g. greedy sampling and temp=0.8 sampling
-        # in the same batch.
+        # SGLang accepts separate sampling parameters for each request in a batch.
         re_ords = Collator(requests, _collate_gen, group_by=None)
         chunks = re_ords.get_batched(
             n=int(self.batch_size) if self.batch_size != "auto" else 0, batch_fn=None
@@ -226,7 +224,6 @@ class SGLangLM(TemplateLM):
             disable=(disable_tqdm or (self.rank != 0)),
             desc="Running generate_until requests",
         )
-        # for each different set of kwargs, we execute all requests, by batch.
         eos = self.tokenizer.decode(self.eot_token_id)
         for chunk in chunks:
             context_and_encoding, all_gen_kwargs = zip(*chunk)
@@ -269,15 +266,17 @@ class SGLangLM(TemplateLM):
                 sampling_params=sampling_params,
             )
 
-            # cache generations
-            for output, context in zip(cont, context):
+            # Use the normalized stops for decoding and the original kwargs for caching.
+            for output, prompt, gen_kwargs, params in zip(
+                cont, context, all_gen_kwargs, sampling_params, strict=True
+            ):
                 generated_text = output.get("text", "")
                 generated_text = postprocess_generated_text(
-                    generated_text, until, self.think_end_token
+                    generated_text, params["stop"], self.think_end_token
                 )
                 res.append(generated_text)
                 self.cache_hook.add_partial(
-                    "generate_until", (context, gen_kwargs), generated_text
+                    "generate_until", (prompt, gen_kwargs), generated_text
                 )
                 pbar.update(1)
 
