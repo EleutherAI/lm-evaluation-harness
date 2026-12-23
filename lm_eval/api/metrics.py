@@ -8,7 +8,7 @@ import sys
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from functools import lru_cache
-from typing import List, Optional, TypeVar
+from typing import TypeVar
 
 import numpy as np
 import sacrebleu
