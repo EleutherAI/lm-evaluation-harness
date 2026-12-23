@@ -386,6 +386,13 @@ class TestMetricRegistry:
         assert "acc" in metric_registry
         assert "mean" in aggregation_registry
 
+    def test_acc_all_registry_points_to_aggregate_metric(self):
+        from lm_eval.api.metrics import _acc_all_question_scores, acc_all
+
+        registered_metric = get_metric("acc_all")
+        assert registered_metric is acc_all
+        assert registered_metric is not _acc_all_question_scores
+
     @pytest.mark.parametrize(
         "metric_name,expected", sorted(EXPECTED_METRIC_DIRECTIONS.items())
     )
