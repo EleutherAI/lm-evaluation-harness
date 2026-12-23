@@ -766,7 +766,8 @@ class TemplateAPI(TemplateLM):
                 contexts, all_gen_kwargs, encodings_list = zip(*chunk, strict=False)
                 if self.tokenized_requests:
                     max_gen_toks = all_gen_kwargs[0].get(
-                        "max_gen_toks", self._max_gen_toks
+                        "max_tokens",
+                        all_gen_kwargs[0].get("max_gen_toks", self._max_gen_toks),
                     )
                     max_context_len = self.max_length - max_gen_toks
 
@@ -821,7 +822,8 @@ class TemplateAPI(TemplateLM):
                 contexts, all_gen_kwargs, encodings_list = zip(*chunk, strict=False)
                 if self.tokenized_requests:
                     max_gen_toks = all_gen_kwargs[0].get(
-                        "max_gen_toks", self._max_gen_toks
+                        "max_tokens",
+                        all_gen_kwargs[0].get("max_gen_toks", self._max_gen_toks),
                     )
                     max_context_len = self.max_length - max_gen_toks
 
