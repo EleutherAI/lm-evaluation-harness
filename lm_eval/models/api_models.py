@@ -585,6 +585,11 @@ class TemplateAPI(TemplateLM):
                 cache_keys.append(cache_key)
         return inputs, ctxlens, cache_keys
 
+    def _async_request_session(self):
+        """Create the transport used by concurrent HTTP requests."""
+        conn = TCPConnector(limit=self._concurrent, ssl=self.verify_certificate)
+        return ClientSession(connector=conn, timeout=ClientTimeout(total=self.timeout))
+
     async def get_batched_requests(
         self,
         requests: list,
@@ -595,11 +600,8 @@ class TemplateAPI(TemplateLM):
         **kwargs,
     ) -> list[list[str]] | list[list[tuple[float, bool]]]:
         ctxlens = ctxlens or [None] * len(requests)
-        conn = TCPConnector(limit=self._concurrent, ssl=self.verify_certificate)
         sem = asyncio.Semaphore(self._concurrent)
-        async with ClientSession(
-            connector=conn, timeout=ClientTimeout(total=self.timeout)
-        ) as session:
+        async with self._async_request_session() as session:
             retry_: Callable[..., Awaitable[Any]] = retry(
                 stop=stop_after_attempt(self.max_retries),
                 wait=wait_exponential(multiplier=0.5, min=1, max=10),
