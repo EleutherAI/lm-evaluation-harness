@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 from lm_eval.api.registry import register_model
@@ -98,6 +99,11 @@ class LiteLLMChatCompletion(LocalChatCompletion):
                 "LiteLLM completion failed for model %s: %s", self.model, e
             )
             raise
+
+    def _async_request_session(self):
+        # LiteLLM owns the transport for acompletion; the inherited aiohttp
+        # connector can fail before the SDK is even called (e.g. Windows DNS).
+        return nullcontext()
 
     async def amodel_call(
         self,
