@@ -735,7 +735,7 @@ class TestEvaluatorConfigFromCLI:
 
         config_path = tmp_path / "eval.yaml"
         config_path.write_text(
-            "tasks: [hellaswag]\n" 'swanlab_args: "project=lm-eval,name=test-run"\n'
+            'tasks: [hellaswag]\nswanlab_args: "project=lm-eval,name=test-run"\n'
         )
 
         cfg = EvaluatorConfig.from_cli(Namespace(config=str(config_path)))
