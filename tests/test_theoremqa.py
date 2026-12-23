@@ -44,6 +44,13 @@ def test_extract_answer(completion, expected):
         ("10/3", "3.33", "float", True),
         ("$42", "42", "integer", True),
         ("5%", "5", "integer", True),
+        # a leading-dot decimal is one literal, not its numeric suffix
+        (r"\boxed{.5}", "0.5", "float", True),
+        (r"\boxed{.5}", "5", "float", False),
+        (r"\boxed{-.5}", "-0.5", "float", True),
+        (r"\boxed{-.5}", "5", "float", False),
+        (r"\boxed{..5}", "5", "float", False),
+        (r"\boxed{1.2.3}", "3", "float", False),
         # bool accepts yes/no phrasing, and refuses an answer claiming both
         ("True", "True", "bool", True),
         ("Yes, such a graph exists", "True", "bool", True),

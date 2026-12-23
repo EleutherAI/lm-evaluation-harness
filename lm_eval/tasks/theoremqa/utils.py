@@ -31,7 +31,9 @@ BOOL_TRUE = ("true", "yes")
 BOOL_FALSE = ("false", "no")
 OPTIONS = ("(a)", "(b)", "(c)", "(d)", "(e)", "(f)")
 ANSWER_TRIGGER = "the answer is"
-NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
+# Takes the whole run of digits and dots, so `.5` is not read as `5` and a
+# malformed literal such as `..5` fails to parse instead of matching a suffix.
+NUMBER_RE = re.compile(r"-?[\d.]*\d(?:[eE][-+]?\d+)?")
 FRACTION_RE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*/\s*(-?\d+(?:\.\d+)?)$")
 REL_TOLERANCE = 0.04
 
@@ -73,7 +75,12 @@ def _to_number(text: str | float) -> float | None:
     except ValueError:
         pass
     numbers = NUMBER_RE.findall(candidate)
-    return float(numbers[-1]) if len(numbers) == 1 else None
+    if len(numbers) != 1:
+        return None
+    try:
+        return float(numbers[0])
+    except ValueError:
+        return None
 
 
 def _to_number_list(text: str) -> list[float] | None:
