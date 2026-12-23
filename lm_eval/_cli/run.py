@@ -301,6 +301,14 @@ class Run(SubCommand):
             help="Trackio init arguments key=val key2=val2 (e.g. project=my-evals)",
         )
         logging_group.add_argument(
+            "--swanlab_args",
+            default=None,
+            nargs="+",
+            action=MergeDictAction,
+            metavar="<args>",
+            help="SwanLab init arguments key=val key2=val2 (e.g. project=my-evals)",
+        )
+        logging_group.add_argument(
             "--hf_hub_log_args",
             default=None,
             nargs="+",
@@ -380,7 +388,12 @@ class Run(SubCommand):
             import_plugins(cfg.plugins)
 
         from lm_eval import simple_evaluate
-        from lm_eval.loggers import EvaluationTracker, TrackioLogger, WandbLogger
+        from lm_eval.loggers import (
+            EvaluationTracker,
+            SwanlabLogger,
+            TrackioLogger,
+            WandbLogger,
+        )
         from lm_eval.utils import handle_non_serializable, make_table
 
         # Set up logging
@@ -388,6 +401,8 @@ class Run(SubCommand):
             wandb_logger = WandbLogger(cfg.wandb_args, cfg.wandb_config_args)
         if cfg.trackio_args:
             trackio_logger = TrackioLogger(cfg.trackio_args)
+        if cfg.swanlab_args:
+            swanlab_logger = SwanlabLogger(cfg.swanlab_args)
 
         # Set up evaluation tracker
         if cfg.output_path:
@@ -483,6 +498,16 @@ class Run(SubCommand):
                 except Exception as e:  # noqa: BLE001
                     eval_logger.info("Logging to Trackio failed: %s", e)
 
+            # SwanLab logging
+            if cfg.swanlab_args:
+                try:
+                    swanlab_logger.post_init(results)
+                    swanlab_logger.log_eval_result()
+                    if cfg.log_samples:
+                        swanlab_logger.log_eval_samples(samples)
+                except Exception as e:  # noqa: BLE001
+                    eval_logger.info("Logging to SwanLab failed: %s", e)
+
             # Save results
             evaluation_tracker.save_results_aggregated(
                 results=results, samples=samples if cfg.log_samples else None
@@ -516,3 +541,6 @@ class Run(SubCommand):
 
             if cfg.trackio_args:
                 trackio_logger.finish()
+
+            if cfg.swanlab_args:
+                swanlab_logger.finish()

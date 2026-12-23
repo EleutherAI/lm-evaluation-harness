@@ -26,6 +26,7 @@ DICT_KEYS = [
     "model_args",
     "gen_kwargs",
     "trackio_args",
+    "swanlab_args",
 ]
 # Seeds for random, numpy, torch and fewshot sampling, in that order.
 DEFAULT_SEED = [0, 1234, 1234, 1234]
@@ -183,6 +184,9 @@ class EvaluatorConfig:
     )
     trackio_args: dict = field(
         default_factory=dict, metadata={"help": "Arguments for trackio logging"}
+    )
+    swanlab_args: dict = field(
+        default_factory=dict, metadata={"help": "Arguments for swanlab.init"}
     )
 
     # Reproducibility
