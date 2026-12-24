@@ -73,3 +73,7 @@ If other tasks on this dataset are already supported:
 * [x] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [x] Have you noted which, if any, published evaluation setups are matched by this variant?
   * [x] Checked for equivalence with v0.3.0 LM Evaluation Harness
+
+### Changelog
+
+* `afrimgsm_cot_*_prompt_2`, `afrimgsm_cot_*_prompt_3` v3.0 (2026-12-24, PR #5020): `doc_to_text` is now double-quoted, so the prompt contains real line breaks instead of literal `\n` characters. In prompt 2, `\Step-by-Step Answer:` is now `Step-by-Step Answer:` on its own line. This covers the `afrimgsm_cot_translate_*` tasks too. Scores are not comparable with v2.0.
