@@ -31,13 +31,13 @@ class TakeKFilter(Filter):
         super().__init__(**kwargs)
 
     def apply(self, resps, docs):
-        # need resp to be subscriptable to check below
-        resps = list(resps)
-        # check we have at least k responses per doc, else we can't take the first k
-        assert len(resps[0]) >= self.k, (
-            f"Need at least {self.k} responses per doc to take first {self.k}, but got {len(resps[0])} only! Please increase TaskConfig.repeats ."
-        )
-        return map(lambda r: r[: self.k], resps)
+        for index, responses in enumerate(resps):
+            if len(responses) < self.k:
+                raise ValueError(
+                    f"Need at least {self.k} responses per doc, but got "
+                    f"{len(responses)} for document {index}. Please increase TaskConfig.repeats."
+                )
+            yield responses[: self.k]
 
 
 @register_filter("majority_vote")
