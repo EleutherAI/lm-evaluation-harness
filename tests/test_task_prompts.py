@@ -19,6 +19,16 @@ TASKS_DIR = Path(__file__).parents[1] / "lm_eval" / "tasks"
         ("jsonschema_bench/jsonschema_bench_easy.yaml", {"json_schema": "{}"}),
         ("jsonschema_bench/jsonschema_bench_medium.yaml", {"json_schema": "{}"}),
         ("jsonschema_bench/jsonschema_bench_hard.yaml", {"json_schema": "{}"}),
+        ("afrimgsm/direct_cot/prompt_2/afrimgsm_cot_swa.yaml", {"question": "Q?"}),
+        ("afrimgsm/direct_cot/prompt_3/afrimgsm_cot_swa.yaml", {"question": "Q?"}),
+        (
+            "afrimgsm/translate_cot/prompt_2/afrimgsm_cot_translate_swa.yaml",
+            {"question": "Q?"},
+        ),
+        (
+            "afrimgsm/translate_cot/prompt_3/afrimgsm_cot_translate_swa.yaml",
+            {"question": "Q?"},
+        ),
     ],
 )
 def test_doc_to_text_renders_real_newlines(config_path, doc):
