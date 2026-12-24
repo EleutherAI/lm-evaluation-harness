@@ -8,8 +8,9 @@ from the canonical jfinqa package (https://github.com/ajtgjmdjp/jfinqa).
 It is duplicated here so the lm-eval task remains self-contained.
 When updating scoring logic, keep both copies in sync.
 
-Since v0.4.0 two things here differ from that package: the prompt states the
-table's unit, and _numerical_match compares units (see _parse_quantity).
+Since v0.4.0 three things here differ from that package: the prompt states the
+table's unit, _numerical_match compares units (see _parse_quantity), and minus
+signs are put in one form before that (see _normalize_sign).
 """
 
 from __future__ import annotations
@@ -68,6 +69,7 @@ def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]
     predicted = _extract_answer(predicted)
 
     em = 1.0 if _normalize(predicted) == _normalize(gold) else 0.0
+    predicted, gold = _normalize_sign(predicted), _normalize_sign(gold)
     # An amount without a unit is in the unit of the table
     scale = doc.get("scale", "")
     if _parse_quantity(gold) is None and _parse_quantity(gold + scale):
@@ -97,6 +99,12 @@ def _normalize(text: str) -> str:
     elif s.endswith("した"):
         s = s.removesuffix("した")
     return s.lower().strip()
+
+
+def _normalize_sign(text: str) -> str:
+    """Write minus signs as "-", with no space between a leading sign and its number."""
+    s = text.strip().replace("\u2212", "-")
+    return re.sub(r"^[-\uff0d△▲]\s*(?=\d)", "-", s)
 
 
 _UNIT_SUFFIXES = (

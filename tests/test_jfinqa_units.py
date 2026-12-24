@@ -73,3 +73,26 @@ def test_amounts_compare_units(gold, reply, expected):
 )
 def test_other_answers_compare_units(gold, reply, expected):
     assert _score(gold, reply) == expected
+
+
+@pytest.mark.parametrize(
+    "sign", ["-", "- ", "\u2212", "\u2212 ", "\uff0d", "\uff0d ", "△", "△ ", "▲ "]
+)
+@pytest.mark.parametrize(
+    "gold, amount, expected",
+    [
+        ("-3.6%", "3.6%", 1.0),
+        ("-3.6%", "360bps", 1.0),
+        ("-3.6%", "3.6百万円", 0.0),
+        ("3.6%", "3.6%", 0.0),
+        ("3.6%", "360bps", 0.0),
+        ("-3,234", "32億3,400万円", 1.0),
+    ],
+)
+def test_minus_signs_are_read_the_same(sign, gold, amount, expected):
+    assert _score(gold, sign + amount) == expected
+
+
+def test_minus_sign_after_text():
+    assert _score("-3.6%", "約\u2212360bps") == 1.0
+    assert _score("3.6%", "約\u2212360bps") == 0.0
