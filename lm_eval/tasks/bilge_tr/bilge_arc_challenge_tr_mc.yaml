@@ -1,0 +1,23 @@
+tag:
+  - multiple_choice
+task: bilge_arc_challenge_tr_mc
+dataset_path: BILGEM-AI/ARC-Challenge-TR
+dataset_name: default
+output_type: multiple_choice
+training_split: null
+validation_split: null
+test_split: test
+process_docs: !function utils.process_arc_challenge_tr_mc
+doc_to_text: "{{prompt}}"
+doc_to_target: gold
+doc_to_choice: choices
+should_decontaminate: false
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_norm
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
