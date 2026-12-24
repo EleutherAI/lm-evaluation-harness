@@ -74,13 +74,12 @@ Some phenomena originate from the original BLiMP benchmark, while others are ada
 ### Original BLiMP
 
 - DP agreement
-  - `blimp_it_original_agreement_and_inflection_dp`
+  - `blimp_it_agreement_and_inflection_dp`
 
 ### COnVERSA
 
 - Determiner–noun agreement
   - `conversa_a_agreement_dp`
-  - `conversa_a_agreement_in_dp`
 
 - Subject–verb agreement
   - `conversa_a_agreement_subject_verb_trans`
@@ -98,37 +97,24 @@ Some phenomena originate from the original BLiMP benchmark, while others are ada
 - Past participle agreement
   - `conversa_a_agreement_past_participle_pre_v_cl`
   - `conversa_a_agreement_past_participle_unacc`
-  - `conversa_a_past_participle_pre_v_cl`
-  - `conversa_a_past_participle_unacc`
 
 - Psych verbs
   - `conversa_a_agreement_psych_verbs_piacere`
   - `conversa_a_agreement_psych_verbs_preoccupare`
-  - `conversa_a_psych_verbs_piacere`
-  - `conversa_a_psych_verbs_preoccupare`
 
 ---
 
 ## Verbal Class & Argument Structure
 
 - Theta-role assignment
-  - `conversa_b_theta_roles`
   - `conversa_b_argument_structure_theta_roles`
-  - `conversa_b_argument_structure_b_theta_roles`
 
 - Auxiliary selection
-  - `conversa_b_auxiliary_selection_transitives`
-  - `conversa_b_auxiliary_selection_unaccusatives`
-  - `conversa_b_auxiliary_selection_unergatives`
-  - `conversa_b_auxiliary_selection_ditransitives`
-  - `conversa_b_auxiliary_selection_passive_active_diathesis`
-
-- Argument structure variants
-  - `conversa_b_argument_structure_b_auxiliary_selection_transitives`
-  - `conversa_b_argument_structure_b_auxiliary_selection_unaccusatives`
-  - `conversa_b_argument_structure_b_auxiliary_selection_unergatives`
-  - `conversa_b_argument_structure_b_auxiliary_selection_ditransitives`
-  - `conversa_b_argument_structure_b_auxiliary_selection_passive_active_diathesis`
+  - `conversa_b_argument_structure_auxiliary_selection_transitives`
+  - `conversa_b_argument_structure_auxiliary_selection_unaccusatives`
+  - `conversa_b_argument_structure_auxiliary_selection_unergatives`
+  - `conversa_b_argument_structure_auxiliary_selection_ditransitives`
+  - `conversa_b_argument_structure_auxiliary_selection_passive_active_diathesis`
 
 ---
 
@@ -136,26 +122,16 @@ Some phenomena originate from the original BLiMP benchmark, while others are ada
 
 ### Personal pronouns
 
-- `conversa_c_1_2_person_in_answers`
-- `conversa_c_1_2_person_in_elicited_declaratives`
 - `conversa_c_pronouns_1_2_person_answers`
 - `conversa_c_pronouns_1_2_person_elicited_declaratives`
 
 ### Clitics
-
-- `conversa_c_clitics_answering_with_acc_cl`
-- `conversa_c_clitics_coordinating_with_acc_cl`
-- `conversa_c_clitics_coordinating_with_dat_cl`
 
 - `conversa_c_pronouns_clitics_answering_with_acc_cl`
 - `conversa_c_pronouns_clitics_coordinating_with_acc_cl`
 - `conversa_c_pronouns_clitics_coordinating_with_dat_cl`
 
 ### Reflexives
-
-- `conversa_c_reflexives_other`
-- `conversa_c_reflexives_psych_verbs`
-- `conversa_c_reflexives_unacc`
 
 - `conversa_c_pronouns_reflexives_other`
 - `conversa_c_pronouns_reflexives_psych_verbs`
@@ -182,7 +158,7 @@ Configurations include
 - `conversa_d_questions_answering_questions_with_rc_obj`
 - `conversa_d_questions_question_formation_subject_position`
 
-all exposed under the `conversa_d_questions_*` naming scheme.
+all exposed under the `conversa_d_questions_*` naming scheme. In lm-eval they run as part of the `blimp_it_non_local_dependencies` group.
 
 ---
 
