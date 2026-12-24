@@ -1,0 +1,6 @@
+# For the NER prompts that ask for '%' instead of ',' between entities
+include: _ner_template_yaml
+doc_to_target: !function utils.ner_doc_to_target_percent
+process_results: !function utils.ner_process_results_percent
+metadata:
+  version: 2

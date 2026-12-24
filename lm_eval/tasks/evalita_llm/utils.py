@@ -155,6 +155,7 @@ def ls_process_results(doc, results):
 
 NO_ENT_STRING = "&&NOENT&&"
 NER_ENTITY_SEPARATOR = ","
+NER_ENTITY_SEPARATOR_PERCENT = "%"
 NER_TYPE_SEPARATOR = "$"
 NER_MAPPING_V2 = {"PER": 0, "LOC": 1, "ORG": 2, NO_ENT_STRING: 3, "O": 4}
 NER_MAPPING = {"PER": 0, "LOC": 1, "ORG": 2, "O": 3}
@@ -176,7 +177,7 @@ def _ner_gold_to_target_v2(x: list) -> list:
     return res
 
 
-def ner_doc_to_target(doc):
+def ner_doc_to_target(doc, separator=NER_ENTITY_SEPARATOR):
     ents = doc["entities"]
     targ_str = ""
     # Entità$Tipo%Entità$Tipo.
@@ -184,13 +185,21 @@ def ner_doc_to_target(doc):
         return NO_ENT_STRING
     else:
         for e in ents:
-            targ_str += (
-                e["entity_text"] + NER_TYPE_SEPARATOR + e["type"] + NER_ENTITY_SEPARATOR
-            )
+            targ_str += e["entity_text"] + NER_TYPE_SEPARATOR + e["type"] + separator
     return targ_str[:-1]
 
 
-def ner_process_results(doc, results):
+def ner_doc_to_target_percent(doc):
+    """ner_doc_to_target for the prompts that ask for '%' between entities"""
+    return ner_doc_to_target(doc, separator=NER_ENTITY_SEPARATOR_PERCENT)
+
+
+def ner_process_results_percent(doc, results):
+    """ner_process_results for the prompts that ask for '%' between entities"""
+    return ner_process_results(doc, results, separator=NER_ENTITY_SEPARATOR_PERCENT)
+
+
+def ner_process_results(doc, results, separator=NER_ENTITY_SEPARATOR):
     """
     Process the results of the Named Entity Recognition task
     """
@@ -198,7 +207,7 @@ def ner_process_results(doc, results):
     # [{"entity_text": "string", "type": "string"}]
     gold = doc["entities"]
     raw_results = results[0]
-    results = _ner_process_raw_output(raw_results)
+    results = _ner_process_raw_output(raw_results, separator)
 
     gold_labels = _ner_gold_to_target(gold)
     res_labels = [0] * len(gold_labels)
@@ -310,12 +319,14 @@ def ner_process_results_v2(doc, results):
     return {"f1": (res_labels, gold_labels)}
 
 
-def _ner_process_raw_output(llm_result: str) -> list[tuple]:
+def _ner_process_raw_output(
+    llm_result: str, separator: str = NER_ENTITY_SEPARATOR
+) -> list[tuple]:
     if NO_ENT_STRING in llm_result:
         return []
     if llm_result == "":
         return ["WRONG"]
-    tmp_results = llm_result.split(NER_ENTITY_SEPARATOR)
+    tmp_results = llm_result.split(separator)
     results = []
     for res in tmp_results:
         r = res.strip()

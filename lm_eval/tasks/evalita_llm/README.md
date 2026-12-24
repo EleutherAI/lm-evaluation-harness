@@ -52,6 +52,7 @@ lm_eval --model hf --model_args pretrained=meta-llama/Llama-2-7b-hf --tasks eval
 ### Changelog
 
 - **v0.1**: Renamed `evalita-mp_sum_fp` small variant group to `evalita-mp_sum_fp_small` to resolve duplicate group name conflict with the full variant.
+- **v0.2**: The `evalita-mp_ner-v2` tasks now separate entities with `%`, as their prompts ask, in both the few-shot targets and the scoring. They used `,` before.
 
 ### Checklist
 
