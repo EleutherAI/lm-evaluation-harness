@@ -181,6 +181,26 @@ def tasks_for_model(model: str, data_path: str):
     return list(config[0].keys())
 
 
+def _choice_requests(sample):
+    args = sample["arguments"]
+    requests = [args[f"gen_args_{i}"] for i in range(len(args))]
+    if "acc_mutual_info" in sample:
+        # ConfigurableTask appends one unconditional request per choice for this metric.
+        n = len(requests) // 2
+        if len(requests) == 2 * n and all(r["arg_0"] == "" for r in requests[n:]):
+            return requests[:n]
+    return requests
+
+
+def _format_choices(sample):
+    requests = _choice_requests(sample)
+    prompt = requests[0]["arg_0"]
+    if all(r["arg_0"] == prompt for r in requests):
+        return prompt + "\n\n" + "\n".join(f"- {r['arg_1']}" for r in requests)
+    # Multiple-input tasks score a different context for each choice.
+    return "\n".join(f"- {r['arg_0']}{r['arg_1']}" for r in requests)
+
+
 def generate_dataset(
     data,
     config,
@@ -206,12 +226,7 @@ def generate_dataset(
         instance = [x["arguments"]["gen_args_0"]["arg_0"] for x in data]
         labels = [x["arguments"]["gen_args_0"]["arg_1"] for x in data]
     elif config["output_type"] == "multiple_choice":
-        instance = [
-            x["arguments"]["gen_args_0"]["arg_0"]
-            + "\n\n"
-            + "\n".join(f"- {request['arg_1']}" for request in x["arguments"].values())
-            for x in data
-        ]
+        instance = [_format_choices(x) for x in data]
     elif (
         config["output_type"] == "loglikelihood_rolling"
         or config["output_type"] == "generate_until"
@@ -257,10 +272,9 @@ def generate_system_df(data, config):
             for x in data
         ]
     elif config["output_type"] == "multiple_choice":
-        system_dict["output"] = [
-            ", ".join([str(y[0]) for y in x["filtered_resps"]]) for x in data
-        ]
-        system_dict["num_answers"] = [len(x["filtered_resps"]) for x in data]
+        scores = [x["filtered_resps"][: len(_choice_requests(x))] for x in data]
+        system_dict["output"] = [", ".join(str(y[0]) for y in row) for row in scores]
+        system_dict["num_answers"] = [len(row) for row in scores]
     elif config["output_type"] == "loglikelihood_rolling":
         system_dict["output"] = [str(x["filtered_resps"][0]) for x in data]
     elif config["output_type"] == "generate_until":
