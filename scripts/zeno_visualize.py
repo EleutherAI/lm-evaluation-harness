@@ -6,7 +6,6 @@ import re
 from pathlib import Path
 
 import pandas as pd
-from zeno_client import ZenoClient, ZenoMetric
 
 from lm_eval.utils import (
     get_latest_filename,
@@ -56,6 +55,8 @@ def main():
 
     This scripts expects your results to live in a data folder where subfolders contain results of individual models.
     """
+    from zeno_client import ZenoClient, ZenoMetric
+
     args = parse_args()
 
     client = ZenoClient(os.environ["ZENO_API_KEY"])
@@ -208,7 +209,7 @@ def generate_dataset(
         instance = [
             x["arguments"]["gen_args_0"]["arg_0"]
             + "\n\n"
-            + "\n".join([f"- {y[1]}" for y in x["arguments"]])
+            + "\n".join(f"- {request['arg_1']}" for request in x["arguments"].values())
             for x in data
         ]
     elif (
