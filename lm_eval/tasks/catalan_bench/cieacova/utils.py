@@ -106,6 +106,27 @@ def _format_option_lines(options):
     return "\n".join(f"- {opt}" for opt in options)
 
 
+def _normalize_option(text):
+    return " ".join(text.split()).rstrip(". ").casefold()
+
+
+def _find_correct_indices(options, answers):
+    """Return the options that `answers` refer to, or [] if there are none.
+
+    Some answers differ from their option only in case, whitespace or a trailing
+    full stop. Exact matches win, since options can differ in just those details.
+    """
+    normalized = [_normalize_option(option) for option in options]
+    indices = []
+    for answer in answers:
+        key = _normalize_option(answer)
+        if answer in options:
+            indices.append(options.index(answer))
+        elif normalized.count(key) == 1:
+            indices.append(normalized.index(key))
+    return indices
+
+
 def _build_choice_fewshot_map():
     train = load_cieacova_dataset(dataset_name=CHOICE_CONFIG, split="train")
     mapping = {}
@@ -161,12 +182,6 @@ def process_docs(dataset):
         options = _parse_list_like(doc.get("Opciones"))
         answers = _parse_list_like(doc.get("Respuesta"))
 
-        correct_indices = [
-            options.index(answer) for answer in answers if answer in options
-        ]
-        if not correct_indices:
-            correct_indices = [0]
-
         fewshot = fewshot_by_instruction.get(instruction)
         if fewshot:
             option_lines = _format_option_lines(fewshot["Opciones"])
@@ -182,10 +197,13 @@ def process_docs(dataset):
         doc["Instrucción"] = instruction
         doc["parsed_opciones"] = options or [""]
         doc["parsed_opciones_text"] = _format_option_lines(doc["parsed_opciones"])
-        doc["parsed_respuesta"] = correct_indices
+        doc["parsed_respuesta"] = _find_correct_indices(options, answers)
         return doc
 
-    return dataset.map(_process_doc)
+    # Questions whose answer is missing or not among the options can't be scored.
+    return dataset.map(_process_doc).filter(
+        lambda doc: len(doc["parsed_respuesta"]) > 0
+    )
 
 
 def process_results(doc, results):
