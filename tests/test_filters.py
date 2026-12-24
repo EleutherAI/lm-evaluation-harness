@@ -97,3 +97,43 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+def test_duplicate_filter_pipeline_names_are_rejected(tmp_path):
+    from lm_eval.api.task import ConfigurableTask
+
+    data_file = tmp_path / "data.json"
+    data_file.write_text('[{"question": "2+2?", "answer": "4"}]\n')
+
+    config = {
+        "task": "duplicate_filter_names",
+        "dataset_path": "json",
+        "dataset_kwargs": {"data_files": {"test": str(data_file)}},
+        "test_split": "test",
+        "output_type": "generate_until",
+        "doc_to_text": "{{question}}",
+        "doc_to_target": "{{answer}}",
+        "metric_list": [
+            {"metric": "exact_match", "aggregation": "mean", "higher_is_better": True}
+        ],
+        "filter_list": [
+            {"name": "flexible-extract", "filter": [{"function": "take_first"}]},
+            {
+                "name": "flexible-extract",
+                "filter": [{"function": "lowercase"}, {"function": "take_first"}],
+            },
+        ],
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="duplicate_filter_names.*duplicate filter name 'flexible-extract'",
+    ):
+        ConfigurableTask(config=config)
+
+    config["filter_list"][1]["name"] = "lowercase-extract"
+    task = ConfigurableTask(config=config)
+    assert [pipeline.name for pipeline in task._filters] == [
+        "flexible-extract",
+        "lowercase-extract",
+    ]
