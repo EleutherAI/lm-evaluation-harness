@@ -76,3 +76,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [x] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- 2026-Dec-24 group `code2text` v2.0: aggregate `smoothed_bleu_4` by name so the group reports a score. Subtask scores are unchanged.

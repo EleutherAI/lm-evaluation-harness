@@ -8,8 +8,8 @@ task:
   - code2text_ruby
 aggregate_metric_list:
   - aggregation: mean
-    metric: !function bleu.smoothed_bleu_4
+    metric: smoothed_bleu_4
     weight_by_size: true
 metadata:
-  version: 1.0
+  version: 2.0
 # 449326
