@@ -402,7 +402,7 @@ class TRTLLM(TemplateLM):
             context, context_encoding = zip(*context_and_encoding, strict=True)
             context_encoding_truncated = []
             sampling_params = []
-            _cache_gen_kwargs = []
+            stop_sequences = []
             for toks, gen_kwargs in zip(context_encoding, all_gen_kwargs, strict=True):
                 assert isinstance(gen_kwargs, dict), (
                     f"Expected `gen_kwargs` to be of type `dict` but got {type(gen_kwargs)}"
@@ -426,9 +426,7 @@ class TRTLLM(TemplateLM):
                 sampling_params.append(
                     SamplingParams(max_tokens=max_gen_toks, stop=until, **kwargs)
                 )
-                _cache_gen_kwargs.append(
-                    kwargs | {"until": until, "max_gen_toks": max_gen_toks}
-                )
+                stop_sequences.append(until)
 
             # perform batched generation
             cont = self.llm.generate(
@@ -438,15 +436,16 @@ class TRTLLM(TemplateLM):
             )
 
             # cache generations
-            for output, _context, _gen_kwargs in zip(
-                cont, context, _cache_gen_kwargs, strict=True
+            for output, _context, _gen_kwargs, _until in zip(
+                cont, context, all_gen_kwargs, stop_sequences, strict=True
             ):
                 generated_text: str = output.outputs[0].text
                 # use secondary stop seqs to cut off should-have-been-stopped content post-hoc
                 generated_text = postprocess_generated_text(
-                    generated_text, _gen_kwargs.get("until"), self.think_end_token
+                    generated_text, _until, self.think_end_token
                 )
                 res.append(generated_text)
+                # key on the original gen_kwargs: CachingLM looks up by request args
                 self.cache_hook.add_partial(
                     "generate_until", (_context, _gen_kwargs), generated_text
                 )
