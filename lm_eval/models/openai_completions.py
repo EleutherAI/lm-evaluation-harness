@@ -25,7 +25,9 @@ class LocalCompletionsAPI(TemplateAPI):
     ):
         # Auto-detect tokenizer backend
         if tokenizer_backend == "auto":
-            if base_url:
+            if kwargs.get("tokenizer") is not None:
+                tokenizer_backend = "huggingface"
+            elif base_url:
                 from lm_eval.utils import check_remote_tokenizer_support
 
                 if check_remote_tokenizer_support(
