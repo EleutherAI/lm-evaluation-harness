@@ -756,8 +756,16 @@ class ConfigurableTask(Task):
 
         if self.config.filter_list is not None:
             self._filters = []
+            filter_names = set()
             for filter_config in self.config.filter_list:
                 filter_name = filter_config["name"]
+                # Each pipeline writes to instance.filtered_resps[filter_name].
+                if filter_name in filter_names:
+                    raise ValueError(
+                        f"[Task: {self.config.task}] duplicate filter name {filter_name!r}. "
+                        "Each filter pipeline needs a unique name."
+                    )
+                filter_names.add(filter_name)
                 filter_functions = filter_config["filter"]
                 components = []
                 for function in filter_functions:
