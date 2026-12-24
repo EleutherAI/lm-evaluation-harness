@@ -16,17 +16,17 @@ Turkish evaluation suite released by TÜBİTAK BİLGEM ([`BILGEM-AI`](https://hu
 
 > Note: When evaluating models whose `generation_config.json` sets `repetition_penalty != 1.0` (e.g., `BILGEM-AI/Bilge-9B-base` defaults to `1.1`), pass `--gen_kwargs repetition_penalty=1.0` for `bilge_gsm8k_tr`.
 
-## Reference Results (`BILGEM-AI/Bilge-9B-base`, BF16)
+## Reference Results (`NVIDIA L4`, BF16)
 
-Evaluated on `NVIDIA L4` (`dtype=bfloat16`, `transformers 5.27.1`, `lm_eval 0.4.13`, revision `e7579703dd60`):
+Evaluated with `dtype=bfloat16`, `transformers 5.27.1`, and `lm_eval 0.4.13`:
 
-| Task | Split (`n`) | Few-shot | `acc` / `strict-match` | `acc_norm` / `flexible-extract` |
+| Task (`n`) | Few-shot | `Bilge-9B-base` (`acc` / `acc_norm`) | `glm-4-9b-hf` (`acc` / `acc_norm`) | `Qwen3-8B-Base` (`acc` / `acc_norm`) |
 |---|---:|---:|---:|---:|
-| `bilge_arc_challenge_tr` | `test` (1,172) | 0 | 44.62% | 46.76% |
-| `bilge_arc_challenge_tr_mc` | `test` (1,172) | 0 | 68.86% | 68.86% |
-| `bilge_hellaswag_tr` | `validation` (1,554) | 0 | 59.33% | 66.15% |
-| `bilge_piqa_tr` | `validation` (1,838) | 0 | 71.71% | 72.36% |
-| `bilge_gsm8k_tr` (`repetition_penalty=1.0`) | `test` (1,319) | 5 | 57.77% | 58.00% |
+| `bilge_arc_challenge_tr` (1,172) | 0 | 44.62% / 46.76% | 41.13% / 44.45% | 42.58% / 44.20% |
+| `bilge_arc_challenge_tr_mc` (1,172) | 0 | 68.86% | 79.52% | 83.53% |
+| `bilge_hellaswag_tr` (1,554) | 0 | 59.33% / 66.15% | 57.59% / 63.96% | 51.22% / 59.20% |
+| `bilge_piqa_tr` (1,838) | 0 | 71.71% / 72.36% | 66.05% / 66.05% | 62.89% / 62.84% |
+| `bilge_gsm8k_tr` (1,319, `rp=1.0`, `strict`/`flex`) | 5 | 57.77% / 58.00% | — | — |
 
 ## Citations
 
