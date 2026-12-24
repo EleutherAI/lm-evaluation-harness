@@ -41,6 +41,7 @@ EXPECTED_METRIC_DIRECTIONS = {
     "byte_perplexity": False,
     "chrf": True,
     "chrf++": True,
+    "ece": False,
     "exact_match": True,
     "f1": True,
     "likelihood": True,
