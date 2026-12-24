@@ -1670,11 +1670,23 @@ class HFLM(TemplateLM):
                 )
             max_length = kwargs.pop("max_length", context_enc.shape[1] + max_gen_toks)  # type: ignore
 
-            # perform batched generation
+            # Text stops can occur inside the trace. Keep model control sequences
+            # active during generation and apply all stops to the extracted answer.
+            generation_stops = until
+            control_stops = []
+            if self.think_end_token is not None:
+                generation_stops = [eos]
+                special_tokens = self.tokenizer.all_special_tokens
+                for term in until:
+                    if term != eos and any(token in term for token in special_tokens):
+                        generation_stops.append(term)
+                        control_stops.append(
+                            self.tok_encode(term, add_special_tokens=False)
+                        )
             cont = self._model_generate(
                 context=context_enc,
                 attention_mask=attn_masks,
-                stop=until,
+                stop=generation_stops,
                 max_length=max_length,
                 **kwargs,
             )
@@ -1684,6 +1696,17 @@ class HFLM(TemplateLM):
                 # discard context + left-padding toks if using causal decoder-only LM
                 if self.backend == "causal":
                     cont_toks = cont_toks[context_enc.shape[1] :]
+
+                # Rows can reach a control sequence at different times. Trim it
+                # before decoding hides the special tokens in the delimiter.
+                for stop_ids in control_stops:
+                    for i, token in enumerate(cont_toks):
+                        if (
+                            token == stop_ids[0]
+                            and cont_toks[i : i + len(stop_ids)] == stop_ids
+                        ):
+                            cont_toks = cont_toks[:i]
+                            break
 
                 # Handle integer think_end_token: find last occurrence and strip tokens after it
                 if isinstance(self.think_end_token, int):
