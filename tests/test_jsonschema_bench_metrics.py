@@ -26,6 +26,8 @@ NULL_SCHEMA = '{"type": "null"}'
         '```Json\n{"a": 1}\n```',
         '```json\r\n{"a": 1}\r\n```',
         '```json {"a": 1} ```',
+        '```json{"a": 1}```',
+        "```json[1, 2]```",
         '```\n{"a": 1}\n```',
         '```{"a": 1}```',
         "```json\nnull\n```",
@@ -79,3 +81,20 @@ def test_json_validity_rejects_malformed_fences_and_stray_chars(prediction):
 )
 def test_schema_compliance_fence_handling(schema, prediction, expected):
     assert schema_compliance([schema], [prediction]) is expected
+
+
+@pytest.mark.parametrize(
+    ("fmt", "value", "expected"),
+    [
+        ("ipv4", '"10.0.0.1"', True),
+        ("ipv4", '"999.0.0.1"', False),
+        ("ipv4", "123", True),
+        ("ipv6", '"2001:db8::1"', True),
+        ("ipv6", '"not-an-ip"', False),
+        ("uuid", '"550e8400-e29b-41d4-a716-446655440000"', True),
+        ("uuid", '"not-a-uuid"', False),
+    ],
+)
+def test_schema_compliance_builtin_format_checkers(fmt, value, expected):
+    schema = f'{{"format": "{fmt}"}}'
+    assert schema_compliance([schema], [value]) is expected

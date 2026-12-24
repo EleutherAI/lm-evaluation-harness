@@ -1,10 +1,8 @@
-import ipaddress
 import json
 import logging
 import os
 import re
 import signal
-import uuid
 from typing import Any
 
 
@@ -73,24 +71,8 @@ def is_json_schema_valid(schema: dict):
         return False
 
 
-# Initialize the FormatChecker
+# Initialize the FormatChecker (includes built-in ipv4, ipv6, and uuid checks)
 format_checker = FormatChecker()
-
-
-# Add custom format checkers
-@format_checker.checks("ipv4")
-def ipv4_check(value):
-    ipaddress.IPv4Address(value)
-
-
-@format_checker.checks("ipv6")
-def ipv6_check(value):
-    ipaddress.IPv6Address(value)
-
-
-@format_checker.checks("uuid")
-def uuid_check(value):
-    uuid.UUID(value)
 
 
 def schema_conform_with_format_checker(
@@ -115,7 +97,7 @@ def schema_conform_with_format_checker(
 
 
 _MARKDOWN_JSON_FENCE_RE = re.compile(
-    r"^```(?:json(?=[ \t\r\n]))?(.*?)\r?\n?```$",
+    r"^```(?:json(?=[\s{\[]))?(.*?)\r?\n?```$",
     re.DOTALL | re.IGNORECASE,
 )
 
