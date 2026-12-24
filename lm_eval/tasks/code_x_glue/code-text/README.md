@@ -79,4 +79,4 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
-- 2026-Dec-24 group `code2text` v2.0: aggregate `smoothed_bleu_4` by name so the group reports a score. Subtask scores are unchanged.
+- 2026-Dec-24 (PR #5000) group `code2text` v2.0: aggregate `smoothed_bleu_4` by name so the group reports a score. Subtask scores are unchanged.
