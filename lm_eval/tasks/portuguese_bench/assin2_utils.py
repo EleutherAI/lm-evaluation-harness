@@ -5,7 +5,7 @@ from scipy.stats import pearsonr
 
 def parse_score(text: str):
     """Extract a float in [1, 5] from model output; return None on failure."""
-    match = re.search(r"\b([1-5](?:[.,]\d+)?)\b", text)
+    match = re.search(r"(?<!\d[.,])\b([1-5](?:[.,]\d+)?)\b", text)
     if match:
         score = float(match.group(1).replace(",", "."))
         return max(1.0, min(5.0, score))
