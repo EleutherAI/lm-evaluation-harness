@@ -106,6 +106,11 @@ class HFAUDIOLMQWEN(HFLM):
         if do_sample is False and generation_kwargs.get("temperature") == 0.0:
             generation_kwargs.pop("temperature")
 
+        # A model's generation_config.json may set max_new_tokens (e.g. Qwen2 sets 2048),
+        # which takes precedence over max_length in transformers.generate(). Clear it unless
+        # the caller explicitly passed max_new_tokens.
+        generation_kwargs.setdefault("max_new_tokens", None)
+
         stopping_criteria = stop_sequences_criteria(
             self.tokenizer,
             stop,
