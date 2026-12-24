@@ -14,6 +14,7 @@ from lm_eval.models.utils import (
     Collator,
     flatten_image_list,
     handle_stop_sequences,
+    postprocess_generated_text,
     replace_placeholders,
     resize_image,
 )
@@ -729,14 +730,25 @@ class HFMultimodalLM(HFLM):
                 # discard context + left-padding toks if using causal decoder-only VLM
                 cont_toks = cont_toks[context_enc.shape[1] :]
 
-                s = self.tok_decode(cont_toks)
+                # Handle integer think_end_token: keep only tokens after its last occurrence
+                if (
+                    isinstance(self.think_end_token, int)
+                    and self.think_end_token in cont_toks
+                ):
+                    end = len(cont_toks) - cont_toks[::-1].index(self.think_end_token)
+                    s = self.tok_decode(cont_toks[end:]).lstrip()
+                else:
+                    s = self.tok_decode(cont_toks)
 
-                # use secondary stop seqs to cut off should-have-been-stopped content post-hoc
-                for term in until:
-                    if len(term) > 0:
-                        # ignore '' separator,
-                        # for seq2seq case where self.tok_decode(self.eot_token_id) = ''
-                        s = s.split(term)[0]
+                # strip string-delimited reasoning, then use secondary stop seqs to cut
+                # off should-have-been-stopped content post-hoc
+                s = postprocess_generated_text(
+                    generation=s,
+                    stop=until,
+                    think_end_token=self.think_end_token
+                    if isinstance(self.think_end_token, str)
+                    else None,
+                )
 
                 res.append(s)
                 self.cache_hook.add_partial(

@@ -12,6 +12,7 @@ from lm_eval.api.instance import Instance
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
+    postprocess_generated_text,
     replace_placeholders,
     resize_image,
     undistribute,
@@ -287,12 +288,19 @@ class VLLM_VLM(VLLM):
                 left_truncate_len=max_ctx_len,
             )
 
+            # As in VLLM.generate_until: task stops can occur inside the reasoning, so
+            # only pass EOS to the engine and apply `until` once reasoning is stripped.
+            stop = [s for s in until if s == eos] if self.think_end_token else until
+
             cont = self._multimodal_model_generate(
-                inputs, stop=until, generate=True, max_tokens=max_gen_toks, **kwargs
+                inputs, stop=stop, generate=True, max_tokens=max_gen_toks, **kwargs
             )
 
             for output, context in zip(cont, contexts, strict=True):
                 generated_text = output.outputs[0].text
+                generated_text = postprocess_generated_text(
+                    generated_text, until, self.think_end_token
+                )
                 res.append(generated_text)
                 self.cache_hook.add_partial(
                     "generate_until",
