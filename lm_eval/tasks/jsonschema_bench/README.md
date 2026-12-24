@@ -98,4 +98,5 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
+* v0.3: `schema_compliance` no longer rejects valid `ipv4`, `ipv6` and `uuid` values. Affects all three variants. `schema_compliance` scores are not comparable to v0.2.
 * v0.2 (2026-10-07, PR #4371): `doc_to_text` is now double-quoted, so the prompt contains real line breaks instead of literal `\n` characters. Affects all three variants. Rerun v0.1 baselines before comparing scores with v0.2.
