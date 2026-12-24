@@ -31,6 +31,10 @@ Homepage: https://github.com/google-research/google-research/tree/master/instruc
 
 * `ifeval`
 
+### Changelog
+
+* `ifeval` v4.1, `leaderboard_ifeval` v3.1 (2026-12-21): the `keywords:existence` and `keywords:frequency` checks match the keyword as a whole word or its regular English plural (`-s`; `-es` after `ss`, `x`, `z`, `ch`, `sh`; `y` to `ies`), so "cat" no longer matches "category" and "story" no longer matches "history". Irregular forms, other inflections (e.g. "trusted" for "trust"), keywords inside longer words, and plurals of keywords already ending in a single `s` (which may be plural, e.g. `skills`) no longer count. `leaderboard_ifeval` uses these same checks. Rerun earlier baselines before comparing scores across versions.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
