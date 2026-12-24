@@ -1,4 +1,5 @@
 import re
+from copy import deepcopy
 
 import numpy as np
 
@@ -12,7 +13,12 @@ class FDA(ConfigurableTask):
     DATASET_NAME = "default"
 
     def __init__(self, **kwargs):
-        super().__init__(config={"metadata": {"version": self.VERSION}})
+        super().__init__(
+            config={
+                "metadata": {"version": self.VERSION},
+                "generation_kwargs": {"until": ["\n"], "max_gen_toks": 48},
+            }
+        )
 
     def has_training_docs(self):
         return False
@@ -49,7 +55,7 @@ class FDA(ConfigurableTask):
             Instance(
                 request_type="generate_until",
                 doc=doc,
-                arguments=(ctx, {"until": ["\n"], "max_gen_toks": 48}),
+                arguments=(ctx, deepcopy(self.config.generation_kwargs)),
                 idx=0,
                 **kwargs,
             )
