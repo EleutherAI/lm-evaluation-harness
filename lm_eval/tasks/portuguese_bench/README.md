@@ -95,3 +95,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- \[Dec 24, 2026\] (issue #4995) `assin_paraphrase` Version 1.0 -> 2.0: Fixed the answer key, which also counted entailment pairs as paraphrases. Scores are not comparable with version 1.0.
