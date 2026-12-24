@@ -291,13 +291,12 @@ class VLLM_VLM(VLLM):
                 inputs, stop=until, generate=True, max_tokens=max_gen_toks, **kwargs
             )
 
-            for output, context in zip(cont, contexts, strict=True):
+            for output, request_args in zip(cont, chunk, strict=True):
                 generated_text = output.outputs[0].text
                 res.append(generated_text)
+                # key on the original args (incl. images): CachingLM looks up by them
                 self.cache_hook.add_partial(
-                    "generate_until",
-                    (context, kwargs | {"until": until, "max_gen_toks": max_gen_toks}),
-                    generated_text,
+                    "generate_until", request_args, generated_text
                 )
                 pbar.update(1)
         # reorder this group of results back to original unsorted form
