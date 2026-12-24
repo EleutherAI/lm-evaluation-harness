@@ -3,7 +3,7 @@ import re
 
 _INVALID_ANSWER = "[invalid]"
 
-_ANSWER_REGEX = re.compile(r"(\-?[0-9\.\,]+)")
+_ANSWER_REGEX = re.compile(r"(-?\d[\d,\.]*)")
 
 
 def _extract_answer(completion):
