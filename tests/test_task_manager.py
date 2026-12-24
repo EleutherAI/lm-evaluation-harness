@@ -1253,3 +1253,55 @@ class TestIrokobenchRegistration:
                 cfg = load_yaml(entry.yaml_path, resolve_func=True)
                 aggregations = [m.get("aggregation") for m in cfg["metric_list"]]
                 assert any(callable(agg) for agg in aggregations), entry.yaml_path
+
+
+def _write_json_task(directory: Path, name: str, data_file: Path) -> None:
+    (directory / f"{name}.yaml").write_text(f"""task: {name}
+dataset_path: json
+dataset_kwargs:
+  data_files:
+    test: {data_file}
+test_split: test
+output_type: generate_until
+doc_to_text: "{{{{question}}}}"
+doc_to_target: "{{{{answer}}}}"
+metric_list:
+  - metric: exact_match
+    aggregation: mean
+    higher_is_better: true
+""")
+
+
+def test_inline_subgroup_may_share_a_name_with_a_task(tmp_path):
+    """toksuite_abridged contains a subgroup named after its only task."""
+    data_file = tmp_path / "data.json"
+    data_file.write_text('[{"question": "2+2?", "answer": "4"}]\n')
+    _write_json_task(tmp_path, "collide_name", data_file)
+    (tmp_path / "parent.yaml").write_text("""group: parent_of_collision
+task:
+  - group: collide_name
+    task:
+      - collide_name
+aggregate_metric_list:
+  - metric: exact_match
+    weight_by_size: true
+""")
+
+    loaded = TaskManager(include_path=str(tmp_path)).load(["parent_of_collision"])
+
+    assert list(loaded["tasks"]) == ["collide_name"]
+    assert "parent_of_collision::collide_name" in loaded["groups"]
+
+
+def test_group_member_naming_a_task_without_members_is_rejected(tmp_path):
+    """A `group:` member that names a task and defines nothing is an error."""
+    data_file = tmp_path / "data.json"
+    data_file.write_text('[{"question": "2+2?", "answer": "4"}]\n')
+    _write_json_task(tmp_path, "collide_name", data_file)
+    (tmp_path / "parent.yaml").write_text("""group: parent_of_bare_reference
+task:
+  - group: collide_name
+""")
+
+    with pytest.raises(ValueError, match="registered as a task"):
+        TaskManager(include_path=str(tmp_path)).load(["parent_of_bare_reference"])
