@@ -49,6 +49,11 @@ def _frequency(keyword, frequency, relation, text):
         (["story"], "storys", False),  # codespell:ignore storys
         (["toy"], "toys", True),
         (["café"], "CAFÉS", True),
+        # underscores are markdown emphasis, not part of the word
+        (["story"], "My _story_ begins", True),
+        (["story"], "My __story__ begins", True),
+        (["story"], "two _stories_", True),
+        (["story"], "a _history_ book", False),
     ],
 )
 def test_keyword_existence_matches_whole_words(keywords, text, expected):
@@ -62,6 +67,7 @@ def test_keyword_existence_matches_whole_words(keywords, text, expected):
         ("story", 2, "at least", "history and more history", False),
         ("cat", 2, "at least", "cat and cats", True),
         ("synonyms", 2, "at least", "synonymses synonymses", False),
+        ("cat", 2, "at least", "_cat_ and __cats__", True),
     ],
 )
 def test_keyword_frequency_counts_whole_words(

@@ -760,6 +760,7 @@ def _keyword_pattern(keyword):
     ("cat" in "category", "story" in "history") must not count. Word boundaries
     are only required on a side where the keyword starts or ends with a word
     character, so keywords like "c++" or "#ai" still match next to other text.
+    An underscore counts as a boundary, so markdown emphasis ("_story_") matches.
     A keyword ending in a single "s" may already be plural ("skills"), so it
     only matches as written.
     """
@@ -771,8 +772,8 @@ def _keyword_pattern(keyword):
         stem, suffix = re.escape(keyword[:-1]), "(?:y|ies)"
     elif re.search(r"[^\W\d_s]$", keyword, flags=re.IGNORECASE):
         suffix = "s?"
-    start = r"(?<!\w)" if re.match(r"\w", keyword) else ""
-    end = r"(?!\w)" if re.search(r"\w$", keyword) else ""
+    start = r"(?<![^\W_])" if re.match(r"\w", keyword) else ""
+    end = r"(?![^\W_])" if re.search(r"\w$", keyword) else ""
     return start + stem + suffix + end
 
 
