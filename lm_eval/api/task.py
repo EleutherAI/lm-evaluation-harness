@@ -722,21 +722,29 @@ class ConfigurableTask(Task):
 
                 if "aggregation" in metric_config:
                     agg_name = metric_config["aggregation"]
-                    if isinstance(agg_name, str):
-                        self._aggregation_list[metric_name] = get_aggregation(agg_name)
-                    elif callable(agg_name):  # noqa: E721
-                        self._aggregation_list[metric_name] = metric_config[
-                            "aggregation"
-                        ]
+                    metric_agg = (
+                        get_aggregation(agg_name)
+                        if isinstance(agg_name, str)
+                        else agg_name
+                    )
+                    if not callable(metric_agg):
+                        raise ValueError(
+                            f"[Task: {self.config.task}] metric {metric_name} has invalid "
+                            f"aggregation {agg_name!r}. Expected a registered name or a callable."
+                        )
                 else:
-                    INV_AGG_REGISTRY = {v: k for k, v in AGGREGATION_REGISTRY.items()}
                     metric_agg = get_metric_aggregation(metric_name)
+                    if metric_agg is None:
+                        raise ValueError(
+                            f"[Task: {self.config.task}] metric {metric_name} has no default "
+                            "aggregation. Set 'aggregation' in its metric_list entry."
+                        )
+                    inv_agg_registry = {v: k for k, v in AGGREGATION_REGISTRY.items()}
                     eval_logger.warning(
                         f"[Task: {self.config.task}] metric {metric_name} is defined, but aggregation is not. "
-                        f"using default "
-                        f"aggregation={INV_AGG_REGISTRY[metric_agg]}"
+                        f"using default aggregation={inv_agg_registry.get(metric_agg, metric_agg)}"
                     )
-                    self._aggregation_list[metric_name] = metric_agg
+                self._aggregation_list[metric_name] = metric_agg
 
                 if "higher_is_better" in metric_config:
                     self._higher_is_better[metric_name] = metric_config[

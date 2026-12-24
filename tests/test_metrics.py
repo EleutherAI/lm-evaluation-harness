@@ -352,3 +352,40 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
 
     assert kept["exact_match"] == 0.0
     assert ignored["exact_match"] == 1.0
+
+
+@pytest.mark.parametrize("aggregation", ["meam", None, 1])
+def test_invalid_aggregation_is_rejected_before_download(aggregation):
+    config = {
+        "task": "bad_aggregation",
+        "output_type": "generate_until",
+        "metric_list": [
+            {
+                "metric": "exact_match",
+                "aggregation": aggregation,
+                "higher_is_better": True,
+            }
+        ],
+    }
+
+    with mock.patch.object(ConfigurableTask, "download") as download:
+        with pytest.raises(
+            ValueError, match="bad_aggregation.*exact_match.*aggregation"
+        ) as exc:
+            ConfigurableTask(config=config)
+        assert repr(aggregation) in str(exc.value)
+        download.assert_not_called()
+
+
+def test_metric_without_default_aggregation_is_rejected_at_build_time():
+    config = {
+        "task": "custom_task",
+        "output_type": "generate_until",
+        "process_results": lambda doc, results: {"my_custom_score": 1.0},
+        "metric_list": [{"metric": "my_custom_score", "higher_is_better": True}],
+    }
+
+    with pytest.raises(
+        ValueError, match="custom_task.*my_custom_score.*no default aggregation"
+    ):
+        ConfigurableTask(config=config)
