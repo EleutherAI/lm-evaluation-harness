@@ -43,8 +43,8 @@ LANGUAGES = {
     "ru": {  # Russian
         # "QUESTION": "Задача:",
         "QUESTION": "\u0417\u0430\u0434\u0430\u0447\u0430:",
-        # "ANSWER": "Пошаговоерешение:",
-        "ANSWER": "\u041f\u043e\u0448\u0430\u0433\u043e\u0432\u043e\u0435\u0440\u0435\u0448\u0435\u043d\u0438\u0435:",
+        # "ANSWER": "Пошаговое решение:",
+        "ANSWER": "\u041f\u043e\u0448\u0430\u0433\u043e\u0432\u043e\u0435 \u0440\u0435\u0448\u0435\u043d\u0438\u0435:",
         "DIRECT": "Answer:",
         # "REGEX": "Ответ — (\\-?[0-9\\.\\,]+)",
         "REGEX": "\u041e\u0442\u0432\u0435\u0442 \u2014 (\\-?[0-9\\.\\,]+)",
@@ -160,7 +160,9 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
                 task_name = f"mgsm_en_cot_{lang}"
 
             file_name = f"{task_name}.yaml"
-            ANSWER_TO_SKIP = len(LANGUAGES[lang]["ANSWER"]) + 1
+            # The ja and zh exemplars have no space after the colon.
+            SPACE = 0 if lang in ["ja", "zh"] else 1
+            ANSWER_TO_SKIP = len(LANGUAGES[lang]["ANSWER"]) + SPACE
             with open(
                 f"{output_dir}/{file_name}", "w" if overwrite else "x", encoding="utf8"
             ) as f:

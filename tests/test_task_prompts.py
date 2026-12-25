@@ -28,3 +28,20 @@ def test_doc_to_text_renders_real_newlines(config_path, doc):
 
     assert "\\n" not in prompt
     assert "\n" in prompt
+
+
+@pytest.mark.parametrize("variant", ["native_cot", "en_cot"])
+@pytest.mark.parametrize(
+    ("lang", "answer", "expected"),
+    [
+        ("de", "Schritt-für-Schritt-Antwort: 5 + 6 = 11.", "5 + 6 = 11."),
+        ("ja", "ステップごとの答え：5+6=11。", "5+6=11。"),
+        ("ru", "Пошаговое решение: 5 + 6 = 11.", "5 + 6 = 11."),
+        ("zh", "逐步解答：5 + 6 = 11。", "5 + 6 = 11。"),
+    ],
+)
+def test_mgsm_cot_target_drops_only_the_answer_prefix(variant, lang, answer, expected):
+    path = TASKS_DIR / f"mgsm/{variant}/mgsm_{variant}_{lang}.yaml"
+    config = load_yaml(path, resolve_func=False)
+    doc = {"answer": answer, "answer_number": 11}
+    assert apply_template(config["doc_to_target"], doc) == expected
