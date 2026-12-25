@@ -6,7 +6,9 @@ task:
   - evalita-mp_ner_group
   - evalita-mp_re
 aggregate_metric_list:
-  - metric: acc
+  - metric: f1
+    weight_by_size: True
+  - metric: rouge1
     weight_by_size: True
 metadata:
   version: 1
