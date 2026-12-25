@@ -1253,3 +1253,12 @@ class TestIrokobenchRegistration:
                 cfg = load_yaml(entry.yaml_path, resolve_func=True)
                 aggregations = [m.get("aggregation") for m in cfg["metric_list"]]
                 assert any(callable(agg) for agg in aggregations), entry.yaml_path
+
+    @pytest.mark.parametrize(
+        "name", ["afrixnli_amh_prompt_5", "afrixnli_translate_amh_prompt_5"]
+    )
+    def test_afrixnli_prompt_5_targets(self, shared_task_manager, name):
+        """Both datasets encode entailment, neutral, contradiction in that order."""
+        cfg = load_yaml(shared_task_manager.task_index[name].yaml_path)
+        targets = [cfg["doc_to_target"]({"label": i}) for i in range(3)]
+        assert targets == ["true", "inconclusive", "false"]
