@@ -114,6 +114,22 @@ def calculate_math_consistency_rate(responses: list[list[str]]) -> float:
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 
 
+def align_seed(previous, current, seed):
+    """Require one prediction per question on the same labeled cohort."""
+    keys = ["question_id", "category"]
+    if current.empty or current.duplicated(keys).any():
+        raise ValueError(f"Empty log or duplicate questions for seed {seed}")
+    current = current.rename(
+        columns={"final_answer_seed_": f"final_answer_seed_{seed}"}
+    )
+    if previous is None:
+        return current
+    merged = previous.merge(current, on=[*keys, "gt"], how="left", indicator=True)
+    if len(previous) != len(current) or not merged["_merge"].eq("both").all():
+        raise ValueError(f"Questions or ground truth differ for seed {seed}")
+    return merged.drop(columns="_merge")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Calculate consistency rate from JSON logs."
@@ -124,6 +140,7 @@ def main():
     parser.add_argument("--dataset", help="Dataset name: agieval, mmlu_pro or math")
     args = parser.parse_args()
 
+    df_all = None
     for seed in range(1, N_SEEDS + 1):
         # Checking if directories exist
         seed_log_dir = os.path.join(args.log_dir, f"seed_{seed}")
@@ -214,14 +231,7 @@ def main():
 
         df = load_json_logs(file_paths, subtasks)
 
-        # merge all dfs by question_id, category and gt
-        if seed == 1:
-            df_all = df
-            df_all[f"final_answer_seed_{seed}"] = df["final_answer_seed_"]
-        else:
-            df_all = df_all.merge(
-                df, on=["question_id", "category"], suffixes=("", seed)
-            )
+        df_all = align_seed(df_all, df, seed)
 
     responses = df_all[
         [f"final_answer_seed_{seed}" for seed in range(1, N_SEEDS + 1)]
