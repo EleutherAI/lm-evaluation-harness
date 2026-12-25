@@ -1,0 +1,3 @@
+include: finaudit.yaml
+task: finaudit_public_preview
+test_split: public_corpus_v1_preview

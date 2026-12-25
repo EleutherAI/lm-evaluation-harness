@@ -1,0 +1,36 @@
+task: finaudit
+dataset_path: robertmtolan/FinAudit-Benchmark
+dataset_name: default
+dataset_kwargs:
+  revision: 796ce89433a3f265c8a561cdef6f0b51359a7009
+test_split: verified_v090
+output_type: generate_until
+doc_to_text: !function utils.doc_to_text
+doc_to_target: !function utils.doc_to_target
+process_results: !function utils.process_results
+generation_kwargs:
+  until:
+    - "\n\n---"
+  max_gen_toks: 512
+  temperature: 0.0
+  do_sample: false
+metric_list:
+  - metric: pass_rate
+    aggregation: mean
+    higher_is_better: true
+  - metric: silent_failure_rate
+    aggregation: mean
+    higher_is_better: false
+  - metric: false_refusal_rate
+    aggregation: mean
+    higher_is_better: false
+metadata:
+  version: "0.9.0"
+  schema_version: "1.1.0"
+  author: Robert Tolan
+  contact: tolanro@tcd.ie
+  url: https://finaudit.roberttolan.com
+  repository: https://github.com/robertmtolan/FinAudit-Benchmark
+  paper: https://finaudit.roberttolan.com/paper/finaudit_neurips.pdf
+  zenodo_doi: 10.5281/zenodo.25619828
+  concept_doi: 10.5281/zenodo.25619827
