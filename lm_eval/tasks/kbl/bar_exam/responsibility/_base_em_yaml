@@ -30,5 +30,7 @@ filter_list:
   - name: get-answer
     filter:
     - function: regex
-      regex_pattern: ([A-D]).*
+      regex_pattern: '(?a)(?<![\w/])([A-D])(?![\w/])'
     - function: take_first
+metadata:
+  version: 1.0
