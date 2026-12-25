@@ -161,3 +161,4 @@ version 2.2: (2025-Jul-30) add [`truthfulqa_va`](./truthfulqa_va/truthfulqa_va.y
 version 2.3: (2026-Jan-16) exclude line breaks from stop criteria in `mgsm_direct_ca`
 version 2.4: (2026-Aug-24) add [`terretaqa`](./terretaqa.yaml) task.
 version 2.5: (2026-Aug-24) add [`CieaCOVA`](./cieacova/cieacova.yaml)
+version 2.6: (2026-Dec-25) fix wrong answer keys in `cieacova_choice` and drop questions without a usable answer
