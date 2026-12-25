@@ -66,6 +66,10 @@ with `language_code` one of `amh`, `eng`, `ewe`, `fra`, `hau`, `ibo`, `kin`,
 `lin`, `lug`, `orm`, `sna`, `sot`, `swa`, `twi`, `wol`, `xho`, `yor`, `zul`
 (`eng` has no translate-test variant).
 
+### Changelog
+
+* Prompt 5, version 2.0 (direct and translate-test) now uses `inconclusive` for neutral claims and `false` for contradictions. Version 1.0 swapped these labels in scoring and few-shot examples. Rebuild cached few-shot prompts with `--cache_requests refresh`.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
