@@ -392,7 +392,9 @@ class TemplateLM(LM):
 
         Trailing spaces in the context are moved to the continuation to preserve
         word-boundary tokenization. Causal models encode the full sequence then
-        split; seq2seq models encode each part independently.
+        split. If the cut drops part of a nonempty continuation, use a separate
+        encoding only when it preserves the text at the join. Seq2seq models
+        encode each part independently.
 
         Note:
             Does NOT handle empty context — the caller is responsible for that
@@ -418,6 +420,30 @@ class TemplateLM(LM):
 
             context_enc_len = len(context_enc)
             continuation_enc = whole_enc[context_enc_len:]
+
+            # A token spanning the join can leave a nonempty but incomplete suffix.
+            if continuation_enc and whole_enc[:context_enc_len] != context_enc:
+                decode = getattr(self, "tok_decode", None)
+                if callable(decode):
+                    prefix = decode(context_enc)
+                    separate = self.tok_encode(continuation, add_special_tokens=False)
+                    # A decoder may hide an extra BOS. Check the join too, as
+                    # encoding separately can introduce a leading space.
+                    if (
+                        separate
+                        and separate[0] != self.prefix_token_id
+                        and isinstance(prefix, str)
+                        and decode(context_enc + separate)
+                        == prefix + continuation
+                        == decode(whole_enc)
+                    ):
+                        return context_enc, separate
+                utils.warning_once(
+                    eval_logger,
+                    "Context tokens are not a prefix of the joint encoding. "
+                    "Could not verify a separate encoding, so the original split "
+                    "may omit continuation text.",
+                )
         else:
             # for SEQ2SEQ case we need to encode separately
             context_enc = self.tok_encode(context)
