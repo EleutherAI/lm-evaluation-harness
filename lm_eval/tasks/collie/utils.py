@@ -111,8 +111,4 @@ def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, bool]:
     """Score a generation against its COLLIE constraint (pass-rate accuracy)."""
     constraint = CONSTRAINTS[doc["constraint_id"]]
     targets = json.loads(doc["targets"])
-    try:
-        passed = bool(constraint.check(results[0], targets))
-    except Exception:  # noqa: BLE001
-        passed = False
-    return {"acc": passed}
+    return {"acc": bool(constraint.check(results[0], targets))}
