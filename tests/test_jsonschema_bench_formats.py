@@ -26,8 +26,12 @@ def _object_with(x_schema):
         ("ipv4", "999.1.1.1", False),
         ("ipv6", "2001:db8::1", True),
         ("ipv6", "192.168.1.1", False),
+        ("ipv6", "fe80::1%eth0", False),
         ("uuid", UUID, True),
         ("uuid", "not-a-uuid", False),
+        ("uuid", UUID.replace("-", ""), False),
+        ("uuid", f"{{{UUID}}}", False),
+        ("uuid", f"urn:uuid:{UUID}", False),
     ],
 )
 def test_schema_compliance_checks_format(fmt, value, expected):
