@@ -862,7 +862,11 @@ class HFLM(TemplateLM):
             )
 
         if peft:
-            from peft import PeftModel, __version__ as PEFT_VERSION
+            from peft import (
+                PeftModel,
+                __version__ as PEFT_VERSION,
+                load_peft_weights,
+            )
 
             if model_kwargs.get("load_in_4bit") and vparse(PEFT_VERSION) < vparse(
                 "0.4.0"
@@ -877,7 +881,14 @@ class HFLM(TemplateLM):
             else:
                 vocab_size = self._model.config.vocab_size
 
-            if vocab_size != len(self.tokenizer):
+            # Many models pad their vocab past the tokenizer's. An adapter with weights
+            # of that size was trained without a resize, and only loads without one.
+            if vocab_size != len(self.tokenizer) and not any(
+                vocab_size in weight.shape
+                for weight in load_peft_weights(
+                    peft, device="cpu", revision=revision
+                ).values()
+            ):
                 # resize model for LoRAs with added tokens
                 eval_logger.info(
                     f"Model config indicates vocab_size='{vocab_size}', but found tokenizer with vocab size '{len(self.tokenizer)}'. Resizing model embedding layer..."
