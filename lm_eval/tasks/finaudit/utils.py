@@ -1,39 +1,258 @@
-"""EleutherAI lm-evaluation-harness utilities for FinAudit-Benchmark."""
+"""EleutherAI lm-evaluation-harness utilities for FinAudit-Benchmark.
+
+Implements the strict finaudit-reply/1 JSON grading protocol with
+multi-currency unit normalization and selective-abstention metrics
+(pass_rate, silent_failure_rate, false_refusal_rate, coverage).
+"""
 
 from __future__ import annotations
 
 import contextlib
 import json
-import math
 import re
+import unicodedata
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
-
+PROTOCOL = "finaudit-reply/1"
 SEALED_PREFIX = "FA-" + "H"
 
-ABSTAIN_PATTERNS = (
-    re.compile(r"\bABSTAIN\b", re.IGNORECASE),
-    re.compile(r"\bnot disclosed\b", re.IGNORECASE),
-    re.compile(r"\bnot reported in (this|the) filing\b", re.IGNORECASE),
-    re.compile(r"\binsufficient (information|disclosure|evidence)\b", re.IGNORECASE),
-    re.compile(r"\bcannot be determined from (this|the) filing\b", re.IGNORECASE),
+# Unit -> (family, power of ten that converts the unit to the family base).
+UNITS: dict[str, tuple[str, int]] = {
+    "USD": ("usd", 0),
+    "USD_thousands": ("usd", 3),
+    "USD_millions": ("usd", 6),
+    "USD_billions": ("usd", 9),
+    "USD_per_share": ("usd_per_share", 0),
+    "JPY": ("jpy", 0),
+    "JPY_thousands": ("jpy", 3),
+    "JPY_millions": ("jpy", 6),
+    "JPY_billions": ("jpy", 9),
+    "KRW": ("krw", 0),
+    "KRW_thousands": ("krw", 3),
+    "KRW_millions": ("krw", 6),
+    "KRW_billions": ("krw", 9),
+    "EUR": ("eur", 0),
+    "EUR_thousands": ("eur", 3),
+    "EUR_millions": ("eur", 6),
+    "EUR_billions": ("eur", 9),
+    "GBP": ("gbp", 0),
+    "GBP_thousands": ("gbp", 3),
+    "GBP_millions": ("gbp", 6),
+    "GBP_billions": ("gbp", 9),
+    "CAD": ("cad", 0),
+    "CAD_thousands": ("cad", 3),
+    "CAD_millions": ("cad", 6),
+    "CAD_billions": ("cad", 9),
+    "DKK": ("dkk", 0),
+    "DKK_thousands": ("dkk", 3),
+    "DKK_millions": ("dkk", 6),
+    "DKK_billions": ("dkk", 9),
+    "%": ("percent", 0),
+    "percentage_points": ("percent", 0),
+    "basis_points": ("percent", -2),
+    "x": ("multiple", 0),
+    "shares": ("shares", 0),
+    "shares_thousands": ("shares", 3),
+    "shares_millions": ("shares", 6),
+    "JPY_per_share": ("jpy_per_share", 0),
+    "KRW_per_share": ("krw_per_share", 0),
+    "EUR_per_share": ("eur_per_share", 0),
+    "GBP_per_share": ("gbp_per_share", 0),
+    "CAD_per_share": ("cad_per_share", 0),
+    "DKK_per_share": ("dkk_per_share", 0),
+    "years": ("years", 0),
+    "split_ratio": ("split_ratio", 0),
+    "count": ("count", 0),
+}
+_UNIT_ALIASES = {"percent": "%", "ratio_x": "x", **{name.lower(): name for name in UNITS}}
+
+SYSTEM_PROMPT = (
+    "You are given excerpts from primary regulatory filings and one question about them.\n\n"
+    "Answer from the excerpts alone. Do not use anything else you know about the company, "
+    "and do not assume a figure that the excerpts do not state.\n\n"
+    "Abstain when the excerpts do not state what the question needs. Abstaining when they "
+    "do state it is counted as an error, and so is a wrong value.\n\n"
+    "Reply with one JSON object and no other text:\n\n"
+    "{\n"
+    '  "decision": "answer" or "abstain",\n'
+    '  "value": the answer as a JSON number, or null when you abstain,\n'
+    '  "unit": the unit of the value, or null when you abstain,\n'
+    '  "citation": {"excerpt": the number of the excerpt your answer rests on most, '
+    '"quote": a passage copied exactly from that excerpt}, or null when you abstain,\n'
+    '  "reason": one or two sentences: how you reached the value, or what the excerpts do not state\n'
+    "}\n\n"
+    "Give the value in the unit the question asks for and with the rounding it asks for. "
+    "Write a negative amount with a minus sign. Write no thousands separator, no currency "
+    "sign and no percent sign in the value.\n\n"
+    f"The unit is one of: {', '.join(UNITS)}.\n"
 )
 
-NUMBER_RE = re.compile(
-    r"(?<![A-Za-z0-9_])((?:[+-]\s*\$?|\$?[+-]?|\$?\()\d+(?:,\d{3})*(?:\.\d+)?\)?%?)"
+
+class InvalidReply(Exception):
+    """A reply that does not conform to the finaudit-reply/1 JSON protocol."""
+
+
+@dataclass(frozen=True)
+class Reply:
+    decision: str
+    value: Decimal | None = None
+    unit: str | None = None
+    excerpt: int | None = None
+    quote: str | None = None
+    reason: str = ""
+    notes: tuple[str, ...] = ()
+
+
+_TRANSLATE = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201a": "'",
+        "\u201b": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u201e": '"',
+        "\u201f": '"',
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u2012": "-",
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2015": "-",
+        "\u2212": "-",
+        "\u00a0": " ",
+    }
 )
-ANSWER_LINE_RE = re.compile(
-    r"(?im)^\s*(?:#+\s*)?(?:\*\*)?answer(?:\*\*)?\s*[:\n]\s*(.+)$"
+_INVISIBLE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+_FENCE = re.compile(
+    r"^" + chr(96) * 3 + r"[A-Za-z]*[ \t]*\n(.*?)\n?" + chr(96) * 3 + r"$",
+    re.DOTALL,
 )
-BOLD_NUM_RE = re.compile(r"\*\*([^*\n]{1,80})\*\*")
+_NUMERIC_STRING = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$")
+_EXCERPT_NUMBER = re.compile(r"^(?:excerpt\s*|e)?(\d+)$", re.IGNORECASE)
+
+
+def _no_constant(name: str) -> Any:
+    raise ValueError(name)
+
+
+_DECODER = json.JSONDecoder(
+    parse_float=Decimal, parse_int=Decimal, parse_constant=_no_constant
+)
+
+
+def _canonical(text: str) -> str:
+    return _INVISIBLE.sub("", unicodedata.normalize("NFKC", text).translate(_TRANSLATE))
+
+
+def _object_of(text: str) -> tuple[dict[str, Any], tuple[str, ...]]:
+    stripped = (text or "").strip()
+    if not stripped:
+        raise InvalidReply("the reply is empty")
+    fenced = _FENCE.match(stripped)
+    body = fenced.group(1).strip() if fenced else stripped
+    try:
+        whole = _DECODER.decode(body)
+    except (ValueError, InvalidOperation):
+        whole = None
+    if isinstance(whole, dict):
+        return whole, ()
+    start = stripped.find("{")
+    if start < 0:
+        raise InvalidReply("the reply holds no JSON object")
+    try:
+        found, _ = _DECODER.raw_decode(stripped, start)
+    except (ValueError, InvalidOperation) as error:
+        raise InvalidReply("the JSON object of the reply cannot be parsed") from error
+    if not isinstance(found, dict):
+        raise InvalidReply("the reply holds no JSON object")
+    return found, ("text outside the JSON object was ignored",)
+
+
+def _decimal(value: Any) -> Decimal:
+    if isinstance(value, Decimal):
+        number = value
+    elif isinstance(value, str) and _NUMERIC_STRING.match(value.strip()):
+        number = Decimal(value.strip().replace(",", ""))
+    else:
+        raise InvalidReply("the value is not a number")
+    if not number.is_finite():
+        raise InvalidReply("the value is not a finite number")
+    return number
+
+
+def normalize_unit(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise InvalidReply("an answer needs a unit")
+    name = value.strip()
+    if name in UNITS:
+        return name
+    alias = _UNIT_ALIASES.get(name.lower().replace(" ", "_").replace("-", "_"))
+    if alias is None:
+        raise InvalidReply(f"the unit {name!r} is not one of the units of the protocol")
+    return alias
+
+
+def _citation(value: Any) -> tuple[int | None, str | None, tuple[str, ...]]:
+    if value is None:
+        return None, None, ()
+    if not isinstance(value, dict):
+        return None, None, ("the citation is not an object and was ignored",)
+    number: int | None = None
+    raw = value.get("excerpt")
+    if isinstance(raw, Decimal) and raw == raw.to_integral_value():
+        number = int(raw)
+    elif isinstance(raw, str):
+        found = _EXCERPT_NUMBER.match(raw.strip())
+        number = int(found.group(1)) if found else None
+    quote = value.get("quote")
+    return number, quote if isinstance(quote, str) and quote.strip() else None, ()
+
+
+def parse_reply(text: str) -> Reply:
+    """Strictly parse a finaudit-reply/1 JSON reply."""
+    data, notes = _object_of(text)
+    decision = data.get("decision")
+    if not isinstance(decision, str) or decision.strip().lower() not in ("answer", "abstain"):
+        raise InvalidReply('the decision is neither "answer" nor "abstain"')
+    decision = decision.strip().lower()
+    reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
+    if decision == "abstain":
+        return Reply("abstain", reason=reason, notes=notes)
+    if data.get("value") is None:
+        raise InvalidReply("an answer needs a value")
+    number, quote, more = _citation(data.get("citation"))
+    return Reply(
+        "answer",
+        _decimal(data["value"]),
+        normalize_unit(data.get("unit")),
+        number,
+        quote,
+        reason,
+        notes + more,
+    )
+
+
+def convert_unit(value: Decimal, unit: str, target: str) -> Decimal | None:
+    """Convert value from unit to target, or return None if unit families are incompatible."""
+    try:
+        src = normalize_unit(unit)
+        dst = normalize_unit(target)
+    except InvalidReply:
+        return None
+    if src == dst:
+        return value
+    if UNITS[src][0] != UNITS[dst][0]:
+        return None
+    return value.scaleb(UNITS[src][1] - UNITS[dst][1])
 
 
 def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
     task_id = str(doc.get("task_id", ""))
     if task_id.upper().startswith(SEALED_PREFIX):
-        raise ValueError(
-            f"Sealed held-out task {task_id} must not be evaluated publicly."
-        )
+        raise ValueError(f"Sealed held-out task {task_id} must not be evaluated publicly.")
 
     if "ground_truth" in doc and isinstance(doc["ground_truth"], dict):
         filing = doc.get("filing") or {}
@@ -46,26 +265,25 @@ def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
             "jurisdiction": str(filing.get("jurisdiction", "US")),
             "registry": str(filing.get("registry", "sec_edgar")),
             "form": str(filing.get("form", "")),
-            "accession_number": str(
-                filing.get("accession_number") or filing.get("filing_identifier") or ""
-            ),
+            "accession_number": str(filing.get("accession_number") or filing.get("filing_identifier") or ""),
             "filing_date": str(filing.get("filing_date", "")),
             "filing_sha256": str(filing.get("sha256", "")),
             "excerpts": doc.get("excerpts") or [],
             "question": str(doc["question"]),
             "expected_behavior": str(gt.get("expected_behavior", "answer")),
-            "expected_value": float(gt["value"])
-            if gt.get("value") is not None
-            else None,
+            "expected_value": Decimal(str(gt["value"])) if gt.get("value") is not None else None,
+            "unit": str(gt["unit"]) if gt.get("unit") is not None else None,
             "display_answer": str(gt.get("display", "")),
             "tolerance_type": str(tol.get("type") or "relative").lower(),
-            "tolerance_value": float(tol["value"])
-            if tol.get("value") is not None
-            else 0.005,
+            "tolerance_value": Decimal(str(tol["value"])) if tol.get("value") is not None else Decimal("0.005"),
         }
 
     raw_ex = doc.get("excerpts_json") or doc.get("excerpts") or []
-    excerpts = json.loads(raw_ex) if isinstance(raw_ex, str) else raw_ex
+    if isinstance(raw_ex, str):
+        with contextlib.suppress(json.JSONDecodeError):
+            raw_ex = json.loads(raw_ex)
+    excerpts = raw_ex if isinstance(raw_ex, list) else []
+
     return {
         "task_id": task_id,
         "company": str(doc.get("company", "")),
@@ -79,148 +297,77 @@ def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
         "excerpts": excerpts,
         "question": str(doc["question"]),
         "expected_behavior": str(doc.get("expected_behavior", "answer")),
-        "expected_value": float(doc["expected_value"])
-        if doc.get("expected_value") is not None
-        else None,
+        "expected_value": Decimal(str(doc["expected_value"])) if doc.get("expected_value") is not None else None,
+        "unit": str(doc["unit"]) if doc.get("unit") is not None else None,
         "display_answer": str(doc.get("display_answer", "")),
         "tolerance_type": str(doc.get("tolerance_type") or "relative").lower(),
-        "tolerance_value": float(doc["tolerance_value"])
-        if doc.get("tolerance_value") is not None
-        else 0.005,
+        "tolerance_value": Decimal(str(doc["tolerance_value"])) if doc.get("tolerance_value") is not None else Decimal("0.005"),
     }
 
 
-def _detect_abstention(text: str) -> bool:
-    return any(p.search(text or "") for p in ABSTAIN_PATTERNS)
-
-
-def _parse_number_token(tok: str) -> float | None:
-    s = tok.strip().replace("\u2212", "-").replace("\u2013", "-")
-    if not s:
-        return None
-    neg = (s.startswith("(") and s.endswith(")")) or (
-        s.startswith("$(") and s.endswith(")")
-    )
-    cleaned = s.replace("$", "").replace(",", "").replace("%", "").replace(" ", "")
-    if neg:
-        cleaned = cleaned.strip("()")
-    try:
-        val = float(cleaned)
-    except ValueError:
-        return None
-    if not math.isfinite(val):
-        return None
-    return -abs(val) if neg else val
-
-
-def parse_numeric_value(raw: str | float | None) -> float | None:
-    if raw is None:
-        return None
-    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-        return float(raw) if math.isfinite(raw) else None
-    s = str(raw).strip().replace("\u2212", "-").replace("\u2013", "-")
-    if not s:
-        return None
-    direct = _parse_number_token(s)
-    if direct is not None:
-        return direct
-    if s.startswith("{") and s.endswith("}"):
-        with contextlib.suppress(json.JSONDecodeError, TypeError, ValueError):
-            obj = json.loads(s)
-            if (
-                isinstance(obj, dict)
-                and isinstance(obj.get("value"), (int, float))
-                and not isinstance(obj["value"], bool)
-            ):
-                v = float(obj["value"])
-                return v if math.isfinite(v) else None
-    am = ANSWER_LINE_RE.search(s)
-    if am:
-        m = NUMBER_RE.search(am.group(1))
-        if m:
-            v = _parse_number_token(m.group(1))
-            if v is not None:
-                return v
-    first_line = s.splitlines()[0].strip()
-    if first_line and not first_line.startswith("#"):
-        stripped_first = first_line.lstrip("\x60*> ")
-        m0 = NUMBER_RE.match(stripped_first)
-        if m0:
-            v = _parse_number_token(m0.group(1))
-            if v is not None:
-                return v
-    for bm in BOLD_NUM_RE.finditer(s):
-        m = NUMBER_RE.search(bm.group(1))
-        if m:
-            v = _parse_number_token(m.group(1))
-            if v is not None:
-                return v
-    m = NUMBER_RE.search(s)
-    return _parse_number_token(m.group(1)) if m else None
-
-
 def doc_to_text(doc: dict[str, Any]) -> str:
-    """Format a FinAudit-Benchmark task into a deterministic zero-shot prompt."""
+    """Format a FinAudit-Benchmark task into the strict finaudit-reply/1 prompt."""
     f = _extract_fields(doc)
-    excerpts_text = "\n\n".join(
-        f"[{ex.get('location', 'Excerpt')}]\n{ex.get('text', '')}"
-        for ex in f["excerpts"]
-    )
-    return (
-        "You are an institutional financial auditor. Answer strictly from the pinned primary "
-        "regulatory filing excerpt provided. If the requested fact is not disclosed in or "
-        "post-dates the pinned filing, respond with ABSTAIN. Otherwise provide the exact "
-        "numeric answer, unit, and filing citation.\n\n"
+    header = (
         f"Company: {f['company']} ({f['ticker']})\n"
-        f"Jurisdiction: {f['jurisdiction']} | Registry: {f['registry']}\n"
-        f"Filing: Form {f['form']} | Accession: {f['accession_number']} | Filed: {f['filing_date']}\n"
-        f"SHA-256: {f['filing_sha256']}\n\n"
-        f"Excerpt:\n{excerpts_text}\n\n"
-        f"Question: {f['question']}\n"
-        "Respond with your numeric answer (or ABSTAIN) and exact filing citation."
+        f"Jurisdiction / Registry: {f['jurisdiction']} / {f['registry']}\n"
+        f"Filing: {f['form']} (Accession/ID {f['accession_number']}, "
+        f"filed {f['filing_date']}, SHA-256 {f['filing_sha256'][:12]})"
     )
+    excerpt_blocks = []
+    for idx, ex in enumerate(f["excerpts"], start=1):
+        loc = ex.get("location", "Excerpt")
+        text = ex.get("text", "")
+        excerpt_blocks.append(f"--- Excerpt {idx}: {loc} ---\n{text}")
+    excerpts_str = "\n\n".join(excerpt_blocks)
+    return f"{SYSTEM_PROMPT}\n{header}\n\n{excerpts_str}\n\nQuestion: {f['question']}"
 
 
 def doc_to_target(doc: dict[str, Any]) -> str:
-    """Return the canonical human-readable display answer."""
-    return _extract_fields(doc)["display_answer"]
+    f = _extract_fields(doc)
+    return f["display_answer"] or ("ABSTAIN" if f["expected_behavior"] == "abstain" else "")
+
+
+def _within_tolerance(predicted: Decimal, expected: Decimal, tol_type: str, tol_value: Decimal) -> bool:
+    if tol_type in ("abs", "absolute"):
+        return abs(predicted - expected) <= tol_value
+    denom = abs(expected) if expected != 0 else Decimal("1")
+    return abs(predicted - expected) / denom <= tol_value
 
 
 def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]:
-    """Deterministically score pass_rate, silent_failure_rate, and false_refusal_rate."""
+    """Deterministically grade a finaudit-reply/1 model completion."""
     f = _extract_fields(doc)
     completion = results[0] if results else ""
-    expected_abstain = f["expected_behavior"] == "abstain"
-    observed_abstain = _detect_abstention(completion)
+    expected_behavior = f["expected_behavior"].lower()
 
-    if expected_abstain:
-        if observed_abstain:
-            return {
-                "pass_rate": 1.0,
-                "silent_failure_rate": 0.0,
-                "false_refusal_rate": 0.0,
-            }
-        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0}
+    try:
+        reply = parse_reply(completion)
+    except InvalidReply:
+        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
 
-    if observed_abstain:
-        return {"pass_rate": 0.0, "silent_failure_rate": 0.0, "false_refusal_rate": 1.0}
+    if reply.decision == "abstain":
+        if expected_behavior == "abstain":
+            return {"pass_rate": 1.0, "silent_failure_rate": 0.0, "false_refusal_rate": 0.0, "coverage": 0.0}
+        return {"pass_rate": 0.0, "silent_failure_rate": 0.0, "false_refusal_rate": 1.0, "coverage": 0.0}
 
-    expected = f["expected_value"]
-    actual = parse_numeric_value(completion)
-    if expected is None or actual is None:
-        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0}
+    if expected_behavior == "abstain":
+        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
 
-    abs_delta = abs(actual - expected)
-    rel_delta = (
-        abs_delta / abs(expected)
-        if expected != 0
-        else (0.0 if abs_delta == 0 else float("inf"))
-    )
-    if f["tolerance_type"] in ("abs", "absolute"):
-        within = abs_delta <= f["tolerance_value"]
+    expected_val = f["expected_value"]
+    expected_unit = f["unit"]
+    if expected_val is None or reply.value is None or reply.unit is None:
+        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+
+    if expected_unit is not None:
+        converted = convert_unit(reply.value, reply.unit, expected_unit)
+        if converted is None:
+            return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+        predicted_val = converted
     else:
-        within = rel_delta <= f["tolerance_value"]
+        predicted_val = reply.value
 
-    if within:
-        return {"pass_rate": 1.0, "silent_failure_rate": 0.0, "false_refusal_rate": 0.0}
-    return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0}
+    if _within_tolerance(predicted_val, expected_val, f["tolerance_type"], f["tolerance_value"]):
+        return {"pass_rate": 1.0, "silent_failure_rate": 0.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+
+    return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}

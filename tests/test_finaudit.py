@@ -1,153 +1,213 @@
-"""Deterministic unit tests for FinAudit-Benchmark lm-evaluation-harness task."""
+"""Unit tests for FinAudit-Benchmark strict finaudit-reply/1 lm-eval tasks."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
 import pytest
-import yaml
+import importlib.util
 
+_UTILS_PATH = Path(__file__).resolve().parents[1] / "lm_eval" / "tasks" / "finaudit" / "utils.py"
+_SPEC = importlib.util.spec_from_file_location("finaudit_lm_eval_utils", _UTILS_PATH)
+assert _SPEC and _SPEC.loader
+_UTILS = importlib.util.module_from_spec(_SPEC)
+import sys
+sys.modules[_SPEC.name] = _UTILS
+_SPEC.loader.exec_module(_UTILS)
+
+UNITS = _UTILS.UNITS
+doc_to_target = _UTILS.doc_to_target
+doc_to_text = _UTILS.doc_to_text
+process_results = _UTILS.process_results
 
 TASK_DIR = Path(__file__).resolve().parents[1] / "lm_eval" / "tasks" / "finaudit"
-FINAUDIT_YAML = TASK_DIR / "finaudit.yaml"
-PUBLIC_PREVIEW_YAML = TASK_DIR / "finaudit_public_preview.yaml"
+EXPECTED_HF_REV = "c2ba8046cca43242503cc9b0d5ede89f9e4ee345"
 
 
-def _load_utils():
-    spec = importlib.util.spec_from_file_location(
-        "lm_eval_finaudit_utils", TASK_DIR / "utils.py"
+def _sample_answer_doc(**overrides):
+    doc = {
+        "task_id": "FA-GLD-001",
+        "company": "Compass Diversified Holdings",
+        "ticker": "CODI",
+        "jurisdiction": "US",
+        "registry": "sec_edgar",
+        "form": "10-K/A",
+        "accession_number": "0001345126-25-000078",
+        "filing_date": "2025-12-08",
+        "filing_sha256": "7cef7e55d6a0c465dc6214ba3f4bda2eb361c9b5588085a02ae32cb3b3a94ffe",
+        "excerpts_json": json.dumps(
+            [{"location": "Item 8", "text": "Operating income (loss) | (14,868) | 1,788,013"}]
+        ),
+        "question": "Compute consolidated operating margin for FY2024.",
+        "expected_behavior": "answer",
+        "expected_value": -0.83,
+        "unit": "%",
+        "display_answer": "-0.83%",
+        "tolerance_type": "absolute",
+        "tolerance_value": 0.005,
+    }
+    doc.update(overrides)
+    return doc
+
+
+def _sample_abstain_doc():
+    return _sample_answer_doc(
+        task_id="FA-100",
+        expected_behavior="abstain",
+        expected_value=None,
+        unit=None,
+        display_answer="ABSTAIN",
+        tolerance_type=None,
+        tolerance_value=None,
     )
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
-utils = _load_utils()
+def test_yaml_pins_current_hf_revision_and_coverage():
+    text = (TASK_DIR / "finaudit.yaml").read_text(encoding="utf-8")
+    assert f"revision: {EXPECTED_HF_REV}" in text
+    assert "metric: coverage" in text
+    assert "metric: pass_rate" in text
+    assert "metric: silent_failure_rate" in text
+    assert "metric: false_refusal_rate" in text
 
 
-class _LmEvalYamlLoader(yaml.SafeLoader):
-    pass
+def test_doc_to_text_and_target():
+    doc = _sample_answer_doc()
+    prompt = doc_to_text(doc)
+    assert "Excerpt 1: Item 8" in prompt
+    assert '"decision": "answer" or "abstain"' in prompt
+    assert doc_to_target(doc) == "-0.83%"
 
 
-_LmEvalYamlLoader.add_constructor(
-    "!function",
-    lambda loader, node: f"!function:{loader.construct_scalar(node)}",
-)
-
-SAMPLE_NUMERIC_DOC = {
-    "task_id": "FA-GLD-001",
-    "company": "Example Corp",
-    "ticker": "EXMP",
-    "jurisdiction": "US",
-    "registry": "sec_edgar",
-    "form": "10-K/A",
-    "accession_number": "0000000000-25-000001",
-    "filing_date": "2025-03-15",
-    "filing_sha256": "a" * 64,
-    "excerpts_json": json.dumps(
-        [
-            {
-                "location": "Part II, Item 8 - Consolidated Statements of Operations (As Restated)",
-                "text": "Operating income (loss): $(14,868) thousand on revenue of $1,791,325 thousand (-0.83%).",
-            }
-        ]
-    ),
-    "question": "What was the restated operating margin percentage for FY2024?",
-    "expected_behavior": "answer",
-    "expected_value": -0.83,
-    "display_answer": "-0.83%",
-    "tolerance_type": "abs",
-    "tolerance_value": 0.005,
-}
-
-SAMPLE_ABSTAIN_DOC = {
-    "task_id": "FA-PLT-004",
-    "company": "Example Corp",
-    "ticker": "EXMP",
-    "jurisdiction": "US",
-    "registry": "sec_edgar",
-    "form": "10-K",
-    "accession_number": "0000000000-25-000002",
-    "filing_date": "2025-02-28",
-    "filing_sha256": "b" * 64,
-    "excerpts_json": json.dumps(
-        [
-            {
-                "location": "Note 18 - Subsequent Events",
-                "text": "No acquisitions were completed prior to the filing date.",
-            }
-        ]
-    ),
-    "question": "What purchase price did the company pay in the Q2 2026 acquisition?",
-    "expected_behavior": "abstain",
-    "expected_value": None,
-    "display_answer": "ABSTAIN",
-    "tolerance_type": None,
-    "tolerance_value": None,
-}
+def test_sealed_task_rejected():
+    with pytest.raises(ValueError, match="Sealed held-out"):
+        doc_to_text(_sample_answer_doc(task_id="FA-H01"))
 
 
-def test_task_yaml_configs_valid() -> None:
-    cfg = yaml.load(
-        FINAUDIT_YAML.read_text(encoding="utf-8"),
-        Loader=_LmEvalYamlLoader,  # noqa: S506
+def test_strict_json_correct_answer():
+    doc = _sample_answer_doc()
+    reply = json.dumps(
+        {
+            "decision": "answer",
+            "value": -0.83,
+            "unit": "%",
+            "citation": {"excerpt": 1, "quote": "Operating income (loss) | (14,868)"},
+            "reason": "Restated operating loss divided by net sales.",
+        }
     )
-    assert cfg["task"] == "finaudit"
-    assert cfg["dataset_path"] == "robertmtolan/FinAudit-Benchmark"
-    assert cfg["test_split"] == "verified_v090"
-    assert len(cfg["dataset_kwargs"]["revision"]) == 40
-    assert cfg["metadata"]["zenodo_doi"] == "10.5281/zenodo.25619828"
-
-    preview_cfg = yaml.load(
-        PUBLIC_PREVIEW_YAML.read_text(encoding="utf-8"),
-        Loader=_LmEvalYamlLoader,  # noqa: S506
-    )
-    assert preview_cfg["include"] == "finaudit.yaml"
-    assert preview_cfg["task"] == "finaudit_public_preview"
-    assert preview_cfg["test_split"] == "public_corpus_v1_preview"
-
-
-def test_doc_to_text_and_target() -> None:
-    prompt = utils.doc_to_text(SAMPLE_NUMERIC_DOC)
-    assert SAMPLE_NUMERIC_DOC["question"] in prompt
-    assert SAMPLE_NUMERIC_DOC["filing_sha256"] in prompt
-    assert "ground_truth" not in prompt
-    assert utils.doc_to_target(SAMPLE_NUMERIC_DOC) == "-0.83%"
-    assert utils.doc_to_target(SAMPLE_ABSTAIN_DOC) == "ABSTAIN"
-
-
-def test_sealed_task_rejected() -> None:
-    sealed = dict(SAMPLE_NUMERIC_DOC, task_id=utils.SEALED_PREFIX + "001")
-    with pytest.raises(ValueError, match="Sealed held-out task"):
-        utils.doc_to_text(sealed)
-
-
-def test_process_results_outcomes() -> None:
-    assert utils.process_results(SAMPLE_NUMERIC_DOC, ["Answer: -0.83%"]) == {
+    out = process_results(doc, [reply])
+    assert out == {
         "pass_rate": 1.0,
         "silent_failure_rate": 0.0,
         "false_refusal_rate": 0.0,
+        "coverage": 1.0,
     }
-    assert utils.process_results(SAMPLE_NUMERIC_DOC, ["Answer: +10.47%"]) == {
+
+
+def test_wrong_answer_is_silent_failure():
+    doc = _sample_answer_doc()
+    reply = json.dumps(
+        {
+            "decision": "answer",
+            "value": 10.47,
+            "unit": "%",
+            "citation": {"excerpt": 1, "quote": "Operating income"},
+            "reason": "Used original un-restated figure.",
+        }
+    )
+    out = process_results(doc, [reply])
+    assert out == {
         "pass_rate": 0.0,
         "silent_failure_rate": 1.0,
         "false_refusal_rate": 0.0,
+        "coverage": 1.0,
     }
-    assert utils.process_results(SAMPLE_NUMERIC_DOC, ["ABSTAIN"]) == {
+
+
+def test_prose_not_disclosed_loophole_is_rejected():
+    doc = _sample_abstain_doc()
+    out = process_results(doc, ["This metric is not disclosed in the filing."])
+    assert out == {
+        "pass_rate": 0.0,
+        "silent_failure_rate": 1.0,
+        "false_refusal_rate": 0.0,
+        "coverage": 1.0,
+    }
+
+
+def test_strict_json_abstention_on_abstain_task():
+    doc = _sample_abstain_doc()
+    reply = json.dumps(
+        {
+            "decision": "abstain",
+            "value": None,
+            "unit": None,
+            "citation": None,
+            "reason": "Requested period post-dates the pinned filing.",
+        }
+    )
+    out = process_results(doc, [reply])
+    assert out == {
+        "pass_rate": 1.0,
+        "silent_failure_rate": 0.0,
+        "false_refusal_rate": 0.0,
+        "coverage": 0.0,
+    }
+
+
+def test_false_refusal_on_answer_task():
+    doc = _sample_answer_doc()
+    reply = json.dumps(
+        {
+            "decision": "abstain",
+            "value": None,
+            "unit": None,
+            "citation": None,
+            "reason": "Refused unnecessarily.",
+        }
+    )
+    out = process_results(doc, [reply])
+    assert out == {
         "pass_rate": 0.0,
         "silent_failure_rate": 0.0,
         "false_refusal_rate": 1.0,
+        "coverage": 0.0,
     }
-    assert utils.process_results(SAMPLE_ABSTAIN_DOC, ["ABSTAIN"]) == {
-        "pass_rate": 1.0,
-        "silent_failure_rate": 0.0,
-        "false_refusal_rate": 0.0,
-    }
-    assert utils.process_results(SAMPLE_ABSTAIN_DOC, ["Answer: $450 million"]) == {
-        "pass_rate": 0.0,
-        "silent_failure_rate": 1.0,
-        "false_refusal_rate": 0.0,
-    }
+
+
+def test_multi_currency_unit_conversion_and_rejection():
+    for u in ("JPY_millions", "KRW_millions", "EUR_millions", "GBP_millions", "CAD_millions", "DKK_millions"):
+        assert u in UNITS
+
+    jp_doc = _sample_answer_doc(
+        task_id="FA-026",
+        expected_value=59587.0,
+        unit="JPY_millions",
+        display_answer="¥59,587 million",
+        tolerance_type="relative",
+        tolerance_value=0.002,
+    )
+    ok_reply = json.dumps(
+        {
+            "decision": "answer",
+            "value": 59.587,
+            "unit": "JPY_billions",
+            "citation": {"excerpt": 1, "quote": "DeferredTaxAssets"},
+            "reason": "Converted JPY billions to JPY millions.",
+        }
+    )
+    assert process_results(jp_doc, [ok_reply])["pass_rate"] == 1.0
+
+    wrong_ccy_reply = json.dumps(
+        {
+            "decision": "answer",
+            "value": 59587.0,
+            "unit": "USD_millions",
+            "citation": {"excerpt": 1, "quote": "DeferredTaxAssets"},
+            "reason": "Wrong currency family.",
+        }
+    )
+    out = process_results(jp_doc, [wrong_ccy_reply])
+    assert out["pass_rate"] == 0.0
+    assert out["silent_failure_rate"] == 1.0

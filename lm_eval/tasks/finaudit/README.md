@@ -10,7 +10,7 @@ Homepage: [https://finaudit.roberttolan.com](https://finaudit.roberttolan.com)
 
 Repository: [https://github.com/robertmtolan/FinAudit-Benchmark](https://github.com/robertmtolan/FinAudit-Benchmark)
 
-Hugging Face Dataset: [https://huggingface.co/datasets/robertmtolan/FinAudit-Benchmark](https://huggingface.co/datasets/robertmtolan/FinAudit-Benchmark) (pinned revision `796ce89433a3f265c8a561cdef6f0b51359a7009`)
+Hugging Face Dataset: [https://huggingface.co/datasets/robertmtolan/FinAudit-Benchmark](https://huggingface.co/datasets/robertmtolan/FinAudit-Benchmark) (pinned revision `c2ba8046cca43242503cc9b0d5ede89f9e4ee345`)
 
 Zenodo Archive (v0.9.0): [10.5281/zenodo.25619828](https://doi.org/10.5281/zenodo.25619828) (Concept DOI: [10.5281/zenodo.25619827](https://doi.org/10.5281/zenodo.25619827))
 
@@ -33,7 +33,7 @@ FinAudit-Benchmark evaluates financial AI systems on SHA-256-pinned primary regu
 ### Tasks
 
 - `finaudit`: Audited v0.9.0 split (`verified_v090`, 12 tasks: 10 numeric, 2 abstention) across six accounting failure modes.
-- `finaudit_public_preview`: Public global corpus preview split (`public_corpus_v1_preview`, 76 tasks across 9 jurisdictions: 60 numeric, 16 abstention).
+- `finaudit_public_preview`: Public global corpus preview split (`public_corpus_v1_preview`, 93 tasks across 9 jurisdictions: 60 numeric, 16 abstention).
 
 A separate private held-out split is maintained offline and excluded from public distribution.
 
@@ -49,7 +49,7 @@ lm_eval \
   --output_path logs/finaudit
 ```
 
-Evaluate the 76-task public global corpus preview split:
+Evaluate the 93-task public global corpus preview split:
 
 ```bash
 lm_eval \

@@ -2,7 +2,7 @@ task: finaudit
 dataset_path: robertmtolan/FinAudit-Benchmark
 dataset_name: default
 dataset_kwargs:
-  revision: 796ce89433a3f265c8a561cdef6f0b51359a7009
+  revision: c2ba8046cca43242503cc9b0d5ede89f9e4ee345
 test_split: verified_v090
 output_type: generate_until
 doc_to_text: !function utils.doc_to_text
@@ -24,6 +24,9 @@ metric_list:
   - metric: false_refusal_rate
     aggregation: mean
     higher_is_better: false
+  - metric: coverage
+    aggregation: mean
+    higher_is_better: true
 metadata:
   version: "0.9.0"
   schema_version: "1.1.0"
