@@ -24,7 +24,8 @@ translating from Italian and potential cultural biases; (ii) in addition to well
 ### Groups
 
 - `evalita-mp`: All tasks (perplexity and non-perplexity based).
-- `evalita-mp_gen`: Only generative tasks.
+- `evalita-mp_gen`: Only generative tasks. Reports two separate sample-weighted means, each over only the subtasks with that metric:
+  `f1` (lexical substitution, NER, relation extraction) and `rouge1` (summarization). `evalita-mp` aggregates only `acc`, so neither is a full-benchmark score.
 - `evalita-mp_mc`: Only perplexity-based tasks.
 
 #### Tasks
