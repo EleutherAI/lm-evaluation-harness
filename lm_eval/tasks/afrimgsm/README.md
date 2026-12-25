@@ -73,3 +73,7 @@ If other tasks on this dataset are already supported:
 * [x] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [x] Have you noted which, if any, published evaluation setups are matched by this variant?
   * [x] Checked for equivalence with v0.3.0 LM Evaluation Harness
+
+### Changelog
+
+* `afrimgsm_cot_*` (not `afrimgsm_cot_translate_*`) v3.0 (2026-12-25): few-shot answers keep their full text. `doc_to_target` removed the first 21 characters in every language, which is only right for English. Few-shot scores are not comparable with v2.0.

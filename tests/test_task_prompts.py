@@ -28,3 +28,31 @@ def test_doc_to_text_renders_real_newlines(config_path, doc):
 
     assert "\\n" not in prompt
     assert "\n" in prompt
+
+
+@pytest.mark.parametrize("prompt", range(1, 6))
+@pytest.mark.parametrize(
+    ("lang", "answer", "expected"),
+    [
+        ("eng", "Step-by-step answer: 5 + 6 = 11.", "5 + 6 = 11."),
+        ("amh", "በቅደም ተከተል: 5 + 6 = 11 ።", "5 + 6 = 11 ።"),
+        ("yor", "Ìdáhùn lẹ́sẹsẹ: 5 + 6 = 11.", "5 + 6 = 11."),
+        (
+            "swa",
+            "Roger alianza kwa mipira 5. Jibu ni 11.",
+            "Roger alianza kwa mipira 5. Jibu ni 11.",
+        ),
+        (
+            "fra",
+            "Roger a 5 balles. Total : 5 + 6 = 11.",
+            "Roger a 5 balles. Total : 5 + 6 = 11.",
+        ),
+    ],
+)
+def test_afrimgsm_cot_target_drops_only_the_answer_prefix(
+    prompt, lang, answer, expected
+):
+    path = TASKS_DIR / f"afrimgsm/direct_cot/prompt_{prompt}/afrimgsm_cot_{lang}.yaml"
+    config = load_yaml(path, resolve_func=False)
+    doc = {"answer": answer, "answer_number": 11}
+    assert apply_template(config["doc_to_target"], doc) == expected
