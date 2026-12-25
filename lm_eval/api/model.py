@@ -4,9 +4,10 @@ import json
 import logging
 import os
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Optional
 
 from tqdm import tqdm
+from typing_extensions import Self
 
 from lm_eval import utils
 
@@ -18,8 +19,6 @@ if TYPE_CHECKING:
 
 
 eval_logger = logging.getLogger(__name__)
-
-T = TypeVar("T", bound="LM")
 
 
 class LM(abc.ABC):
@@ -52,7 +51,6 @@ class LM(abc.ABC):
             A list of ``(logprob, is_greedy)`` tuples — the log-probability of
             the continuation and whether it would be produced by greedy decoding.
         """
-        pass
 
     @abc.abstractmethod
     def loglikelihood_rolling(self, requests: list["Instance"]) -> list[float]:
@@ -93,7 +91,6 @@ class LM(abc.ABC):
             A list of ``(logprob,)`` tuples — the log-probability of the string
             conditioned on the BOS/EOS token (or ``prefix_token_id``).
         """
-        pass
 
     # TODO: Add an optional max length
     @abc.abstractmethod
@@ -108,7 +105,6 @@ class LM(abc.ABC):
         Returns:
             A list of generated continuation strings, one per request.
         """
-        pass
 
     def apply_chat_template(
         self, chat_history: list[dict[str, str]], add_generation_prompt=True
@@ -129,8 +125,8 @@ class LM(abc.ABC):
 
     @classmethod
     def create_from_arg_string(
-        cls: type[T], arg_string: str, additional_config: dict | None = None
-    ) -> T:
+        cls, arg_string: str, additional_config: dict | None = None
+    ) -> Self:
         """Create an LM instance from a comma-separated argument string.
 
         Args:
@@ -147,10 +143,10 @@ class LM(abc.ABC):
 
     @classmethod
     def create_from_arg_obj(
-        cls: type[T],
+        cls,
         arg_dict: dict[str, Any],
         additional_config: dict[str, Any] | None = None,
-    ) -> T:
+    ) -> Self:
         """Create an LM instance from a dictionary of arguments.
 
         Args:
@@ -382,7 +378,6 @@ class TemplateLM(LM):
         Must handle strings that already contain the BOS token when
         ``add_special_tokens`` is None. Otherwise, uses the flag as given.
         """
-        pass
 
     @abc.abstractmethod
     def _loglikelihood_tokens(
@@ -397,7 +392,9 @@ class TemplateLM(LM):
 
         Trailing spaces in the context are moved to the continuation to preserve
         word-boundary tokenization. Causal models encode the full sequence then
-        split; seq2seq models encode each part independently.
+        split. If the cut drops part of a nonempty continuation, use a separate
+        encoding only when it preserves the text at the join. Seq2seq models
+        encode each part independently.
 
         Note:
             Does NOT handle empty context — the caller is responsible for that
@@ -423,6 +420,30 @@ class TemplateLM(LM):
 
             context_enc_len = len(context_enc)
             continuation_enc = whole_enc[context_enc_len:]
+
+            # A token spanning the join can leave a nonempty but incomplete suffix.
+            if continuation_enc and whole_enc[:context_enc_len] != context_enc:
+                decode = getattr(self, "tok_decode", None)
+                if callable(decode):
+                    prefix = decode(context_enc)
+                    separate = self.tok_encode(continuation, add_special_tokens=False)
+                    # A decoder may hide an extra BOS. Check the join too, as
+                    # encoding separately can introduce a leading space.
+                    if (
+                        separate
+                        and separate[0] != self.prefix_token_id
+                        and isinstance(prefix, str)
+                        and decode(context_enc + separate)
+                        == prefix + continuation
+                        == decode(whole_enc)
+                    ):
+                        return context_enc, separate
+                utils.warning_once(
+                    eval_logger,
+                    "Context tokens are not a prefix of the joint encoding. "
+                    "Could not verify a separate encoding, so the original split "
+                    "may omit continuation text.",
+                )
         else:
             # for SEQ2SEQ case we need to encode separately
             context_enc = self.tok_encode(context)
