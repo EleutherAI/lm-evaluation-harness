@@ -98,3 +98,6 @@ If other tasks on this dataset are already supported:
   - fix fewshot format: Changed inconsistent usage of ':' (ASCII) and '：' (Chinese) to use '：' consistently.
 - direct ver 4
   - Corrected `doc_to_target` field to return the numeric answer (`answer_number`) instead string slicing through `answer` field.
+- (native_cot) ver 5; (en_cot) ver 4
+  - ja, zh: few-shot answers keep their first character. ru: they no longer start with an extra space.
+  - ru native_cot: the prompt says `Пошаговое решение:` with the missing space, as in the dataset.
