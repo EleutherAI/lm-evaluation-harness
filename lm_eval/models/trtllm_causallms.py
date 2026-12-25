@@ -243,6 +243,17 @@ class TRTLLM(TemplateLM):
     ) -> List[Tuple[float, bool]]:
         res = []
 
+        # Every continuation token needs a preceding token. Truncating the
+        # continuation itself would produce an incomplete likelihood score.
+        for _, _, continuation_enc in requests:
+            if len(continuation_enc) >= self.max_length:
+                raise ValueError(
+                    f"Cannot score a continuation of {len(continuation_enc)} tokens "
+                    f"with max_input_len={self.max_length}: expected at most "
+                    f"{self.max_length - 1} continuation tokens so one conditioning "
+                    "token remains."
+                )
+
         def _collate(x):
             toks = x[1] + x[2]
             return -len(toks), tuple(toks)
