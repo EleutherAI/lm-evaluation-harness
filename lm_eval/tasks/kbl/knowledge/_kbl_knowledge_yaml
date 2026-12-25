@@ -16,5 +16,7 @@ filter_list:
   - name: "get-answer"
     filter:
       - function: "regex"
-        regex_pattern: "([A-E]).*"
+        regex_pattern: '(?a)(?<![\w/])([A-E])(?![\w/])'
       - function: "take_first"
+metadata:
+  version: 1.0

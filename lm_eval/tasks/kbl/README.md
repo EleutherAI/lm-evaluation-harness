@@ -113,6 +113,12 @@ Homepage: `https://github.com/lbox-kr/kbl`
 * `bar_exam_responsibility_2022`: `Korean bar exam multiple-choice questions, professional responsibility (RESP) examination`
 * `bar_exam_responsibility_2023`: `Korean bar exam multiple-choice questions, professional responsibility (RESP) examination`
 
+### Answer extraction
+
+Version 1.0 takes the first choice letter outside ASCII words and slash-separated
+tokens. This keeps Korean suffixes such as `B입니다` and skips the letters in
+`Answer`, `CCTV`, and `N/A`. Reasoning tasks accept only `A` and `B`.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
