@@ -204,21 +204,15 @@ def __postprocess_pred(pred):
 def translate_model_answer_to_labels(answer, labels, option_format=None):
     answer = answer.upper()
 
-    if option_format is None:
+    if option_format is None or "numeral" not in option_format:
         return answer
 
-    elif "numeral" in option_format:
-        if "roman" in option_format:
-            if answer not in ROMAN_NUMERALS:
-                return answer
-            else:
-                return labels[ROMAN_NUMERALS.index(answer)]
-
-        if answer not in NUMERALS:
-            return answer
-        else:
-            return labels[NUMERALS.index(answer)]
-
+    # A numeral supported by the template can exceed a task's label set.
+    numerals = ROMAN_NUMERALS if "roman" in option_format else NUMERALS
+    if answer in numerals:
+        index = numerals.index(answer)
+        if index < len(labels):
+            return labels[index]
     return answer
 
 
