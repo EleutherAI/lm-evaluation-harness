@@ -721,6 +721,17 @@ def register_metric(**args):
         assert "metric" in args
         name = args["metric"]
 
+        # Resolve the aggregation before mutating any registry, so an unknown
+        # name cannot leave the metric half-registered. Built-in aggregations
+        # live in lm_eval.api.metrics, which may not be imported yet when a
+        # plugin registers a metric first.
+        agg_fn = None
+        if "aggregation" in args:
+            agg_name = args["aggregation"]
+            if agg_name not in aggregation_registry:
+                import lm_eval.api.metrics  # noqa: F401
+            agg_fn = aggregation_registry.get(agg_name)
+
         # Register the metric function
         metric_registry.register(name)(fn)
 
@@ -730,7 +741,6 @@ def register_metric(**args):
 
         # Register aggregation if provided
         if "aggregation" in args:
-            agg_fn = aggregation_registry.get(args["aggregation"])
             metric_agg_registry.register(name, target=agg_fn)
 
         return fn

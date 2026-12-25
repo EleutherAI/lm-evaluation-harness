@@ -1,5 +1,6 @@
 """Tests for runtime plugin registration (entry points + --plugins imports)."""
 
+import subprocess
 import sys
 import types
 
@@ -375,3 +376,214 @@ def test_import_plugins_tolerates_bad_module():
 def test_import_plugins_noop_on_empty():
     import_plugins(None)
     import_plugins([])
+
+
+def _run_fresh_python(script: str, *args: str) -> subprocess.CompletedProcess:
+    """Run inline code in a fresh interpreter so registries start empty."""
+    return subprocess.run(  # noqa: S603 - fixed interpreter and inline test code
+        [sys.executable, "-c", script, *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=120,
+    )
+
+
+def test_register_metric_resolves_builtin_aggregation_lazily():
+    """register_metric resolves a built-in aggregation before metrics is imported."""
+    script = """
+from lm_eval.api.registry import (
+    aggregation_registry,
+    get_metric,
+    get_metric_aggregation,
+    is_higher_better,
+    metric_registry,
+    register_metric,
+)
+
+assert len(aggregation_registry) == 0, "metrics module should not be loaded yet"
+
+
+@register_metric(metric="my_metric", aggregation="mean", higher_is_better=True)
+def my_metric(items):
+    return items
+
+
+assert metric_registry.get("my_metric") is my_metric
+assert is_higher_better("my_metric") is True
+assert get_metric("my_metric") is my_metric
+assert get_metric_aggregation("my_metric").__name__ == "mean"
+assert "mean" in aggregation_registry
+"""
+    result = _run_fresh_python(script)
+    assert result.returncode == 0, result.stderr
+
+
+def test_import_plugins_metric_with_builtin_aggregation(tmp_path):
+    """--plugins can register a metric using a built-in aggregation."""
+    (tmp_path / "plugin_uses_builtin_agg.py").write_text(
+        "from lm_eval.api.registry import register_metric\n"
+        "\n"
+        "\n"
+        "@register_metric(\n"
+        "    metric='plugin_builtin_agg_metric',\n"
+        "    higher_is_better=True,\n"
+        "    aggregation='mean',\n"
+        ")\n"
+        "def plugin_metric(items):\n"
+        "    return items\n",
+        encoding="utf-8",
+    )
+    script = """
+import sys
+
+sys.path.insert(0, sys.argv[1])
+
+from lm_eval.api.registry import (
+    aggregation_registry,
+    get_metric,
+    get_metric_aggregation,
+    import_plugins,
+    is_higher_better,
+)
+
+assert len(aggregation_registry) == 0, "metrics module should not be loaded yet"
+import_plugins(["plugin_uses_builtin_agg"])
+
+metric = get_metric("plugin_builtin_agg_metric")
+assert metric.__name__ == "plugin_metric"
+assert is_higher_better("plugin_builtin_agg_metric") is True
+assert get_metric_aggregation("plugin_builtin_agg_metric").__name__ == "mean"
+"""
+    result = _run_fresh_python(script, str(tmp_path))
+    assert result.returncode == 0, result.stderr
+
+
+def test_register_metric_builtin_aggregation_after_custom_aggregation():
+    """A custom aggregation registered first must not hide built-in ones."""
+    script = """
+from lm_eval.api.registry import (
+    aggregation_registry,
+    get_metric_aggregation,
+    register_aggregation,
+    register_metric,
+)
+
+
+@register_aggregation("my_agg")
+def my_agg(items):
+    return sum(items)
+
+
+assert len(aggregation_registry) == 1
+
+
+@register_metric(metric="my_metric", aggregation="mean", higher_is_better=True)
+def my_metric(items):
+    return items
+
+
+assert get_metric_aggregation("my_metric").__name__ == "mean"
+assert aggregation_registry.get("mean")([2, 4]) == 3
+"""
+    result = _run_fresh_python(script)
+    assert result.returncode == 0, result.stderr
+
+
+def test_register_metric_unknown_aggregation_leaves_no_partial_state():
+    """An unknown aggregation raises KeyError without half-registering the metric."""
+    script = """
+from lm_eval.api.registry import (
+    higher_is_better_registry,
+    metric_agg_registry,
+    metric_registry,
+    register_metric,
+)
+
+try:
+    @register_metric(
+        metric="bad_metric",
+        aggregation="does_not_exist",
+        higher_is_better=True,
+    )
+    def bad_metric(items):
+        return items
+except KeyError as exc:
+    assert "does_not_exist" in str(exc)
+else:
+    raise AssertionError("register_metric should raise KeyError")
+
+assert "bad_metric" not in metric_registry
+assert "bad_metric" not in higher_is_better_registry
+assert "bad_metric" not in metric_agg_registry
+"""
+    result = _run_fresh_python(script)
+    assert result.returncode == 0, result.stderr
+
+
+def test_entrypoint_metric_upgrades_with_builtin_aggregation(tmp_path):
+    """Lazy entry-point materialization can resolve a built-in aggregation."""
+    (tmp_path / "plugin_ep_uses_builtin_agg.py").write_text(
+        "from lm_eval.api.registry import register_metric\n"
+        "\n"
+        "\n"
+        "@register_metric(\n"
+        "    metric='ep_builtin_agg_metric',\n"
+        "    higher_is_better=True,\n"
+        "    aggregation='mean',\n"
+        ")\n"
+        "def ep_metric(items):\n"
+        "    return items\n",
+        encoding="utf-8",
+    )
+    script = """
+import importlib.metadata as md
+import sys
+
+sys.path.insert(0, sys.argv[1])
+
+from lm_eval.api import registry as registry_mod
+from lm_eval.api.registry import (
+    aggregation_registry,
+    get_metric,
+    get_metric_aggregation,
+    is_higher_better,
+    register_aggregation,
+    register_metric,
+)
+
+# Populate every side-effect registry first so the lazy-init guards in
+# get_metric/is_higher_better do not import built-ins on our behalf.
+@register_aggregation("custom_ep_agg")
+def custom_ep_agg(items):
+    return sum(items)
+
+
+@register_metric(
+    metric="custom_ep_metric",
+    higher_is_better=True,
+    aggregation="custom_ep_agg",
+)
+def custom_ep_metric(items):
+    return items
+
+
+assert len(aggregation_registry) == 1, "metrics module should not be loaded yet"
+ep = md.EntryPoint(
+    name="ep_builtin_agg_metric",
+    value="plugin_ep_uses_builtin_agg:ep_metric",
+    group="lm_eval.metrics",
+)
+registry_mod.md.entry_points = lambda *, group: [ep] if group == "lm_eval.metrics" else []
+
+metric = get_metric("ep_builtin_agg_metric")
+assert metric.__name__ == "ep_metric"
+assert metric is sys.modules["plugin_ep_uses_builtin_agg"].ep_metric
+assert is_higher_better("ep_builtin_agg_metric") is True
+assert get_metric_aggregation("ep_builtin_agg_metric").__name__ == "mean"
+assert "mean" in aggregation_registry
+"""
+    result = _run_fresh_python(script, str(tmp_path))
+    assert result.returncode == 0, result.stderr
