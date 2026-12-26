@@ -1,6 +1,9 @@
 include: _babilong_common_yaml
 task: babilong_qa19
 test_split: qa19
+process_results: !function single_label.path
+metadata:
+  version: 0.1
 dataset_name: 0k
 description: "I will give you context with the facts about different places and their locations, hidden in some random text and a question. You need to answer the question based only on the information from the facts.\nYour answer should contain only two letters, separated by a comma - ordinal directions. You can choose the letters from $n$, $s$, $e$ and $w$. Do not write anything else after that.\n\n"
 doc_to_text: "{{input.strip()}}\n{{question.strip()}}"
