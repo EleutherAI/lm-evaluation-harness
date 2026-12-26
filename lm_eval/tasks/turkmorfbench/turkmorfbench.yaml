@@ -1,0 +1,20 @@
+task: turkmorfbench
+dataset_path: ecloudtech/TurkMorfBench
+dataset_kwargs:
+  revision: a6f9b466e312b400e337c1367ed64811a4972bc1  # data 3.6.0
+  data_files:
+    test: turkmorfbench_v3_cekirdek.jsonl
+test_split: test
+output_type: multiple_choice
+num_fewshot: 0
+doc_to_text: "Kelime: {{govde}}\nÇekimli biçim:"
+target_delimiter: " "
+doc_to_choice: "{{secenek}}"
+doc_to_target: altin_sira
+process_results: !function utils.process_results
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
