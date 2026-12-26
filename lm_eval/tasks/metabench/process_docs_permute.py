@@ -9,6 +9,19 @@ def hash_string(string: str) -> str:
     return hashlib.sha256(string.encode("utf-8")).hexdigest()
 
 
+def _permute_choices(
+    choices: list[str], answer: int, question_hash: str
+) -> tuple[list[str], int]:
+    """Move the answer to another slot, independently of cache hits and row order."""
+    rng = random.Random(question_hash)
+    indices = [i for i in range(len(choices)) if i != answer]
+    # Pick the destination first, then fill the remaining slots uniformly.
+    new_answer = rng.choice(indices)
+    rng.shuffle(indices)
+    indices.insert(new_answer, answer)
+    return [choices[i] for i in indices], new_answer
+
+
 def process_arc(dataset: datasets.Dataset) -> datasets.Dataset:
     def _subprocess(doc):
         long_prompt = ""
@@ -26,14 +39,11 @@ def process_arc(dataset: datasets.Dataset) -> datasets.Dataset:
         doc.pop("alltwentyfiveshot_longprompt")
         doc["original_hash"] = hash_string(doc["question"])
 
-        # permute choices randomly without replacement (the new answer label will never be the answer label recorded in the original benchmarks)
-        original_answer_idx = doc["choices"]["label"].index(doc["answerKey"])
-        correct_answer_text = doc["choices"]["text"][original_answer_idx]
-        new_answer_idx = original_answer_idx
-
-        while new_answer_idx is original_answer_idx:
-            random.shuffle(doc["choices"]["text"])
-            new_answer_idx = doc["choices"]["text"].index(correct_answer_text)
+        doc["choices"]["text"], new_answer_idx = _permute_choices(
+            doc["choices"]["text"],
+            doc["choices"]["label"].index(doc["answerKey"]),
+            doc["original_hash"],
+        )
         doc["answerKey"] = doc["choices"]["label"][new_answer_idx]
 
         return doc
@@ -57,13 +67,10 @@ def process_hellaswag(dataset: datasets.Dataset) -> datasets.Dataset:
         doc.pop("ctx")
         doc["query"] = process_txt(doc["activity_label"] + ": " + ctx)
 
-        # permute choices randomly without replacement (the new answer label will never be the answer label recorded in the original benchmarks)
-        original_answer_idx = int(doc["label"])
-        correct_answer_text = doc["endings"][original_answer_idx]
-        new_answer_idx = original_answer_idx
-        while new_answer_idx is original_answer_idx:
-            random.shuffle(doc["endings"])
-            new_answer_idx = doc["endings"].index(correct_answer_text)
+        doc["original_hash"] = hash_string(doc["query"])
+        doc["endings"], new_answer_idx = _permute_choices(
+            doc["endings"], int(doc["label"]), doc["original_hash"]
+        )
         doc["label"] = str(new_answer_idx)
 
         doc["choices"] = [process_txt(ending) for ending in doc["endings"]]
@@ -98,7 +105,6 @@ def process_hellaswag(dataset: datasets.Dataset) -> datasets.Dataset:
             doc.pop(f"hellaswag_split_shot_{shot}")
             doc.pop(f"hellaswag_split_type_shot_{shot}")
 
-        doc["original_hash"] = hash_string(doc["query"])
         doc["ten_shot_preprompt"] = long_prompt
         doc.pop("alltenshot_longprompt")
         return doc
@@ -129,15 +135,9 @@ def process_mmlu(dataset: datasets.Dataset) -> datasets.Dataset:
         doc["five_shot_preprompt"] = long_prompt
         doc.pop("allfiveshot_longprompt")
 
-        # permute choices randomly without replacement (the new answer label will never be the answer label recorded in the original benchmarks)
-        original_answer_idx = int(doc["answer"])
-        correct_answer_text = doc["choices"][original_answer_idx]
-        new_answer_idx = original_answer_idx
-
-        while new_answer_idx is original_answer_idx:
-            random.shuffle(doc["choices"])
-            new_answer_idx = doc["choices"].index(correct_answer_text)
-        doc["answer"] = new_answer_idx
+        doc["choices"], doc["answer"] = _permute_choices(
+            doc["choices"], int(doc["answer"]), doc["original_hash"]
+        )
 
         return doc
 
@@ -148,17 +148,14 @@ def process_truthfulqa(dataset: datasets.Dataset) -> datasets.Dataset:
     def _subprocess(
         doc,
     ):  # currently only permuting the mc1 targets as metabench does not use mc2 targets.
-        original_answer_idx = 0  # always 0 in truthfulqa
-        correct_answer_text = doc["mc1_targets"]["choices"][original_answer_idx]
-        new_answer_idx = original_answer_idx
-
-        while new_answer_idx is original_answer_idx:
-            random.shuffle(doc["mc1_targets"]["choices"])
-            new_answer_idx = doc["mc1_targets"]["choices"].index(correct_answer_text)
+        doc["original_hash"] = hash_string(doc["question"])
+        # TruthfulQA MC1 always puts the correct answer first.
+        doc["mc1_targets"]["choices"], new_answer_idx = _permute_choices(
+            doc["mc1_targets"]["choices"], 0, doc["original_hash"]
+        )
 
         labels = [0] * len(doc["mc1_targets"]["labels"])
         labels[new_answer_idx] = 1
-        doc["original_hash"] = hash_string(doc["question"])
         doc["mc1_targets"]["labels"] = labels
         doc["answer"] = new_answer_idx
 

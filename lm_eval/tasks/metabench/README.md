@@ -69,6 +69,16 @@ The fourth set of tasks permute the choices in five of the above datasets.
 * `metabench_truthfulqa_secondary_permute` -- a subset of the [TruthfulQA benchmark](https://huggingface.co/datasets/truthfulqa/truthful_qa) containing the 136 most informative items. The answers are randomly permuted such that the answer key is different to the original benchmark.
 * `metabench_winogrande_secondary_permute` -- a subset of the [Winogrande benchmark](https://huggingface.co/datasets/allenai/winogrande) containing the 106 most informative items. The answers are randomly permuted such that the answer key is different to the original benchmark.
 
+### Reproducing permuted runs
+
+Starting with version 1.0 of the permuted ARC, HellaSwag, MMLU and TruthfulQA tasks,
+each question's `original_hash` seeds its own shuffle. The correct option still moves
+to a different position. Cache history, row order and the evaluation seed no longer
+affect the permutation. WinoGrande continues to swap its two choices.
+
+If you cached requests from version 0.0, run once with `--cache_requests refresh`
+to rebuild them with the new choice order.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
