@@ -90,10 +90,21 @@ class POSFilter(Filter):
             return [(token, pos) for token, pos in tokens]
 
         def extract_pos_tags(result):
-            pos_tags = []
             if isinstance(result, str):
                 result = extract_tagged_tokens(result)
-            pos_tags.extend(pos for _, pos in result)
+            elif not isinstance(result, (list, tuple)):
+                return self.fallback
+
+            pos_tags = []
+            for pair in result:
+                if (
+                    not isinstance(pair, (list, tuple))
+                    or len(pair) != 2
+                    or not all(isinstance(value, str) for value in pair)
+                ):
+                    # A partially valid list would shift the remaining tag sequence.
+                    return self.fallback
+                pos_tags.append(pair[1])
             return pos_tags or self.fallback
 
         def filter_set(inst):
