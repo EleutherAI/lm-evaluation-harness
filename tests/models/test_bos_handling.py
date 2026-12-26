@@ -724,6 +724,28 @@ class TestLoglikelihoodRollingBosHandling:
 
         assert windows[0][2] == llama_tokenizer.encode("Hello world")
 
+    @pytest.mark.parametrize("add_bos_token", [None, True])
+    @pytest.mark.parametrize("text", ["Hello world", "<s>Hello world"])
+    def test_trtllm_scores_only_document_tokens(
+        self, llama_tokenizer, add_bos_token, text
+    ):
+        """Keep a literal BOS in the document, but never insert one as a target."""
+        from lm_eval.models.trtllm_causallms import TRTLLM
+
+        mock = Mock(
+            tokenizer=llama_tokenizer,
+            prefix_token_id=llama_tokenizer.bos_token_id,
+            add_bos_token=add_bos_token,
+        )
+        mock.tok_encode = TRTLLM.tok_encode.__get__(mock, TRTLLM)
+
+        windows = self._rolling_windows(mock, TRTLLM, text)
+
+        assert len(windows) == 1
+        _, context, continuation = windows[0]
+        assert context == [llama_tokenizer.bos_token_id]
+        assert continuation == llama_tokenizer.encode(text, add_special_tokens=False)
+
 
 # =============================================================================
 # Edge Cases

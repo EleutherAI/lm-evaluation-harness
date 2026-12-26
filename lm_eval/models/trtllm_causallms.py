@@ -500,8 +500,8 @@ class TRTLLM(TemplateLM):
                 disable=(disable_tqdm or (self.rank != 0)),
             )
         ):
-            # Tokenize the string
-            token_list = self.tok_encode(string)
+            # The first window already supplies the prefix as context.
+            token_list = self.tok_encode(string, add_special_tokens=False)
 
             # Create rolling windows using the utility function
             # This handles the windowing logic properly with context
