@@ -1,0 +1,6 @@
+group: fib
+task:
+  - fib_xsum
+  - fib_cnn_dm
+metadata:
+  version: 1.0

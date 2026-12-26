@@ -1,0 +1,16 @@
+dataset_path: r-three/fib
+dataset_kwargs:
+  revision: e8aa28670485bbe09d7cc3ce8a47ea4186f01429
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: input
+doc_to_choice: !function utils.doc_to_choice
+doc_to_target: lbl
+target_delimiter: ""
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
