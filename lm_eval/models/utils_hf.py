@@ -3,6 +3,10 @@ from typing import Literal
 
 import torch
 import transformers
+from packaging.version import Version
+
+
+_PER_ROW_STOPS = Version(transformers.__version__) >= Version("4.39")
 
 
 def pad_and_concat(
@@ -78,11 +82,13 @@ class MultiTokenEOSCriteria(transformers.StoppingCriteria):
         self,
         sequence: str,
         tokenizer: transformers.PreTrainedTokenizer,
-        initial_decoder_input_length: int,
+        initial_decoder_input_length: int | None,
         batch_size: int,
     ) -> None:
         self.initial_decoder_input_length = initial_decoder_input_length
-        self.done_tracker = [False] * batch_size
+        self.done_tracker = (
+            None if initial_decoder_input_length is None else [False] * batch_size
+        )
         self.sequence = sequence
         self.sequence_ids = tokenizer.encode(sequence, add_special_tokens=False)
         # print(sequence, self.sequence_ids)
@@ -97,13 +103,25 @@ class MultiTokenEOSCriteria(transformers.StoppingCriteria):
         self.sequence_id_len = len(self.sequence_ids) + 2
         self.tokenizer = tokenizer
 
-    def __call__(self, input_ids, scores, **kwargs) -> bool:
+    def __call__(self, input_ids, scores, **kwargs) -> bool | torch.Tensor:
+        if self.initial_decoder_input_length is None:
+            # The first decoding step includes the prepared decoder prefix and one new token.
+            self.initial_decoder_input_length = input_ids.shape[1] - 1
+
         # For efficiency, we compare the last n tokens where n is the number of tokens in the stop_sequence
         lookback_ids_batch = input_ids[:, self.initial_decoder_input_length :]
 
         lookback_ids_batch = lookback_ids_batch[:, -self.sequence_id_len :]
 
         lookback_tokens_batch = self.tokenizer.batch_decode(lookback_ids_batch)
+
+        if self.done_tracker is None:
+            # Beam candidates can change rows at every step. Transformers tracks
+            # finished sequences, so report only the current candidates' matches.
+            matches = [self.sequence in text for text in lookback_tokens_batch]
+            if not _PER_ROW_STOPS:
+                return all(matches)
+            return torch.tensor(matches, device=input_ids.device, dtype=torch.bool)
 
         for i, done in enumerate(self.done_tracker):
             if not done:
@@ -114,7 +132,7 @@ class MultiTokenEOSCriteria(transformers.StoppingCriteria):
 def stop_sequences_criteria(
     tokenizer: transformers.PreTrainedTokenizer,
     stop_sequences: list[str],
-    initial_decoder_input_length: int,
+    initial_decoder_input_length: int | None,
     batch_size: int,
 ) -> transformers.StoppingCriteriaList:
     return transformers.StoppingCriteriaList(

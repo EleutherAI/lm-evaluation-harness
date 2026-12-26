@@ -1153,7 +1153,7 @@ class HFLM(TemplateLM):
     def _model_generate(
         self,
         context,
-        max_length: int,
+        max_length: int | None,
         stop: list[str],
         **generation_kwargs,
     ) -> torch.Tensor:
@@ -1172,8 +1172,13 @@ class HFLM(TemplateLM):
             generation_kwargs.pop("temperature", None)
         # build stopping criteria
         stopping_criteria = stop_sequences_criteria(
-            self.tokenizer, stop, context.shape[1], context.shape[0]
+            self.tokenizer,
+            stop,
+            None if self.backend == "seq2seq" else context.shape[1],
+            context.shape[0],
         )
+        if max_length is not None:
+            generation_kwargs["max_length"] = max_length
         with torch.autocast(
             device_type=self.device.type,
             dtype=self.mixed_precision_dtype,
@@ -1181,7 +1186,6 @@ class HFLM(TemplateLM):
         ):
             return self.model.generate(
                 input_ids=context,
-                max_length=max_length,
                 stopping_criteria=stopping_criteria,
                 pad_token_id=self.tokenizer.pad_token_id,
                 use_cache=True,
@@ -1663,12 +1667,17 @@ class HFLM(TemplateLM):
             context_enc = context_enc.to(self.device)
             attn_masks = attn_masks.to(self.device)
 
-            # max_length = context + generation tokens
             if "max_length" in kwargs:
                 eval_logger.warning(
                     "`max_length` in generation kwargs. Please use `max_gen_toks` instead."
                 )
-            max_length = kwargs.pop("max_length", context_enc.shape[1] + max_gen_toks)  # type: ignore
+                max_length = kwargs.pop("max_length")  # type: ignore
+            elif self.backend == "seq2seq":
+                # Transformers prepares the decoder prefix independently of the encoder.
+                max_length = None
+                kwargs["max_new_tokens"] = max_gen_toks  # type: ignore
+            else:
+                max_length = context_enc.shape[1] + max_gen_toks
 
             # perform batched generation
             cont = self._model_generate(
