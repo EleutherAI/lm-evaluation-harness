@@ -1,8 +1,126 @@
 import os
 
 import pytest
+from datasets import Dataset, DatasetDict
 
+from lm_eval.api.task import ConfigurableTask
 from lm_eval.caching import cache
+from lm_eval.evaluator import evaluate
+from lm_eval.models.dummy import DummyLM
+
+
+class ChatTemplateLM(DummyLM):
+    def __init__(self, enable_thinking=None, chat_template_args=None):
+        super().__init__()
+        self.enable_thinking = enable_thinking
+        self.chat_template_args = chat_template_args or {}
+        self.render_count = 0
+
+    def apply_chat_template(self, chat_history, add_generation_prompt=True):
+        self.render_count += 1
+        effort = self.chat_template_args.get("reasoning_effort")
+        return f"{self.enable_thinking} {effort} {chat_history[-1]['content']}"
+
+
+@pytest.fixture
+def evaluate_cached_prompt(tmp_path, monkeypatch):
+    monkeypatch.setattr(cache, "PATH", str(tmp_path))
+    dataset = DatasetDict({"test": Dataset.from_dict({"text": ["question"]})})
+
+    def run(lm, *, apply_chat_template=True, cache_requests=True):
+        task = ConfigurableTask(
+            config={
+                "task": "request_cache_test",
+                "custom_dataset": lambda **_: dataset,
+                "test_split": "test",
+                "num_fewshot": 0,
+                "output_type": "generate_until",
+                "doc_to_text": "text",
+                "doc_to_target": "{{ 'lol' }}",
+            }
+        )
+        evaluate(
+            lm=lm,
+            task_dict={"tasks": {task.task_name: task}, "groups": {}},
+            apply_chat_template=apply_chat_template,
+            cache_requests=cache_requests,
+            bootstrap_iters=0,
+            log_samples=False,
+        )
+        return task.instances[0].arguments[0]
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("first_options", "second_options", "first_prompt", "second_prompt"),
+    [
+        (
+            {"enable_thinking": True},
+            {"enable_thinking": False},
+            "True None question",
+            "False None question",
+        ),
+        (
+            {"chat_template_args": {"reasoning_effort": "low"}},
+            {"chat_template_args": {"reasoning_effort": "high"}},
+            "None low question",
+            "None high question",
+        ),
+    ],
+)
+def test_request_cache_separates_chat_template_options(
+    evaluate_cached_prompt, first_options, second_options, first_prompt, second_prompt
+):
+    first = ChatTemplateLM(**first_options)
+    second = ChatTemplateLM(**second_options)
+    repeated = ChatTemplateLM(**first_options)
+
+    assert evaluate_cached_prompt(first) == first_prompt
+    assert evaluate_cached_prompt(second) == second_prompt
+    assert evaluate_cached_prompt(repeated) == first_prompt
+    assert (first.render_count, second.render_count, repeated.render_count) == (1, 1, 0)
+
+
+def test_request_cache_keeps_legacy_key_without_a_chat_template(
+    evaluate_cached_prompt, tmp_path
+):
+    first = ChatTemplateLM(enable_thinking=True)
+    second = ChatTemplateLM(enable_thinking=False)
+
+    assert evaluate_cached_prompt(first, apply_chat_template=False) == "question"
+    assert evaluate_cached_prompt(second, apply_chat_template=False) == "question"
+    assert first.render_count == second.render_count == 0
+    assert len(list(tmp_path.glob("requests-*"))) == 1
+
+
+def test_chat_template_defaults_do_not_reuse_legacy_requests(
+    evaluate_cached_prompt, monkeypatch
+):
+    legacy = DummyLM()
+    monkeypatch.setattr(
+        legacy, "apply_chat_template", lambda *_, **__: "True None question"
+    )
+    assert evaluate_cached_prompt(legacy) == "True None question"
+
+    model = ChatTemplateLM()
+    assert evaluate_cached_prompt(model) == "None None question"
+    assert model.render_count == 1
+
+
+def test_unserializable_template_options_skip_request_caching(
+    evaluate_cached_prompt, tmp_path
+):
+    def option_values():
+        yield "value"
+
+    model = ChatTemplateLM(chat_template_args={"custom_option": option_values()})
+
+    assert evaluate_cached_prompt(model, cache_requests=False) == "None None question"
+    assert evaluate_cached_prompt(model) == "None None question"
+    assert evaluate_cached_prompt(model) == "None None question"
+    assert model.render_count == 3
+    assert not list(tmp_path.glob("requests-*"))
 
 
 def test_save_to_cache_creates_missing_parent_directories(tmp_path, monkeypatch):
