@@ -18,8 +18,10 @@ import os
 import random
 import re
 import uuid
+from bisect import bisect_right
 from functools import cache, lru_cache
 from importlib.metadata import version
+from itertools import accumulate, groupby
 from typing import Literal
 
 import datasets
@@ -46,14 +48,27 @@ RANDOM_SEED = 42
 NEEDLE = "One of the special magic {type_needle_v} for {key} is: {value}."
 
 
+def build_word_blocks(adjs: list[str], nouns: list[str]) -> list[tuple[str, list[str]]]:
+    """Split the sorted, distinct `adj-noun` words into `(prefix, suffixes)` blocks."""
+    nouns = sorted(set(nouns))
+    blocks = []
+    for _, group in groupby(
+        sorted({f"{adj}-" for adj in adjs}), key=lambda prefix: prefix.split("-")[0]
+    ):
+        prefixes = list(group)
+        if len(prefixes) == 1:
+            blocks.append((prefixes[0], nouns))
+        else:
+            # e.g. "blue-" and "blue-eyed-" words interleave when sorted
+            words = {prefix + noun for prefix in prefixes for noun in nouns}
+            blocks.append(("", sorted(words)))
+    return blocks
+
+
 # Words
 r = wonderwords.RandomWord()
-
-nouns = r._categories["nouns"]
-adjs = r._categories["adjectives"]
-verbs = r._categories["verbs"]
-words = [f"{adj}-{noun}" for adj in adjs for noun in nouns]
-WORDS = sorted(set(words))
+WORD_BLOCKS = build_word_blocks(r._categories["adjectives"], r._categories["nouns"])
+WORD_BLOCK_ENDS = list(accumulate(len(suffixes) for _, suffixes in WORD_BLOCKS))
 
 # Positions
 DEPTHS = list(np.round(np.linspace(0, 100, num=40, endpoint=True)).astype(int))
@@ -95,8 +110,12 @@ def generate_random_number(num_digits=7) -> str:
 
 
 def generate_random_word() -> str:
-    word = random.choice(WORDS)
-    return word
+    # Same draw as `random.choice` over the full sorted list of words
+    index = random.randrange(WORD_BLOCK_ENDS[-1])
+    block = bisect_right(WORD_BLOCK_ENDS, index)
+    prefix, suffixes = WORD_BLOCKS[block]
+    # The offset is negative, counting back from the end of the block
+    return prefix + suffixes[index - WORD_BLOCK_ENDS[block]]
 
 
 def generate_random_uuid() -> str:
