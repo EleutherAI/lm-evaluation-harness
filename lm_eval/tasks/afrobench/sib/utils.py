@@ -94,6 +94,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "taq": "Tamasheq",
         "tir": "Tigrinya",
         "tum": "Tumbuka",
+        "tsn": "Setswana",
         "tso": "Tsonga",
         "twi": "Twi",
         "tzm": "Tamazight",
@@ -153,6 +154,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "taq": "taq_Latn",
         "tir": "tir_Ethi",
         "tum": "tum_Latn",
+        "tsn": "tsn_Latn",
         "tso": "tso_Latn",
         "twi": "twi_Latn",
         "tzm": "tzm_Tfng",
@@ -163,7 +165,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "zul": "zul_Latn",
     }
 
-    for lang in languages.keys():
+    for lang, lang_name in languages.items():
         try:
             file_name = f"sib_{lang}.yaml"
             task_name = f"sib_{lang}_{mode}"
@@ -172,7 +174,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
                 "include": yaml_template,
                 "task": task_name,
                 "dataset_name": lang_2_dataset_lang_code[lang],
-                "doc_to_text": prompt_func(mode, languages[lang]),
+                "doc_to_text": prompt_func(mode, lang_name),
             }
             file_path = os.path.join(output_dir, mode)
             os.makedirs(file_path, exist_ok=True)
