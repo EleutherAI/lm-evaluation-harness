@@ -2,10 +2,11 @@
 
 import logging
 from importlib.util import find_spec
-from typing import List, Literal, Optional, Tuple, Union, Any
+from typing import Any, Literal
 
 from tqdm import tqdm
 
+from lm_eval.api.instance import Instance
 from lm_eval.api.model import TemplateLM
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
@@ -22,7 +23,7 @@ from lm_eval.utils import (
     get_rolling_token_windows,
     make_disjoint_window,
 )
-from lm_eval.api.instance import Instance
+
 
 try:
     from tensorrt_llm import LLM, SamplingParams
@@ -46,9 +47,9 @@ class TRTLLM(TemplateLM):
         model: str,
         dtype: Literal["float16", "bfloat16", "float32", "auto"] = "auto",
         trust_remote_code: bool = False,
-        tokenizer: Optional[str] = None,
+        tokenizer: str | None = None,
         tokenizer_mode: Literal["auto", "slow"] = "auto",
-        add_bos_token: Optional[bool] = None,
+        add_bos_token: bool | None = None,
         prefix_token_id: int | None = None,
         max_batch_size: int = 32,
         max_input_len: int = 2048,
@@ -56,11 +57,11 @@ class TRTLLM(TemplateLM):
         max_beam_width: int = 1,
         tensor_parallel_size: int = 1,
         pipeline_parallel_size: int = 1,
-        batch_size: Union[str, int] = "auto",
+        batch_size: str | int = "auto",
         max_gen_toks: int = 256,
         seed: int = 1234,
         truncation_side: Literal["left", "right", "middle"] = "left",
-        chat_template_args: Optional[dict] = None,
+        chat_template_args: dict | None = None,
         # TRT-LLM: enable thinking tags in apply_chat_template.
         enable_thinking: bool = True,
         # End marker for thinking tags - splits to get response after this token (if provided).
@@ -106,7 +107,7 @@ class TRTLLM(TemplateLM):
         from transformers import AutoTokenizer
 
         self.tokenizer = AutoTokenizer.from_pretrained(
-            tokenizer if tokenizer else model,
+            tokenizer or model,
             trust_remote_code=trust_remote_code,
             use_fast=(tokenizer_mode == "auto"),
         )
@@ -122,10 +123,12 @@ class TRTLLM(TemplateLM):
                 test_tok = self.tok_encode("test", add_special_tokens=True)
                 test_tok_no_special = self.tok_encode("test", add_special_tokens=False)
                 self.add_bos_token = test_tok != test_tok_no_special
-            except Exception:
+            except Exception:  # noqa: BLE001 - tokenizers use different exceptions for unsupported options
                 self.add_bos_token = False
 
-        eval_logger.info(f"BOS token will{' not' if not self.add_bos_token else ''} be added")
+        eval_logger.info(
+            f"BOS token will{' not' if not self.add_bos_token else ''} be added"
+        )
 
         if prefix_token_id is not None:
             eval_logger.info(
@@ -238,9 +241,9 @@ class TRTLLM(TemplateLM):
 
     def _loglikelihood_tokens(
         self,
-        requests: List[Tuple[Tuple[str, str], List[int], List[int]]],
+        requests: list[tuple[tuple[str, str], list[int], list[int]]],
         disable_tqdm: bool = False,
-    ) -> List[Tuple[float, bool]]:
+    ) -> list[tuple[float, bool]]:
         res = []
 
         def _collate(x):
@@ -260,7 +263,7 @@ class TRTLLM(TemplateLM):
         for chunk in chunks:
             inputs = []
             ctxlens = []
-            for cache_key, context_enc, continuation_enc in chunk:
+            for _, context_enc, continuation_enc in chunk:
                 inp = (context_enc + continuation_enc)[-(self.max_length) :]
                 ctxlen = len(context_enc) - max(
                     0, len(context_enc) + len(continuation_enc) - (self.max_length)
@@ -275,10 +278,10 @@ class TRTLLM(TemplateLM):
                     max_tokens=1,
                     temperature=0,
                     prompt_logprobs=1,
-                )
+                ),
             )
             for output, ctxlen, (cache_key, _, _), inp in zip(
-                outputs, ctxlens, chunk, inputs
+                outputs, ctxlens, chunk, inputs, strict=False
             ):
                 answer = self._parse_logprobs(
                     tokens=inp,
@@ -297,64 +300,43 @@ class TRTLLM(TemplateLM):
         return re_ord.get_original(res)
 
     @staticmethod
-    def _parse_logprobs(tokens: List, outputs, ctxlen: int) -> Tuple[float, bool]:
-        """Process logprobs and tokens.
+    def _parse_logprobs(tokens: list[int], outputs, ctxlen: int) -> tuple[float, bool]:
+        """Score the continuation using TensorRT-LLM's next-token prompt logprobs.
 
-        :param tokens: list
-            Input tokens (potentially left-truncated)
-        :param outputs: RequestOutput
-            outputs.outputs[0].prompt_logprobs is TokenLogprobs = list[dict[int, Logprob]]
-            - No None entries (unlike vLLM); one dict per prompt token position.
-            - With prompt_logprobs=0: each dict has 1 entry (the actual token's logprob).
-            - With prompt_logprobs=K>0: top-K tokens + actual token (if not in top-K).
-        :param ctxlen: int
-            Length of context (so we can slice them away and only keep the predictions)
-        :return:
-            continuation_logprobs: float
-                Log probabilities of continuation tokens
-            is_greedy: bool
-                Whether argmax matches given continuation exactly
+        Row i predicts tokens[i + 1]. The last row predicts the generated
+        token, which is outside the prompt and must not contribute to its score.
         """
-        # We need to shift for one token to get the logprobs of the continuation tokens.
-        # TRTLLM returns {current_token_logprob, next_top_token_logprob}
-        shifted_prompt_logprobs = [None]
-        next_top_token_logprob = None
-        for i in range(len(tokens)):
-            prompt_logprob = outputs.outputs[0].prompt_logprobs[i]
-            current_token_logprob = prompt_logprob[tokens[i]]
-            packed_logprob = {tokens[i]: current_token_logprob}
-            if next_top_token_logprob is not None:
-                packed_logprob.update(next_top_token_logprob)
-                shifted_prompt_logprobs.append(packed_logprob)
-            prompt_logprob.pop(tokens[i])
-            next_top_token_logprob = prompt_logprob
+        if ctxlen < 1:
+            raise ValueError(
+                "Scoring a continuation requires at least one context token."
+            )
 
-        continuation_logprobs_dicts = shifted_prompt_logprobs[ctxlen:]
+        rows = outputs.outputs[0].prompt_logprobs
+        if rows is None or len(rows) < len(tokens) - 1:
+            raise RuntimeError(
+                f"TensorRT-LLM returned incomplete prompt_logprobs for {len(tokens)} input tokens."
+            )
+
         continuation_logprobs = 0.0
-        for token, logprob_dict in zip(tokens[ctxlen:], continuation_logprobs_dicts):
-            if token in logprob_dict:
-                continuation_logprobs += logprob_dict[token].logprob
-            else:
-                # Should not happen since TRT-LLM always includes the actual token.
-                eval_logger.warning(
-                    f"Token {token} not found in prompt_logprobs dict at this position. "
-                    "Consider increasing prompt_logprobs value."
+        is_greedy = True
+        for position in range(ctxlen, len(tokens)):
+            token = tokens[position]
+            row = rows[position - 1]
+            if not row or token not in row:
+                raise RuntimeError(
+                    f"Missing log probability for token {token} at prompt position {position} "
+                    f"in prompt_logprobs[{position - 1}]. Use TensorRT-LLM >= 1.3.0rc11 "
+                    "to include continuation tokens outside the top-k."
                 )
 
-        # Determine is_greedy: the actual token must have rank=1 at every position.
-        # The Logprob object has a .rank attribute (1 = highest probability).
-        is_greedy = True
-        for token, logprob_dict in zip(tokens[ctxlen:], continuation_logprobs_dicts):
-            if token in logprob_dict and logprob_dict[token].rank is not None:
-                if logprob_dict[token].rank != 1:
-                    is_greedy = False
-                    break
-            elif logprob_dict:
-                # Fallback: check by finding the max logprob token in the dict
-                top_token = max(logprob_dict, key=lambda t: logprob_dict[t].logprob)
-                if top_token != token:
-                    is_greedy = False
-                    break
+            target = row[token]
+            continuation_logprobs += target.logprob
+            if is_greedy:
+                is_greedy = (
+                    target.rank == 1
+                    if target.rank is not None
+                    else token == max(row, key=lambda t: row[t].logprob)
+                )
 
         return continuation_logprobs, is_greedy
 
@@ -460,8 +442,8 @@ class TRTLLM(TemplateLM):
         self,
         requests,
         disable_tqdm: bool = False,
-        override_bs: Optional[int] = None,
-    ) -> List[float]:
+        override_bs: int | None = None,
+    ) -> list[float]:
         """Compute perplexity using rolling windows.
 
         This method efficiently batches all rolling windows from all requests together
@@ -494,7 +476,7 @@ class TRTLLM(TemplateLM):
 
             # Create rolling windows using the utility function
             # This handles the windowing logic properly with context
-            rolling_token_windows: List[Tuple[List[int], List[int]]] = list(
+            rolling_token_windows: list[tuple[list[int], list[int]]] = list(
                 map(
                     make_disjoint_window,
                     get_rolling_token_windows(
@@ -523,7 +505,7 @@ class TRTLLM(TemplateLM):
         for i in range(0, len(all_windows), batch_size):
             batch = all_windows[i : i + batch_size]
             # Extract just the windows for processing, keeping track of request indices
-            batch_indices, batch_windows = zip(*batch)
+            batch_indices, batch_windows = zip(*batch, strict=False)
 
             # Process the batch using _loglikelihood_tokens
             batch_nlls = self._loglikelihood_tokens(
@@ -532,7 +514,7 @@ class TRTLLM(TemplateLM):
             )
 
             # Store results with their request indices
-            all_nlls.extend(zip(batch_indices, batch_nlls))
+            all_nlls.extend(zip(batch_indices, batch_nlls, strict=False))
 
         # Reconstruct per-request loglikelihoods
         loglikelihoods = []
@@ -587,7 +569,7 @@ class TRTLLM(TemplateLM):
 
     def __del__(self):
         """Cleanup TRT-LLM resources."""
-        if hasattr(self, 'llm'):
+        if hasattr(self, "llm"):
             del self.llm
 
     @staticmethod
