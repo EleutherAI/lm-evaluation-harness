@@ -13,4 +13,4 @@ generation_kwargs:
   do_sample: True
   temperature: 0.8
 metadata:
-  version: 1.0
+  version: 2.0

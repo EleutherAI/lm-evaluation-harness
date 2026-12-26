@@ -27,4 +27,4 @@ fewshot_config:
   sampler: first_n
   samples: !function utils.list_fewshot_samples_input
 metadata:
-  version: 1.0
+  version: 2.0
