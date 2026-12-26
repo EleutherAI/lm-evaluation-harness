@@ -8,6 +8,7 @@ import os
 import platform
 import signal
 import tempfile
+import tokenize
 
 import numpy as np
 
@@ -362,6 +363,30 @@ def extract_code_output(doc: dict, generation: str, cot: bool) -> str:
     return f"{code}\nassert f({doc['input']})=={gen}"
 
 
+def _extract_input_call(text: str) -> str | None:
+    """Return the leading f(...) call, ignoring parentheses in strings and comments."""
+    depth = 0
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.ERRORTOKEN:
+                return None
+            if token.type != tokenize.OP:
+                continue
+            if token.string == "(":
+                depth += 1
+            elif token.string == ")":
+                depth -= 1
+                if depth == 0:
+                    # Slice the original text so tabs and line continuations survive.
+                    row, col = token.end
+                    lines = text.split("\n")
+                    return "\n".join([*lines[: row - 1], lines[row - 1][:col]])
+    except (tokenize.TokenError, SyntaxError):
+        # An incomplete answer can end inside a string or a call.
+        return None
+    return None
+
+
 def extract_code_input(doc: dict, generation: str, cot: bool) -> str:
     """
     Extract code for input prediction task.
@@ -375,44 +400,24 @@ def extract_code_input(doc: dict, generation: str, cot: bool) -> str:
         if "[/ANSWER]" in generation:
             generation = generation.split("[/ANSWER]")[0].strip()
 
-    # Parse assertion format to extract input parameters
-    if "assert f" in generation:
-        # Extract everything between f( and )
-        try:
-            start = generation.index("assert f(") + len("assert f(")
-            # Find matching closing parenthesis
-            paren_count = 1
-            end = start
-            while end < len(generation) and paren_count > 0:
-                if generation[end] == "(":
-                    paren_count += 1
-                elif generation[end] == ")":
-                    paren_count -= 1
-                end += 1
-            if paren_count == 0:
-                gen = generation[start : end - 1].strip()
-            else:
-                # Fallback: take everything after f(
-                gen = generation[start:].split(")")[0].strip()
-        except (ValueError, IndexError):
-            # Fallback extraction
-            if "==" in generation:
-                gen = (
-                    generation.split("==")[0]
-                    .replace("assert f", "")
-                    .strip("()")
-                    .strip()
-                )
-            else:
-                gen = generation.replace("assert f", "").strip("()").strip()
-    elif "==" in generation:
-        # Extract the part before "=="
+    # Stop at the end of the call, before the proposed output or any commentary.
+    stripped = generation.strip()
+    bare = stripped.startswith("f(") and stripped.endswith(")")
+    _, marker, tail = generation.partition("assert f(")
+    if bare or marker:
+        candidate = stripped if bare else "f(" + tail
+        call = _extract_input_call(candidate)
+        # A bare call must consume the whole answer, e.g. do not shorten f(1) + f(2).
+        if call is not None and (not bare or call == candidate):
+            return f"{doc['code']}\nassert {call}=={doc['output']}"
+
+    # Keep the existing best-effort fallback for incomplete or unstructured answers.
+    if marker:
+        gen = tail.split(")")[0].strip()
+    elif "assert f" in generation or "==" in generation:
         gen = generation.split("==")[0].replace("assert f", "").strip("()").strip()
     else:
-        # Try to extract function call format
-        gen = generation.strip()
-        if gen.startswith("f(") and gen.endswith(")"):
-            gen = gen[2:-1]  # Remove f( and )
+        gen = stripped[2:-1] if bare else stripped
 
     # Clean up common artifacts
     gen = gen.split("\n")[0]  # Take first line only

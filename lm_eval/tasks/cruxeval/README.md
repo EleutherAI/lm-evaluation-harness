@@ -46,4 +46,6 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
+v2.0 (input prediction only) preserves string literals containing `#`, parentheses, or newlines when extracting the predicted call.
+
 v1.0: Initial implementation with input/output prediction tasks and chain-of-thought variants.
