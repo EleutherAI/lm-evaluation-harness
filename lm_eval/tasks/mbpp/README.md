@@ -29,6 +29,10 @@ Homepage: https://github.com/google-research/google-research/tree/master/mbpp
 
 - `mbpp`
 
+### Changelog
+
+v2.0 includes `test_setup_code` before the assertions for `mbpp` and `mbpp_instruct` when a problem supplies it. Prompts and few-shot solutions are unchanged.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
