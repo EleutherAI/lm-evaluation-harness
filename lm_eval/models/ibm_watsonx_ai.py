@@ -320,29 +320,26 @@ class WatsonxLLM(LM):
             List[str]: A List of generated responses.
         """
 
-        requests = [request.args for request in requests]
         results = []
 
         for request in tqdm(
             requests,
             desc="Running generate_until function ...",
         ):
-            context, continuation = request
+            context, _ = request.args
             try:
                 if isinstance(context, JsonChatStr):
-                    context = json.loads(context.prompt)
-                    response = self.model.chat(context, self.generate_params)
+                    messages = json.loads(context.prompt)
+                    response = self.model.chat(messages, self.generate_params)
                     response = response["choices"][0]["message"]["content"]
                 else:
                     response = self.model.generate_text(context, self.generate_params)
-            except Exception as exp:
+            except Exception:
                 eval_logger.error("Error while generating text.")
-                raise exp
+                raise
 
             results.append(response)
-            self.cache_hook.add_partial(
-                "generate_until", (context, continuation), response
-            )
+            self.cache_hook.add_partial("generate_until", request.args, response)
 
         return results
 
@@ -384,9 +381,9 @@ class WatsonxLLM(LM):
                 tokenized_context = self.model.tokenize(
                     prompt=context, return_tokens=True
                 )["result"]["tokens"]
-            except Exception as exp:
+            except Exception:
                 eval_logger.error("Error while model tokenize.")
-                raise exp
+                raise
 
             input_prompt = context + continuation
 
@@ -394,9 +391,9 @@ class WatsonxLLM(LM):
                 response = self.model.generate_text(
                     prompt=input_prompt, params=generate_params, raw_response=True
                 )
-            except Exception as exp:
+            except Exception:
                 eval_logger.error("Error while model generate text.")
-                raise exp
+                raise
 
             log_likelihood_response = self._get_log_likelihood(
                 response["results"][0]["input_tokens"], tokenized_context
@@ -450,9 +447,9 @@ class WatsonxLLM(LM):
                 response = self.model.generate_text(
                     prompt=context, params=generate_params, raw_response=True
                 )
-            except Exception as exp:
+            except Exception:
                 eval_logger.error("Error while model generate text.")
-                raise exp
+                raise
 
             log_likelihood_response = self._get_log_likelihood(
                 response["results"][0]["input_tokens"], []
