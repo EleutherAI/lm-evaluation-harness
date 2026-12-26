@@ -990,11 +990,25 @@ class ConfigurableTask(Task):
             messages.append(Message("system", system_prompt))
 
         if num_fewshot > 0:
+            cfg, fs_cfg = self.config, self.fewshot_cfg
+            # Same precedence as `fewshot_docs()` and `eval_docs`
+            fewshot_split = (
+                fs_cfg.split
+                or cfg.training_split
+                or cfg.validation_split
+                or cfg.test_split
+            )
+            eval_split = cfg.test_split or cfg.validation_split
+            uses_samples = fs_cfg.split is None and fs_cfg.samples is not None
+            # `None == None` in the first comparison is intentional: it covers tasks that
+            # override `has_*_docs()`, and keeps prompts stable for train + validation
+            # tasks with no test split. Explicit `samples` are never filtered.
+            exclude_eval_doc = not uses_samples and (
+                fs_cfg.split == cfg.test_split or fewshot_split == eval_split
+            )
             for fs_doc in self.sampler.sample(
                 n=num_fewshot,
-                eval_doc=doc
-                if self.fewshot_cfg.split == self.config.test_split
-                else None,
+                eval_doc=doc if exclude_eval_doc else None,
             ):
                 q, c, a = (
                     self.doc_to_text(fs_doc, self.fewshot_cfg.doc_to_text),

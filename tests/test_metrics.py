@@ -4,7 +4,12 @@ from math import log
 import pytest
 from datasets import Dataset, DatasetDict
 
-from lm_eval.api.metrics import _bootstrap_internal_no_mp, brier_score, mean
+from lm_eval.api.metrics import (
+    _bootstrap_internal_no_mp,
+    brier_score,
+    exact_match_hf_evaluate,
+    mean,
+)
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.config.task import TaskConfig
 
@@ -296,6 +301,27 @@ def test_chrfpp_uses_word_order_two():
     )
 
 
+def test_brier_score_uniform_choice_counts():
+    """brier_score over docs that all have the same number of choices."""
+    from lm_eval.api.metrics import brier_score
+
+    items = [(0, [0.5, 0.5]), (1, [0.25, 0.75])]
+    # doc 1: (0.5-1)^2 + 0.5^2 = 0.5; doc 2: 0.25^2 + (0.75-1)^2 = 0.125
+    assert abs(brier_score(items) - 0.3125) < 1e-9
+
+
+def test_brier_score_ragged_choice_counts():
+    """brier_score must not crash when docs have different numbers of choices
+    (e.g. ARC mixes 3-, 4- and 5-option questions).
+    """
+    from lm_eval.api.metrics import brier_score
+
+    items = [(0, [0.7, 0.2, 0.1]), (1, [0.1, 0.6, 0.2, 0.1])]
+    # doc 1: (0.7-1)^2 + 0.2^2 + 0.1^2 = 0.14
+    # doc 2: 0.1^2 + (0.6-1)^2 + 0.2^2 + 0.1^2 = 0.22
+    assert abs(brier_score(items) - 0.18) < 1e-9
+
+
 def test_chrfpp_perfect_match():
     """chrf++ should return 100.0 for identical hypothesis and reference."""
     from lm_eval.api.metrics import chrfpp
@@ -311,3 +337,68 @@ if __name__ == "__main__":
     test_bootstrap_internal_no_mp()
     test_dict_metric_uses_custom_aggregation()
     print("All tests passed!")
+
+
+@pytest.mark.parametrize(
+    "prediction, reference",
+    [
+        ("O’Neill", "O'Neill"),  # right single quotation mark
+        ("“Hamlet”", '"Hamlet"'),  # curly double quotes
+        ("1914–1918", "1914-1918"),  # en dash
+        ("well—known", "well-known"),  # em dash
+        ("北京。", "北京"),  # CJK full stop
+        ("¿Qué?", "Qué"),  # inverted question mark
+        ("«Paris»", "Paris"),  # guillemets
+    ],
+)
+def test_exact_match_ignore_punctuation_unicode(prediction, reference):
+    result = exact_match_hf_evaluate(
+        predictions=[prediction],
+        references=[reference],
+        ignore_punctuation=True,
+    )
+
+    assert result["exact_match"] == 1.0
+
+
+def test_exact_match_ignore_punctuation_keeps_ascii_behaviour():
+    # ASCII symbols in string.punctuation (e.g. "$", "+") are still removed,
+    # while letters, accents and digits are kept.
+    result = exact_match_hf_evaluate(
+        predictions=["$5+", "été", "a1"],
+        references=["5", "ete", "a"],
+        ignore_punctuation=True,
+    )
+
+    assert result["exact_match"] == pytest.approx(1 / 3)
+
+
+def test_exact_match_unicode_punctuation_kept_without_flag():
+    result = exact_match_hf_evaluate(
+        predictions=["O’Neill"], references=["O'Neill"], ignore_punctuation=False
+    )
+
+    assert result["exact_match"] == 0.0
+
+
+def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
+    # ignore_punctuation drops decimal points and thousands separators, so
+    # "1.5" and "15" collide. That already holds for ASCII; the full-width
+    # forms now behave the same way. Without the flag they stay distinct, so
+    # numeric-answer tasks should leave ignore_punctuation off.
+    pairs = [("１．５", "１５"), ("1.5", "15"), ("1，000", "1000")]
+    predictions, references = zip(*pairs)
+
+    kept = exact_match_hf_evaluate(
+        predictions=list(predictions),
+        references=list(references),
+        ignore_punctuation=False,
+    )
+    ignored = exact_match_hf_evaluate(
+        predictions=list(predictions),
+        references=list(references),
+        ignore_punctuation=True,
+    )
+
+    assert kept["exact_match"] == 0.0
+    assert ignored["exact_match"] == 1.0
