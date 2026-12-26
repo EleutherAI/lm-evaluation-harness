@@ -74,3 +74,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+* v0.1 for QA1–5, QA11–16, QA19 and QA20 follows the [reference scorer](https://github.com/booydar/babilong/blob/7a6efee29f5cac03c3c410e6799c80fd2ffe3610/babilong/metrics.py) for single answers. It checks the first answer for one label after excluding labels in the question. Responses listing several candidate answers can lose credit. Rerun these tasks before comparing group scores with v0.0.
