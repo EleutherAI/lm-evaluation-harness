@@ -1,7 +1,10 @@
 import re
+from pathlib import Path
 
 import pytest
 
+from lm_eval.api.registry import get_filter
+from lm_eval.tasks._yaml_loader import load_yaml
 from lm_eval.tasks.bbh.cot_zeroshot.utils import (
     ExtendedRegexFilter as CotZeroshotRegexFilter,
     MapRegexFilter as CotZeroshotMapFilter,
@@ -72,3 +75,44 @@ def test_map_filter_falls_back_instead_of_crashing(filter_cls):
         regex_pattern_to_value={r"x(foo)?": "X", r"y(bar)?": "Y"}
     )
     assert filter_instance.apply([["x"]], [{}]) == [["[invalid]"]]
+
+
+@pytest.mark.parametrize(
+    ("variant", "selected"),
+    [("zeroshot", "] ]"), ("cot_zeroshot", "} >")],
+)
+def test_dyck_flexible_extract_selects_brackets_instead_of_spaces(variant, selected):
+    path = (
+        Path(__file__).parents[1] / f"lm_eval/tasks/bbh/{variant}/dyck_languages.yaml"
+    )
+    filters = load_yaml(path)["filter_list"]
+    flexible = next(f for f in filters if f["name"] == "flexible-extract")
+    params = flexible["filter"][0].copy()
+    extractor = get_filter(params.pop("function"))(**params)
+
+    cases = {
+        "The answer is ] ]. That closes the sequence.": "] ]",
+        "The answer is ] ]. (I think).": "] ]",
+        'Answer: "] } ) >".': "] } ) >",
+        "**] ]**": "] ]",
+        "   ] } ) >": "] } ) >",
+        "Answer:]]": "]]",
+        "First ] ]. Then } >.": selected,
+        "The stack is [. The answer is ] ].": "[" if variant == "zeroshot" else "] ]",
+        "( ] ]": "( ] ]",
+        "No answer.": "[invalid]",
+        "I do not know (no answer). Sorry.": "[invalid]",
+        "I can't answer (no answer!). Sorry.": "[invalid]",
+        "No answer ( not available ). I abstain.": "[invalid]",
+        "No [answer]   ]": "[invalid]",
+        "Not sure [1]. No answer.": "[invalid]",
+        "Cannot answer [invalid] due to ambiguity.": "[invalid]",
+        "No answer <unknown> for this question.": "[invalid]",
+        "No answer </think> for this question.": "[invalid]",
+        "x] ]": "[invalid]",
+        "] ]x": "[invalid]",
+        "x]]": "[invalid]",
+        "]]x": "[invalid]",
+    }
+    for response, expected in cases.items():
+        assert extractor.apply([[response]], [{}]) == [[expected]], response
