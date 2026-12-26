@@ -46,7 +46,12 @@ Homepage: https://www.cs.cmu.edu/~glai1/data/race/
 
 #### Tasks
 
-* `race`
+* `race` evaluates the high school test set from [EleutherAI/race](https://huggingface.co/datasets/EleutherAI/race) (1,045 articles).
+* `race_middle` evaluates the middle school test set from [ehovy/race](https://huggingface.co/datasets/ehovy/race) (362 articles).
+
+Both tasks score the last question of each article and use the preceding questions
+and their answers as context. This gives one accuracy observation per article.
+To report the two levels separately in one run, use `--tasks race,race_middle`.
 
 ### Changelog
 

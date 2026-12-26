@@ -1,0 +1,7 @@
+include: race.yaml
+task: race_middle
+dataset_path: ehovy/race
+dataset_name: middle
+process_docs: !function preprocess_race.group_by_article
+metadata:
+  version: 1.0

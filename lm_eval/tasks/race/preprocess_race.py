@@ -1,4 +1,30 @@
 import ast
+from collections import defaultdict
+
+from datasets import Dataset
+
+
+def group_by_article(dataset: Dataset) -> Dataset:
+    """Convert ehovy/race question rows to the grouped EleutherAI/race format."""
+
+    def group(batch):
+        grouped = defaultdict(list)
+        for i, example_id in enumerate(batch["example_id"]):
+            key = example_id, batch["article"][i]
+            grouped[key].append(
+                {field: batch[field][i] for field in ("question", "answer", "options")}
+            )
+
+        # EleutherAI/race stores each article's ordered problems as a Python literal.
+        return {
+            "article": [article for _, article in grouped],
+            "problems": [repr(problems) for problems in grouped.values()],
+        }
+
+    # Keep questions from the same article together across batch boundaries.
+    return dataset.map(
+        group, batched=True, batch_size=None, remove_columns=dataset.column_names
+    )
 
 
 def process_ast(string):
