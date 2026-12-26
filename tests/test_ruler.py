@@ -22,6 +22,7 @@ import importlib
 import pytest
 
 from lm_eval.tasks.ruler.common_utils import get_tokenizer, resolve_tokenizer_name
+from lm_eval.tasks.ruler.fwe_utils import sys_kwext
 from lm_eval.tasks.ruler.qa_utils import generate_samples
 
 
@@ -123,6 +124,19 @@ def test_generate_samples_drops_only_the_oversized():
         incremental=10,
     )
     assert [s["index"] for s in samples] == [0, 1, 3, 4]
+
+
+@pytest.mark.parametrize("max_seq_length", [512, 1024, 2048])
+def test_fwe_samples_leave_room_for_generation(max_seq_length):
+    """`length` counts the prompt plus the generated tokens."""
+    samples = sys_kwext(FakeTokenizer(), max_seq_length, num_samples=2)
+    assert all(s["length"] <= max_seq_length for s in samples)
+
+
+def test_fwe_rejects_impossible_seq_length():
+    """When the template alone does not fit, fail instead of looping."""
+    with pytest.raises(ValueError, match="Raise `max_seq_lengths`"):
+        sys_kwext(FakeTokenizer(), max_seq_length=64, num_samples=1)
 
 
 # Every task builder reachable from a `custom_dataset: !function ...` entry in
