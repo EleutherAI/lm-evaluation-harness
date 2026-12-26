@@ -297,64 +297,43 @@ class TRTLLM(TemplateLM):
         return re_ord.get_original(res)
 
     @staticmethod
-    def _parse_logprobs(tokens: List, outputs, ctxlen: int) -> Tuple[float, bool]:
-        """Process logprobs and tokens.
+    def _parse_logprobs(tokens: list[int], outputs, ctxlen: int) -> tuple[float, bool]:
+        """Score the continuation using TensorRT-LLM's next-token prompt logprobs.
 
-        :param tokens: list
-            Input tokens (potentially left-truncated)
-        :param outputs: RequestOutput
-            outputs.outputs[0].prompt_logprobs is TokenLogprobs = list[dict[int, Logprob]]
-            - No None entries (unlike vLLM); one dict per prompt token position.
-            - With prompt_logprobs=0: each dict has 1 entry (the actual token's logprob).
-            - With prompt_logprobs=K>0: top-K tokens + actual token (if not in top-K).
-        :param ctxlen: int
-            Length of context (so we can slice them away and only keep the predictions)
-        :return:
-            continuation_logprobs: float
-                Log probabilities of continuation tokens
-            is_greedy: bool
-                Whether argmax matches given continuation exactly
+        Row i predicts tokens[i + 1]. The last row predicts the generated
+        token, which is outside the prompt and must not contribute to its score.
         """
-        # We need to shift for one token to get the logprobs of the continuation tokens.
-        # TRTLLM returns {current_token_logprob, next_top_token_logprob}
-        shifted_prompt_logprobs = [None]
-        next_top_token_logprob = None
-        for i in range(len(tokens)):
-            prompt_logprob = outputs.outputs[0].prompt_logprobs[i]
-            current_token_logprob = prompt_logprob[tokens[i]]
-            packed_logprob = {tokens[i]: current_token_logprob}
-            if next_top_token_logprob is not None:
-                packed_logprob.update(next_top_token_logprob)
-                shifted_prompt_logprobs.append(packed_logprob)
-            prompt_logprob.pop(tokens[i])
-            next_top_token_logprob = prompt_logprob
+        if ctxlen < 1:
+            raise ValueError(
+                "Scoring a continuation requires at least one context token."
+            )
 
-        continuation_logprobs_dicts = shifted_prompt_logprobs[ctxlen:]
+        rows = outputs.outputs[0].prompt_logprobs
+        if rows is None or len(rows) < len(tokens) - 1:
+            raise RuntimeError(
+                f"TensorRT-LLM returned incomplete prompt_logprobs for {len(tokens)} input tokens."
+            )
+
         continuation_logprobs = 0.0
-        for token, logprob_dict in zip(tokens[ctxlen:], continuation_logprobs_dicts):
-            if token in logprob_dict:
-                continuation_logprobs += logprob_dict[token].logprob
-            else:
-                # Should not happen since TRT-LLM always includes the actual token.
-                eval_logger.warning(
-                    f"Token {token} not found in prompt_logprobs dict at this position. "
-                    "Consider increasing prompt_logprobs value."
+        is_greedy = True
+        for position in range(ctxlen, len(tokens)):
+            token = tokens[position]
+            row = rows[position - 1]
+            if not row or token not in row:
+                raise RuntimeError(
+                    f"Missing log probability for token {token} at prompt position {position} "
+                    f"in prompt_logprobs[{position - 1}]. Use TensorRT-LLM >= 1.3.0rc11 "
+                    "to include continuation tokens outside the top-k."
                 )
 
-        # Determine is_greedy: the actual token must have rank=1 at every position.
-        # The Logprob object has a .rank attribute (1 = highest probability).
-        is_greedy = True
-        for token, logprob_dict in zip(tokens[ctxlen:], continuation_logprobs_dicts):
-            if token in logprob_dict and logprob_dict[token].rank is not None:
-                if logprob_dict[token].rank != 1:
-                    is_greedy = False
-                    break
-            elif logprob_dict:
-                # Fallback: check by finding the max logprob token in the dict
-                top_token = max(logprob_dict, key=lambda t: logprob_dict[t].logprob)
-                if top_token != token:
-                    is_greedy = False
-                    break
+            target = row[token]
+            continuation_logprobs += target.logprob
+            if is_greedy:
+                is_greedy = (
+                    target.rank == 1
+                    if target.rank is not None
+                    else token == max(row, key=lambda t: row[t].logprob)
+                )
 
         return continuation_logprobs, is_greedy
 
