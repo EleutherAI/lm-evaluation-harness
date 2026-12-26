@@ -186,3 +186,12 @@ def test_leaderboard_process_results_propagates_import_error(monkeypatch):
     gen = "Final Answer: The final answer is $0.5$. I hope it is correct."
     with pytest.raises(ImportError):
         leaderboard_utils.process_results(doc, [gen])
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["(-3/2,0)", "(2,-3,-1)", "[0,1)", "\\begin{pmatrix}1\\\\2\\end{pmatrix}"],
+)
+def test_putnam_answer_identical_to_gold_matches(answer):
+    putnam_utils = pytest.importorskip("lm_eval.tasks.putnam_axiom.utils")
+    assert putnam_utils.is_equiv(answer, answer)

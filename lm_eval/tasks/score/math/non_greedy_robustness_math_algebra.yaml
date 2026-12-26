@@ -31,4 +31,4 @@ metric_list:
     aggregation: !function utils_math.non_greedy_accuracy
     higher_is_better: true
 metadata:
-  version: 1.0
+  version: 2.0

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from lm_eval.api.instance import Instance
 from lm_eval.models.api_models import create_image_prompt
 from lm_eval.models.openai_completions import LocalCompletionsAPI
 
@@ -19,11 +20,12 @@ def api():
 
 
 @pytest.fixture
-def api_tokenized():
+def api_tokenized(request):
     return LocalCompletionsAPI(
         base_url="http://test-url.com",
         model="EleutherAI/pythia-1b",
         tokenizer_backend="huggingface",
+        add_bos_token=getattr(request, "param", False),
     )
 
 
@@ -142,6 +144,29 @@ def test_model_call_passes_configured_timeout():
         api.model_call(["Hello"], generate=True, gen_kwargs={})
 
         assert mock_post.call_args.kwargs["timeout"] == 17
+
+
+@pytest.mark.parametrize(
+    "api_tokenized", [False, True], indirect=True, ids=["off", "on"]
+)
+def test_local_completions_hf_bos_in_request(api_tokenized):
+    tokenizer = api_tokenized.tokenizer
+    prompt = "Hello"
+    bare_ids = tokenizer.encode(prompt, add_special_tokens=False)
+    prefixed_ids = [tokenizer.bos_token_id, *bare_ids]
+    requests = [
+        Instance("generate_until", {}, (tokenizer.bos_token + prompt, {}), 0),
+        Instance("generate_until", {}, (prompt, {}), 1),
+    ]
+    with patch("requests.post") as mock_post:
+        mock_post.return_value.json.return_value = {
+            "choices": [{"index": 0, "text": "done"}]
+        }
+        api_tokenized.generate_until(requests)
+
+    sent_prompts = [call.kwargs["json"]["prompt"] for call in mock_post.call_args_list]
+    expected = prefixed_ids if api_tokenized.add_bos_token else bare_ids
+    assert sent_prompts == [[prefixed_ids], [expected]]
 
 
 @pytest.mark.parametrize(
