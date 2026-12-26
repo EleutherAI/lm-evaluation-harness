@@ -264,7 +264,9 @@ class NEURON_HF(TemplateLM):
     @property
     def prefix_token_id(self):
         # it is used as prefix for loglikelihood
-        return self.tokenizer.bos_token_id or self.tokenizer.eos_token_id
+        if self.tokenizer.bos_token_id is not None:
+            return self.tokenizer.bos_token_id
+        return self.tokenizer.eos_token_id
 
     @property
     def max_length(self):
