@@ -1,0 +1,20 @@
+task: discosense
+dataset_path: tasksource/discosense
+dataset_kwargs:
+  revision: d61022fd1027544206a18a90d91ff31165094e03
+training_split: train
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: "{{context}} {{marker}}"
+doc_to_choice: "{{[option_0, option_1, option_2, option_3]}}"
+doc_to_target: label
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_norm
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
