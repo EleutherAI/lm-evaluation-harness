@@ -66,13 +66,14 @@ def process_results_path_traversal(doc, results):
     gt_lines = gt.split("\n")
     pred_lines = parsed_pred.split("\n")
 
-    match_count = 0
+    # LongProc counts the first mismatched line, but not a missing line.
+    compared = 0
     for gl, pl in zip(gt_lines, pred_lines, strict=False):
+        compared += 1
         if gl != pl:
             break
-        match_count += 1
 
-    partial = (match_count + 1) / len(gt_lines) if match_count < len(gt_lines) else 1.0
+    partial = compared / len(gt_lines)
     return {
         "score": 0.0,
         "accuracy": 0.0,

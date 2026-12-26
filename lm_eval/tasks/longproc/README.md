@@ -39,3 +39,7 @@ Homepage: `https://github.com/princeton-pli/LongProc`
 * `longproc_html_to_tsv_0.5k`, `longproc_html_to_tsv_2k`, `longproc_html_to_tsv_8k`: Extract information from HTML pages into TSV format.
 * `longproc_pseudo_to_code_0.5k`, `longproc_pseudo_to_code_2k`: Translate line-by-line pseudocode into C++ code.
 * `longproc_travel_planning_2k`, `longproc_travel_planning_8k`: Create trip plans based on duration and flight constraints.
+
+### Changelog
+
+- Path traversal 2.0 (0.5k, 2k, 8k) counts only compared lines for `partial_accuracy`, following the [LongProc evaluator](https://github.com/princeton-pli/LongProc/blob/673ec4c230876e941d674116d66d28783c186b15/longproc/longproc_data.py#L146-L170). A correct prefix no longer receives credit for a missing next line. Strict accuracy and extraction rate are unchanged.
