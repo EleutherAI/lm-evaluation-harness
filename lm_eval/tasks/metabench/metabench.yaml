@@ -1,4 +1,5 @@
 group: metabench
+group_class: !function aggregation.MetaBenchGroup
 task:
   - metabench_arc
   - metabench_gsm8k
@@ -8,7 +9,8 @@ task:
   - metabench_winogrande
 aggregate_metric_list:
   - metric: acc
+    filter_list: [none]
     aggregation: mean
     weight_by_size: false
 metadata:
-  version: 0.0
+  version: 1.0

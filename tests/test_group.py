@@ -841,6 +841,10 @@ class TestGroupSerialization:
         assert len(group.aggregate_metric_list) == 1
         assert group.aggregate_metric_list[0].metric == "acc"
 
+    def test_from_config_rejects_non_group_class(self):
+        with pytest.raises(TypeError, match="Group subclass"):
+            Group.from_config({"group": "g", "group_class": dict})
+
     def test_from_config_missing_group_key(self):
         """Missing 'group' key raise error."""
         config = {}

@@ -326,6 +326,7 @@ Groups are configured via the `GroupConfig` object. Below, we describe all field
 
 - **group** (`str`, defaults to `None`) — name of the group. Used to invoke it from the command line.
 - **group_alias** (`str`, defaults to `None`) - Alternative name for the group that will be printed in the table output.
+- **group_class** (*optional*) - Use a `Group` subclass for benchmark-specific aggregation. For example, [MetaBench](../lm_eval/tasks/metabench/metabench.yaml) uses `group_class: !function aggregation.MetaBenchGroup` to combine different metric keys across tasks. The subclass must accept the standard `Group` constructor arguments.
 - **task** (`Union[str, list]`, defaults to `None`) - List of tasks that constitute the group.
 - **aggregate_metric_list** (`list`, defaults to `None`) - similar to `metric_list` in TaskConfigs, provide a list of configurations for metrics that should be aggregated across subtasks. Leaving empty will result in no aggregation being performed for this group. Keys for each list entry are:
   - `metric: str` - the name of the metric to aggregate over (all subtasks must report a metric holding this name.)

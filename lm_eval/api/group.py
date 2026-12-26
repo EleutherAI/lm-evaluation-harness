@@ -178,7 +178,7 @@ class Group:
                     filter_name = key[len(prefix) :]  # Extract filter part
                     discovered_filters.add(filter_name)
 
-        return sorted(list(discovered_filters))  # Sort for deterministic ordering
+        return sorted(discovered_filters)  # Sort for deterministic ordering
 
     def aggregate(self, task_metrics: dict[str, _TaskMetrics]) -> _TaskMetrics:
         """
@@ -323,7 +323,10 @@ class Group:
         if isinstance(config, dict):
             config = GroupConfig(**config)  # type:ignore[invalid-argument-type]
 
-        return cls(
+        group_cls = config.group_class if config.group_class is not None else cls
+        if not isinstance(group_cls, type) or not issubclass(group_cls, Group):
+            raise TypeError("group_class must be a Group subclass")
+        return group_cls(
             name=config.group,
             alias=config.group_alias,
             aggregate_metric_list=cast(
@@ -393,6 +396,10 @@ class ConfigurableGroup(Group):
                 aggregate_metric_list=group.aggregate_metric_list,
                 metadata=group.metadata,
             )
+        if cg._config.group_class is not None:
+            # The deprecated nested loader wraps the group and would otherwise
+            # discard the benchmark's aggregate method.
+            cg.aggregate = group.aggregate
         return cg
 
     def __eq__(self, other):

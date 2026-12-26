@@ -1,6 +1,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+
+if TYPE_CHECKING:
+    from lm_eval.api.group import Group
 
 
 @dataclass
@@ -81,6 +85,7 @@ class GroupConfig:
             Accepts a single AggMetricConfig, a dict, or a list of either;
             ``__post_init__`` normalizes everything to ``list[AggMetricConfig]``.
         metadata: Arbitrary user-defined metadata (e.g. version, description).
+        group_class: Optional Group subclass for benchmark-specific aggregation.
     """
 
     group: str
@@ -89,6 +94,7 @@ class GroupConfig:
     # Accepts loose YAML input; __post_init__ normalizes to list[AggMetricConfig] | None
     aggregate_metric_list: list[AggMetricConfig] | list[dict] | None = None
     metadata: dict[str, Any] | None = None
+    group_class: type["Group"] | None = None
 
     def __post_init__(self):
         if isinstance(self.task, str):
@@ -105,6 +111,8 @@ class GroupConfig:
         from dataclasses import asdict
 
         cfg_dict = asdict(self)
+        if self.group_class is None:
+            del cfg_dict["group_class"]
         for k, v in list(cfg_dict.items()):
             if callable(v):
                 cfg_dict[k] = self.serialize_function(v, keep_callable=keep_callable)
