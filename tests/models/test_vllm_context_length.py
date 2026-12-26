@@ -31,7 +31,7 @@ class TestVLLMContextLength:
         # Capture what gets passed to _model_generate
         captured_inputs = []
 
-        def capture_model_generate(requests, generate):
+        def capture_model_generate(requests, generate, ctxlens):
             captured_inputs.extend(requests)
             # Return mock outputs with prompt_logprobs
             mock_outputs = []
@@ -72,7 +72,7 @@ class TestVLLMContextLength:
 
         captured_inputs = []
 
-        def capture_model_generate(requests, generate):
+        def capture_model_generate(requests, generate, ctxlens):
             captured_inputs.extend(requests)
             mock_outputs = []
             for req in requests:
@@ -109,7 +109,7 @@ class TestVLLMContextLength:
 
         captured_inputs = []
 
-        def capture_model_generate(requests, generate):
+        def capture_model_generate(requests, generate, ctxlens):
             captured_inputs.extend(requests)
             mock_outputs = []
             for req in requests:
@@ -146,7 +146,7 @@ class TestVLLMContextLength:
 
         captured_inputs = []
 
-        def capture_model_generate(requests, generate):
+        def capture_model_generate(requests, generate, ctxlens):
             captured_inputs.extend(requests)
             mock_outputs = []
             for req in requests:
@@ -215,7 +215,7 @@ class TestVLLMContextLength:
         # With max_seq_len = max_length - 2 = 8, after make_disjoint_window,
         # total = max_seq_len + 1 = 9, which fits vLLM's limit of max_length - 1 = 9
         for window in captured_windows:
-            cache_key, context_enc, continuation_enc = window
+            _, context_enc, continuation_enc = window
             total_len = len(context_enc) + len(continuation_enc)
             # Windows from rolling should be at most max_length - 1 = 9
             # This is the vLLM limit (needs 1 token for generation)

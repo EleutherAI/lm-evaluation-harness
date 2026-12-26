@@ -390,11 +390,30 @@ class VLLM(TemplateLM):
         requests: list[list[int]],
         generate: bool = False,
         sampling_params: list[SamplingParams] | SamplingParams | None = None,
+        ctxlens: list[int] | None = None,
     ):
         if not generate or sampling_params is None:
-            sampling_params = SamplingParams(
-                temperature=0, prompt_logprobs=1, max_tokens=1, detokenize=False
-            )
+            scoring_args = {
+                "temperature": 0,
+                "prompt_logprobs": 1,
+                "max_tokens": 1,
+                "detokenize": False,
+            }
+            sampling_params = SamplingParams(**scoring_args)
+            # vLLM skips its prefix cache for tokens that need logprobs, so ask only
+            # for the continuation. Older versions reject this for `prompt_logprobs`.
+            if ctxlens and parse_version(version("vllm")) >= parse_version("0.34.0"):
+                sampling_params = [
+                    SamplingParams(
+                        **scoring_args,
+                        prompt_logprob_start=ctxlen - 1,
+                        skip_reading_prefix_cache=False,
+                    )
+                    # vLLM needs at least one token to score
+                    if 0 < ctxlen < len(request)
+                    else sampling_params
+                    for request, ctxlen in zip(requests, ctxlens, strict=True)
+                ]
         if not isinstance(sampling_params, list):
             sampling_params = cast(
                 "list[SamplingParams]", [sampling_params] * len(requests)
@@ -667,8 +686,9 @@ class VLLM(TemplateLM):
         res = []
 
         def _collate(x):
+            # keep the choices of a question together, while its context is cached
             toks = x[1] + x[2]
-            return -len(toks), tuple(toks)
+            return -len(x[1]), tuple(toks)
 
         # Reorder requests by length and batch
         re_ord = Collator(requests, sort_fn=_collate)
@@ -699,7 +719,9 @@ class VLLM(TemplateLM):
                 inputs.append(inp)
                 ctxlens.append(ctxlen)
 
-            outputs = self._model_generate(requests=inputs, generate=False)
+            outputs = self._model_generate(
+                requests=inputs, generate=False, ctxlens=ctxlens
+            )
 
             for output, ctxlen, (cache_key, _, _), inp in zip(
                 outputs, ctxlens, chunk, inputs, strict=True
