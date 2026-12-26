@@ -36,11 +36,12 @@ BATCH_SIZE="auto"
 
 echo "running evaluation on vllm with tensor parallelism $TENSOR_PARALLEL"
 
-lm_eval --model vllm \\
- --model_args pretrained=$MODEL,dtype=bfloat16,tensor_parallel_size=$TENSOR_PARALLEL,gpu_memory_utilization=0.9,\\
- max_model_len=4096,data_parallel_size=1,disable_custom_all_reduce=True,enforce_eager=False,seed=$SEED\\
- --apply_chat_template \\
- --tasks $TASK \\
- --batch_size $BATCH_SIZE \\
- --log_samples \\
- --output_path $OUTPUT_DIR \\
+lm_eval --model vllm \
+ --model_args "pretrained=$MODEL,dtype=bfloat16,tensor_parallel_size=$TENSOR_PARALLEL,gpu_memory_utilization=0.9" \
+              "max_model_len=4096,data_parallel_size=1,disable_custom_all_reduce=True,enforce_eager=False,seed=$SEED" \
+ --apply_chat_template \
+ --tasks "$TASK" \
+ --seed "$SEED" \
+ --batch_size "$BATCH_SIZE" \
+ --log_samples \
+ --output_path "$OUTPUT_DIR"
