@@ -71,3 +71,4 @@ If other tasks on this dataset are already supported:
 ### Changelog
 
 - `ruler_qa_squad` v2.0: `string_match_part` now gives full credit when any reference answer appears in the prediction, matching the original RULER implementation. Previously it gave partial credit (the fraction of references matched), so scores under v2.0 are higher. `ruler_qa_hotpot` inherits the version bump through `include: qa_squad.yaml`, but its scores do not change, since each HotpotQA question has a single reference.
+- `ruler_fwe` v2.0: prompts now leave room for the 50 generated tokens within `max_seq_length`, matching the original RULER implementation (NVIDIA/RULER#93). Previously a sample could run up to 50 tokens over, and backends whose `max_length` equals `max_seq_length` cut off the start of its prompt. Samples that already fit are unchanged.

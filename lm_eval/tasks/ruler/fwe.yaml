@@ -6,3 +6,5 @@ generation_kwargs:
   temperature: 0.0
   max_gen_toks: 50
   until: []
+metadata:
+  version: 2.0

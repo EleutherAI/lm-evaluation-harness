@@ -82,6 +82,11 @@ def generate_input_output(
         text, answer = gen_text(num_words)
         while len(tokenizer(text).input_ids) > max_len:
             num_words -= incremental
+            if num_words <= 0:
+                raise ValueError(
+                    f"The FWE prompt template does not fit in {max_len} tokens. "
+                    "Raise `max_seq_lengths` for this task."
+                )
             text, answer = gen_text(num_words)
     else:
         num_words = max_len // coded_wordlen  # init
@@ -122,15 +127,15 @@ def sys_kwext(
     for index in tqdm(
         range(num_samples), desc=f"Generating FWE Samples | {max_seq_length}"
     ):
-        # construct input
-        input_max_len = max_seq_length
+        # construct input, leaving room for the generated tokens
+        input_max_len = max_seq_length - tokens_to_generate
         input_text, answer, _ = generate_input_output(
             input_max_len,
             tokenizer,
             num_words=num_example_words,
             coded_wordlen=coded_wordlen,
             vocab_size=vocab_size,
-            incremental=input_max_len // 32,
+            incremental=max_seq_length // 32,
             alpha=alpha,
         )
 
