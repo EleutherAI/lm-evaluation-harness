@@ -1,17 +1,15 @@
 import evaluate as hf_evaluate
 
 
-try:
-    compute_ = hf_evaluate.load("code_eval")
-    test_cases = ["assert add(2, 3)==5"]
-    candidates = [["def add(a,b): return a*b"]]
-    results = compute_.compute(references=test_cases, predictions=candidates, k=[1])
-except Exception as e:
-    raise e
+compute_ = hf_evaluate.load("code_eval")
+test_cases = ["assert add(2, 3)==5"]
+candidates = [["def add(a,b): return a*b"]]
+results = compute_.compute(references=test_cases, predictions=candidates, k=[1])
 
 
-def pass_at_k(references: list[str], predictions: list[list[str]], k: list[int] = None):
-    global compute_
+def pass_at_k(
+    references: list[str], predictions: list[list[str]], k: list[int] | None = None
+):
     assert k is not None
     if isinstance(k, int):
         k = [k]
@@ -24,7 +22,10 @@ def pass_at_k(references: list[str], predictions: list[list[str]], k: list[int] 
 
 
 def build_predictions(resps: list[list[str]], docs: list[dict]) -> list[list[str]]:
-    return [[doc["prompt"] + r for r in resp] for resp, doc in zip(resps, docs)]
+    return [
+        [doc["prompt"] + r for r in resp]
+        for resp, doc in zip(resps, docs, strict=False)
+    ]
 
 
 def build_predictions_instruct(
@@ -35,5 +36,5 @@ def build_predictions_instruct(
             doc["prompt"] + (r if r.find("```") == -1 else r[: r.find("```")])
             for r in resp
         ]
-        for resp, doc in zip(resps, docs)
+        for resp, doc in zip(resps, docs, strict=False)
     ]
