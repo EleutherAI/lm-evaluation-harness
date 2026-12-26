@@ -53,3 +53,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- 3.1: Match English emotion labels case-insensitively and strip Markdown `*` and `#` before parsing scores, following the [EQ-Bench reference implementation](https://github.com/EQ-bench/EQ-Bench/blob/337df8abdb8f71dfd3bdcc2cc361d40e3cbb245a/lib/scoring.py).

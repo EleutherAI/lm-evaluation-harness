@@ -5,7 +5,9 @@ import re
 
 def calculate_score_fullscale(docs, results):
     reference = ast.literal_eval(docs["reference_answer_fullscale"])
-    user = dict(re.findall(r"(\w+):\s+(\d+)", results[0]))
+    # Follow EQ-Bench's first-pass parser for Markdown-formatted ratings.
+    answer = results[0].replace("*", "").replace("#", "")
+    user = dict(re.findall(r"(\w+):\s+(\d+)", answer))
     # First check that the emotions specified in the answer match those in the reference
     if len(user.items()) != 4:
         # print('! Error: 4 emotions were not returned')
@@ -14,8 +16,8 @@ def calculate_score_fullscale(docs, results):
     emotions_dict = {}
     for emotion, _user_emotion_score in user.items():
         for i in range(1, 5):
-            if emotion == reference[f"emotion{i}"]:
-                emotions_dict[emotion] = True
+            if emotion.lower() == reference[f"emotion{i}"].lower():
+                emotions_dict[emotion.lower()] = True
     if len(emotions_dict) != 4:
         print("! Error: emotions did not match reference")
         print(user)
@@ -29,7 +31,7 @@ def calculate_score_fullscale(docs, results):
     for emotion, user_emotion_score in user.items():
         # If this emotion is in the reference, calculate the difference between the user's score and the reference score.
         for i in range(1, 5):
-            if emotion == reference[f"emotion{i}"]:
+            if emotion.lower() == reference[f"emotion{i}"].lower():
                 d = abs(
                     float(user_emotion_score) - float(reference[f"emotion{i}_score"])
                 )
