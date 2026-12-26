@@ -15,13 +15,14 @@ import logging
 import re
 import string
 
+
 eval_logger = logging.getLogger(__name__)
 
 # Full-width and CJK punctuation set matching the official normalize_zh_answer()
 _ZH_PUNCTUATION = (
     "！？｡。＂＃＄％＆＇（）＊＋，－／：；＜＝＞＠［＼］＾＿｀｛｜｝～"
     "｟｠｢｣､、〃》「」『』【】〔〕〖〗〘〙〚〛〜〝〞〟〰〾〿–—"
-    "''‛""„‟…‧﹏."
+    "‘’‛“”„‟…‧﹏."
 )
 
 
@@ -128,7 +129,7 @@ def doc_to_text_longdialogue(doc: dict) -> str:
     """
     context = doc["context"]
     return (
-        'Below is a dialogue script where one random occurrence of a '
+        "Below is a dialogue script where one random occurrence of a "
         'character name is replaced with "$$MASK$$", and you should '
         "try to guess who that character is.\n\n"
         "The dialogue:\n\n---\n\n"
@@ -169,8 +170,8 @@ def _normalize_en(text: str) -> str:
     Matches the official normalize_answer() from InfiniteBench.
     """
     text = text.lower()
-    text = re.sub(r"\b(a|an|the)\b", " ", text)
     text = text.translate(str.maketrans("", "", string.punctuation))
+    text = re.sub(r"\b(a|an|the)\b", " ", text)
     text = " ".join(text.split())
     return text
 
@@ -181,10 +182,8 @@ def _normalize_zh(text: str) -> str:
     Matches the official normalize_zh_answer() from InfiniteBench.
     Uses the full CJK punctuation set from the official implementation.
     """
-    text = re.sub(
-        r"[{}]".format(re.escape(string.punctuation + _ZH_PUNCTUATION)), "", text
-    )
     text = text.lower()
+    text = text.translate(str.maketrans("", "", string.punctuation + _ZH_PUNCTUATION))
     text = "".join(text.split())
     return text
 

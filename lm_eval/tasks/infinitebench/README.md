@@ -64,3 +64,7 @@ lm_eval --model vllm \
 - **math_calc** is excluded from this implementation as it requires complex multi-step calculation verification.
 - **Dataset**: Loaded from `xinrongzhang2022/InfiniteBench` on HuggingFace Hub.
 - **Evaluation methods** match the official InfiniteBench implementation. Each task uses the scoring method from the original paper: first-int extraction for retrieval, token-level F1 for QA, ROUGE-Lsum for summarization, and last-letter extraction for multiple-choice.
+
+### Changelog
+
+- Long-book QA 2.0 aligns F1 normalization with the [InfiniteBench evaluator](https://github.com/OpenBMB/InfiniteBench/blob/51d9b37b0f1790ead936df2243abbf7f0420e439/src/compute_scores.py#L16-L49). English removes punctuation before articles, preserving initials such as `A.J.` as `aj`. Chinese ignores curly single and double quotes.
