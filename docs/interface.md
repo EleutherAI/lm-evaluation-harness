@@ -177,6 +177,10 @@ The correct `think_end_token` for a given model can be found in its `tokenizer_c
 
 > **Note:** `enable_thinking=True` is only compatible with generative tasks. It cannot be used with loglikelihood-based tasks.
 
+If a model goes straight to the final answer, check the task's `gen_prefix`. With `--apply_chat_template`, a nonempty prefix starts the assistant's reply in the prompt. The `hf` and `vllm` backends ask the template to continue that reply (`continue_final_message=True`). If the template opens a reasoning block only at the start of a new reply, the model can skip reasoning even with `enable_thinking=True`.
+
+For example, [`arc_challenge_chat`](../lm_eval/tasks/arc/arc_challenge_chat.yaml) prefills `The best answer is` and expects the model to supply the answer letter. To let the model start its own reply, omit `gen_prefix` in a custom task and request the answer format in `doc_to_text`. Check that the task's stop sequences allow the full response and that its filters extract the letter from the final answer.
+
 ### Configuration File
 
 | Argument | Short | Description |
