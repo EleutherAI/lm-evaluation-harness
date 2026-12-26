@@ -1272,25 +1272,27 @@ metric_list:
 """)
 
 
-def test_inline_subgroup_may_share_a_name_with_a_task(tmp_path):
+@pytest.mark.parametrize("members", ["collide_name", "[collide_name]"])
+def test_inline_subgroup_may_share_a_name_with_a_task(tmp_path, members):
     """toksuite_abridged contains a subgroup named after its only task."""
     data_file = tmp_path / "data.json"
     data_file.write_text('[{"question": "2+2?", "answer": "4"}]\n')
     _write_json_task(tmp_path, "collide_name", data_file)
-    (tmp_path / "parent.yaml").write_text("""group: parent_of_collision
+    (tmp_path / "parent.yaml").write_text(f"""group: parent_of_collision
 task:
   - group: collide_name
-    task:
-      - collide_name
+    task: {members}
 aggregate_metric_list:
   - metric: exact_match
     weight_by_size: true
 """)
 
-    loaded = TaskManager(include_path=str(tmp_path)).load(["parent_of_collision"])
+    loaded = TaskManager(include_path=tmp_path, include_defaults=False).load(
+        ["parent_of_collision"]
+    )
 
     assert list(loaded["tasks"]) == ["collide_name"]
-    assert "parent_of_collision::collide_name" in loaded["groups"]
+    assert loaded["group_map"]["parent_of_collision::collide_name"] == ["collide_name"]
 
 
 def test_group_member_naming_a_task_without_members_is_rejected(tmp_path):
