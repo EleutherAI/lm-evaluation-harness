@@ -53,7 +53,7 @@ None.
 - [ ] Majority voting "without CoT"
 
 ### Changelog
-- 2026-12-26, `bbh_zeroshot_dyck_languages` and `bbh_cot_zeroshot_dyck_languages` v4.0 (#5055). Flexible extraction now skips spaces in surrounding prose and selects a sequence containing brackets.
+- 2026-12-26, `bbh_zeroshot_dyck_languages` and `bbh_cot_zeroshot_dyck_languages` v4.0 (issue #5055, PR #5056). Flexible extraction now selects standalone bracket sequences and skips spaces and brackets attached to words in surrounding prose.
 - no version change: changed dataset to `SaylorTwift/bbh`. Do not expect any change in the results.
 - `bbh_cot_fewshot` v.4.0; 2025-07-14:
   - PR #3140. Removed duplicate "Let's think step by step" from the fewshots.

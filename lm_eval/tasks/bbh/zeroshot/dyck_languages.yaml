@@ -11,8 +11,6 @@ filter_list:
       - function: "take_first"
   - name: "flexible-extract"
     filter:
-      - function: "regex"
+      - function: !function lm_eval.tasks.bbh.dyck.DyckFilter
         group_select: 0
-        # Keep spaces and quotes between brackets, but never match prose spaces alone.
-        regex_pattern: '[\[\](){}<>](?:[ "]*[\[\](){}<>])*'
       - function: "take_first"

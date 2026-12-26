@@ -8,10 +8,8 @@ metadata:
 filter_list:
   - name: "flexible-extract"
     filter:
-      - function: "regex"
+      - function: !function lm_eval.tasks.bbh.dyck.DyckFilter
         group_select: -1
-        # Keep spaces and quotes between brackets, but never match prose spaces alone.
-        regex_pattern: '[\[\](){}<>](?:[ "]*[\[\](){}<>])*'
       - function: "take_first"
   - name: "strict-match"
     filter:
