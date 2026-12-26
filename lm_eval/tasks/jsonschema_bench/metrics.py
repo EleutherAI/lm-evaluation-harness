@@ -113,6 +113,11 @@ def schema_conform_with_format_checker(
     return True
 
 
+def _reject_non_json_number(value: str):
+    # Python's decoder accepts NaN and infinities by default, unlike RFC 8259.
+    raise ValueError(f"Invalid JSON number: {value}")
+
+
 def schema_compliance(references: list[str], predictions: list[str]) -> bool:
     assert len(references) == 1, (
         "We only have one reference for this task, which is the JSON schema."
@@ -125,8 +130,11 @@ def schema_compliance(references: list[str], predictions: list[str]) -> bool:
 
     json_schema = json.loads(reference.strip())
     try:
-        json_obj = json.loads(prediction.strip().strip("```").strip("json"))
-    except json.JSONDecodeError:
+        json_obj = json.loads(
+            prediction.strip().strip("`").strip("json"),
+            parse_constant=_reject_non_json_number,
+        )
+    except ValueError:
         return False
 
     try:
@@ -151,7 +159,10 @@ def json_validity(references: list[str], predictions: list[str]) -> bool:
     )
     prediction = predictions[0]  # Since predictions is a list of lists
     try:
-        json.loads(prediction.strip().strip("```").strip("json").strip())
-    except json.JSONDecodeError:
+        json.loads(
+            prediction.strip().strip("`").strip("json").strip(),
+            parse_constant=_reject_non_json_number,
+        )
+    except ValueError:
         return False
     return True
