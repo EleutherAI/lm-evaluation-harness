@@ -1,7 +1,10 @@
 import re
+from pathlib import Path
 
 import pytest
 
+from lm_eval.filters.extraction import RegexFilter
+from lm_eval.tasks._yaml_loader import load_yaml
 from lm_eval.tasks.bbh.cot_zeroshot.utils import (
     ExtendedRegexFilter as CotZeroshotRegexFilter,
     MapRegexFilter as CotZeroshotMapFilter,
@@ -72,3 +75,28 @@ def test_map_filter_falls_back_instead_of_crashing(filter_cls):
         regex_pattern_to_value={r"x(foo)?": "X", r"y(bar)?": "Y"}
     )
     assert filter_instance.apply([["x"]], [{}]) == [["[invalid]"]]
+
+
+@pytest.mark.parametrize(
+    ("variant", "selected"),
+    [("zeroshot", "] ]"), ("cot_zeroshot", "} >")],
+)
+def test_dyck_flexible_extract_selects_brackets_instead_of_spaces(variant, selected):
+    path = (
+        Path(__file__).parents[1] / f"lm_eval/tasks/bbh/{variant}/dyck_languages.yaml"
+    )
+    filters = load_yaml(path)["filter_list"]
+    flexible = next(f for f in filters if f["name"] == "flexible-extract")
+    params = flexible["filter"][0].copy()
+    assert params.pop("function") == "regex"
+    extractor = RegexFilter(**params)
+
+    responses = [
+        "The answer is ] ]. That closes the sequence.",
+        "] } ) >",
+        "First ] ]. Then } >.",
+        "No answer.",
+    ]
+    assert extractor.apply([responses], [{}]) == [
+        ["] ]", "] } ) >", selected, "[invalid]"]
+    ]
