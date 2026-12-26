@@ -350,10 +350,11 @@ tag: my_custom_tag
         index = TaskIndex()
         result = index.build([task_dir])
 
-        group_tasks = set(result["longbench2_multi"].cfg["task"])
+        group_tasks = result["longbench2_multi"].cfg["task"]
         tagged_tasks = result["longbench2_multi_tasks"].tags
         assert "longbench2_legal_multi" in group_tasks
-        assert group_tasks == tagged_tasks
+        # Compare as sorted lists so a task listed twice also fails.
+        assert sorted(group_tasks) == sorted(tagged_tasks)
 
     def test_ignore_pycache(self, tmp_path):
         """Files in __pycache__ are ignored"""
