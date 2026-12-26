@@ -115,7 +115,7 @@ class TaskFactory:
         merged_overrides = {**group_task_overrides, **(overrides or {})}
 
         # Build children from task: list (references to existing tasks/groups/tags)
-        task_field = raw_cfg.get("task")
+        task_field = group_cfg.task
         if isinstance(task_field, list):
             for child in self._build_group_members(
                 task_field, group_name, merged_overrides, registry
@@ -154,20 +154,27 @@ class TaskFactory:
                 # existing group (with overrides) or a true inline definition.
                 if "group" in item:
                     name = item["group"]
-                    if name in registry:
+                    entry = registry.get(name)
+                    if entry is not None and entry.kind is Kind.GROUP:
                         # Existing group referenced with overrides
                         inline_overrides = {
                             k: v for k, v in item.items() if k != "group"
                         }
                         merged = {**(overrides or {}), **inline_overrides}
                         child_obj = self.build(
-                            registry[name],
+                            entry,
                             overrides=merged,
                             registry=registry,
                         )
                         children.append(cast("Group", child_obj))
                     else:
-                        # True inline group (not in registry)
+                        # Inline groups may share a name with a task they contain.
+                        if entry is not None and "task" not in item:
+                            raise ValueError(
+                                f"Group '{group_name}' references '{name}' as a group, "
+                                f"but it is registered as a {entry.kind.name.lower()} "
+                                "and no inline members were provided."
+                            )
                         name = f"{group_name}::{name}"
                         children.append(
                             self._build_group(name, item, overrides, registry)
