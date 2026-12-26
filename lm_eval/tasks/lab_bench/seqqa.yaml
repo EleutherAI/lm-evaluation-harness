@@ -1,0 +1,3 @@
+include: _template_cot_yaml
+dataset_name: SeqQA
+task: lab_bench_seqqa

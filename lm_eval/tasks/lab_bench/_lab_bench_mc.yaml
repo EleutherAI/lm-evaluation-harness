@@ -1,0 +1,15 @@
+group: lab_bench_mc
+task:
+  - lab_bench_cloning_scenarios_mc
+  - lab_bench_dbqa_mc
+  - lab_bench_protocolqa_mc
+  - lab_bench_seqqa_mc
+aggregate_metric_list:
+  - metric: acc
+    aggregation: mean
+    weight_by_size: true
+  - metric: coverage
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 1.0
