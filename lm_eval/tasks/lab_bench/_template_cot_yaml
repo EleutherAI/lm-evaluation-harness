@@ -1,0 +1,30 @@
+dataset_path: futurehouse/lab-bench
+dataset_kwargs:
+  revision: 5c77cec648430f30611808808861eb86f81d5eaa
+test_split: train
+output_type: generate_until
+num_fewshot: 0
+process_docs: !function utils.process_docs
+doc_to_text: "{{query_cot}}"
+doc_to_target: !function utils.doc_to_target_letter
+generation_kwargs:
+  until: []
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 512
+process_results: !function utils.process_results_cot
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: precision
+    aggregation: !function utils.agg_precision
+    higher_is_better: true
+  - metric: coverage
+    aggregation: mean
+    higher_is_better: true
+  - metric: parse_failure
+    aggregation: mean
+    higher_is_better: false
+metadata:
+  version: 1.0

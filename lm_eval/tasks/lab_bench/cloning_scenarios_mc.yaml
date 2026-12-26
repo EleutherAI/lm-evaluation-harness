@@ -1,0 +1,3 @@
+include: _template_mc_yaml
+dataset_name: CloningScenarios
+task: lab_bench_cloning_scenarios_mc
