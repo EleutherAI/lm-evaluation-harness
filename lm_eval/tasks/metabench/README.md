@@ -33,6 +33,23 @@ There are four groups.
 * `metabench_secondary` -- combines the six tasks covering the six reduced benchmarks, using the original data and transformations from the respective benchmarks, and produces an aggregated mean score. These items are distinct from the items in the `metabench` group, and offer similar (although slightly worse) predictability of overall benchmark performance. We include it as a secondary evaluation resource. It contains a total of 751 items.
 * `metabench_secondary_permute` -- combines five tasks covering five of the reduced benchmarks used in `metabench_secondary`, permuting the multiple choice ordering, and produces an aggregated mean score. It contains a total of 751 items. For more details, see immediately below.
 
+#### Reading group scores
+
+Starting with group version 1.0, `metabench` and `metabench_secondary` report two
+six-task means. Each benchmark has equal weight. Both means use the five
+multiple-choice tasks' `acc,none` scores and one GSM8K exact match score.
+
+| Group result | GSM8K input | Tasks |
+| --- | --- | ---: |
+| `acc,strict-match` | `exact_match,strict-match` | 6 |
+| `acc,flexible-extract` | `exact_match,flexible-extract` | 6 |
+| `acc,none` | Excluded for compatibility with version 0.0 | 5 |
+
+The filter name applies only to GSM8K. The two `*_permute` groups still report
+only the five-task mean. These are raw scores on the reduced benchmarks.
+Use the authors' [reconstruction script](https://github.com/adkipnis/metabench/blob/main/reconstruct.R)
+with `--log_samples` output to estimate full benchmark scores.
+
 #### Tasks
 
 We offer four sets of tasks. The first uses the original benchmark items straight out of the box.

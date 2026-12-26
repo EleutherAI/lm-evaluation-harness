@@ -30,7 +30,8 @@ def parser(full_path: list[str]) -> list[str]:
                 _output.add(config["task"])
             elif isinstance(config["task"], list):
                 _output.add(config["group"])
-    return list(_output)
+    # pytest-xdist workers must collect the same tests in the same order.
+    return sorted(_output)
 
 
 def new_tasks() -> list[str] | None:
