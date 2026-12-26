@@ -22,7 +22,7 @@ from tqdm import tqdm
 from lm_eval import utils
 from lm_eval.api import samplers
 from lm_eval.api.instance import Instance, OutputType
-from lm_eval.api.metrics import bits_per_byte, mean, weighted_perplexity
+from lm_eval.api.metrics import bits_per_byte, brier_score, mean, weighted_perplexity
 from lm_eval.api.registry import (
     AGGREGATION_REGISTRY,
     DEFAULT_METRIC_REGISTRY,
@@ -823,6 +823,17 @@ class ConfigurableTask(Task):
                 self.multiple_input = num_choice
         else:
             test_choice = None
+
+        if (
+            self.OUTPUT_TYPE == "multiple_choice"
+            and self.config.process_results is None
+            and self._aggregation_list.get("brier_score") is brier_score
+            and isinstance(test_text if self.multiple_input else test_target, list)
+        ):
+            raise ValueError(
+                f"brier_score requires one gold choice index per document "
+                f"for task {self.config.task!r}."
+            )
 
         if isinstance(test_target, list):
             eval_logger.debug(

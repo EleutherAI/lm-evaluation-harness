@@ -157,8 +157,15 @@ def ter(items):
 
 
 @register_aggregation("brier_score")
-def brier_score(items):  # This is a passthrough function
-    gold, predictions = list(zip(*items))
+def brier_score(items):
+    """Compute the multiclass Brier score for one gold index per document."""
+    gold, predictions = zip(*items, strict=True)
+    if any(
+        isinstance(label, (list, tuple)) or getattr(label, "ndim", 0) > 0
+        for label in gold
+    ):
+        raise ValueError("brier_score requires one gold choice index per document.")
+
     # Docs may have different numbers of choices (e.g. ARC mixes 3-, 4- and
     # 5-option questions), so score each doc against a one-hot vector of its
     # own length instead of stacking everything into one rectangular array.
