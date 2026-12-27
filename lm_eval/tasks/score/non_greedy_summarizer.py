@@ -17,13 +17,15 @@ import glob
 import json
 import os
 from datetime import datetime, timezone
-from itertools import combinations
 from pathlib import Path
 
 import pandas as pd
 
 from lm_eval.tasks._yaml_loader import load_yaml
 from lm_eval.tasks.score.math.math_grader import math_equal
+from lm_eval.tasks.score.math.utils_math import (
+    calculate_consistency_rate as calculate_math_consistency_rate,
+)
 from lm_eval.utils import handle_non_serializable, make_table
 
 
@@ -88,28 +90,6 @@ def calculate_consistency_rate(responses: list[list[str]]) -> float:
             # Each previous occurrence forms one more matching pair.
             total_similarity += count
             counts[answer] = count + 1
-
-    return total_similarity / total_combinations if total_combinations > 0 else 0.0
-
-
-def calculate_math_consistency_rate(responses: list[list[str]]) -> float:
-    """Calculate the Consistency Rate (CR) for a given set of responses.
-
-    Args:
-    responses: List of lists, where each inner list contains responses to the same question.
-
-    Returns:
-    The consistency rate as a float.
-    """
-    total_similarity = 0
-    total_combinations = 0
-
-    for response_set in responses:
-        pairs = combinations(response_set, 2)
-        num_pairs = len(response_set) * (len(response_set) - 1) / 2
-        total_combinations += num_pairs
-        for answer1, answer2 in pairs:
-            total_similarity += int(math_equal(answer1, answer2))
 
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 

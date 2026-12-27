@@ -17,8 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from functools import partial
-from itertools import combinations
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -228,12 +227,17 @@ def calculate_consistency_rate(responses: list[list[str]]) -> float:
     total_similarity = 0
     total_combinations = 0
 
+    # The grader treats prediction and reference differently. Keep argument
+    # order and bound the cache for runs with many distinct symbolic answers.
+    equivalent = lru_cache(maxsize=128, typed=True)(math_equal)
     for response_set in responses:
-        pairs = combinations(response_set, 2)
-        num_pairs = len(response_set) * (len(response_set) - 1) / 2
-        total_combinations += num_pairs
-        for answer1, answer2 in pairs:
-            total_similarity += int(math_equal(answer1, answer2))
+        previous = {}
+        for right in response_set:
+            for left, count in previous.items():
+                if equivalent(left, right):
+                    total_similarity += count
+            previous[right] = previous.get(right, 0) + 1
+        total_combinations += len(response_set) * (len(response_set) - 1) // 2
 
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 
