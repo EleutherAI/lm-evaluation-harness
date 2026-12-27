@@ -13,9 +13,15 @@ from typing import (
     TypeVar,
 )
 
+from tqdm import tqdm
 from typing_extensions import TypedDict
 
-from lm_eval.utils import maybe_warn, warning_once
+from lm_eval.utils import (
+    get_rolling_token_windows,
+    make_disjoint_window,
+    maybe_warn,
+    warning_once,
+)
 
 
 eval_logger = logging.getLogger(__name__)
@@ -28,6 +34,9 @@ if TYPE_CHECKING:
     from PIL import Image
     from transformers import PreTrainedTokenizerBase
     from transformers.configuration_utils import PretrainedConfig
+
+    from lm_eval.api.instance import Instance
+    from lm_eval.api.model import TemplateLM
 
 # Sentinel value HF tokenizers report for ``model_max_length`` when the tokenizer
 # config specifies no limit (``int(1e30)``).
@@ -79,6 +88,45 @@ def chunks(_iter, n: int = 0, fn=None):
 
     if arr:
         yield arr
+
+
+def score_rolling_windows(
+    model: TemplateLM,
+    requests: Sequence[Instance],
+    *,
+    encode: Callable[[str], list[int]],
+    max_seq_len: int,
+    batch_size: int | str,
+    disable_tqdm: bool,
+) -> list[float]:
+    """Score consecutive windows across documents without materializing the corpus."""
+    if not requests:
+        return []
+
+    def windows():
+        for i, req in enumerate(
+            tqdm(requests, disable=disable_tqdm or model.rank != 0)
+        ):
+            for pair in get_rolling_token_windows(
+                token_list=encode(req.args[0]),
+                prefix_token=model.prefix_token_id,
+                max_seq_len=max_seq_len,
+                context_len=1,
+            ):
+                yield i, (None, *make_disjoint_window(pair))
+
+    size = len(requests) if batch_size == "auto" else int(batch_size)
+    scores: list[list[float]] = [[] for _ in requests]
+    for batch in chunks(windows(), n=size):
+        indices, inputs = zip(*batch, strict=True)
+        answers = model._loglikelihood_tokens(requests=inputs, disable_tqdm=True)
+        for i, (logprob, _) in zip(indices, answers, strict=True):
+            scores[i].append(logprob)
+
+    totals = [sum(values) for values in scores]
+    for req, total in zip(requests, totals, strict=True):
+        model.cache_hook.add_partial("loglikelihood_rolling", req.args, total)
+    return totals
 
 
 class MultiChoice:

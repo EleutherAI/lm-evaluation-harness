@@ -17,10 +17,7 @@ from lm_eval.models.utils import (
     maybe_truncate,
     normalize_gen_kwargs,
     postprocess_generated_text,
-)
-from lm_eval.utils import (
-    get_rolling_token_windows,
-    make_disjoint_window,
+    score_rolling_windows,
 )
 from lm_eval.api.instance import Instance
 
@@ -475,83 +472,14 @@ class TRTLLM(TemplateLM):
         Returns:
             List of log-likelihoods
         """
-        adaptive_batch_size = None
-        if self.batch_size == "auto":
-            adaptive_batch_size = len(requests)
-
-        # First, collect all windows from all requests
-        all_windows = []  # List of (request_idx, window) tuples
-        request_window_counts = []  # Track number of windows per request
-
-        for req_idx, (string,) in enumerate(
-            tqdm(
-                [req.args for req in requests],
-                disable=(disable_tqdm or (self.rank != 0)),
-            )
-        ):
-            # Tokenize the string
-            token_list = self.tok_encode(string)
-
-            # Create rolling windows using the utility function
-            # This handles the windowing logic properly with context
-            rolling_token_windows: List[Tuple[List[int], List[int]]] = list(
-                map(
-                    make_disjoint_window,
-                    get_rolling_token_windows(
-                        token_list=token_list,
-                        prefix_token=self.prefix_token_id,
-                        # max_seq_len - (1 for context) - (1 for generation)
-                        max_seq_len=self.max_length - 2,
-                        context_len=1,
-                    ),
-                )
-            )
-
-            # Convert to the format expected by _loglikelihood_tokens
-            # Format: (None, context_tokens, continuation_tokens)
-            # None is used as cache_key to indicate these are rolling windows
-            windows = [(None,) + window for window in rolling_token_windows]
-
-            # Store windows with their request index
-            all_windows.extend((req_idx, window) for window in windows)
-            request_window_counts.append(len(windows))
-
-        # Process all windows in batches
-        all_nlls = []
-        batch_size = adaptive_batch_size or int(self.batch_size)
-
-        for i in range(0, len(all_windows), batch_size):
-            batch = all_windows[i : i + batch_size]
-            # Extract just the windows for processing, keeping track of request indices
-            batch_indices, batch_windows = zip(*batch)
-
-            # Process the batch using _loglikelihood_tokens
-            batch_nlls = self._loglikelihood_tokens(
-                requests=batch_windows,
-                disable_tqdm=True,  # We already have a progress bar above
-            )
-
-            # Store results with their request indices
-            all_nlls.extend(zip(batch_indices, batch_nlls))
-
-        # Reconstruct per-request loglikelihoods
-        loglikelihoods = []
-        current_idx = 0
-        for window_count in request_window_counts:
-            # Get all nlls for this request
-            request_nlls = all_nlls[current_idx : current_idx + window_count]
-            # Sum up the nlls for this request (discarding is_greedy)
-            request_total = sum(nll[0] for _, nll in request_nlls)
-            loglikelihoods.append(request_total)
-            current_idx += window_count
-
-            # Add to cache
-            string = requests[len(loglikelihoods) - 1].args[0]
-            self.cache_hook.add_partial(
-                "loglikelihood_rolling", (string,), request_total
-            )
-
-        return loglikelihoods
+        return score_rolling_windows(
+            self,
+            requests,
+            encode=self.tok_encode,
+            max_seq_len=self.max_length - 2,
+            batch_size=self.batch_size,
+            disable_tqdm=disable_tqdm,
+        )
 
     @property
     def eot_token_id(self) -> int:
