@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from functools import cached_property
 from operator import itemgetter
 from typing import Any
@@ -10,6 +11,21 @@ from lm_eval.models.utils import handle_stop_sequences, postprocess_generated_te
 
 
 eval_logger = logging.getLogger(__name__)
+
+# OpenAI reasoning models (o1/o3/o4 and the GPT-5 family) reject `stop`
+# sequences and only support temperature=1. Match the model name prefix
+# explicitly so names that merely contain those substrings, such as
+# gpt-3.5-turbo, gpt-4.1-2025-04-14 or qwen2.5-72b-instruct, are not
+# treated as reasoning models.
+_REASONING_MODEL_RE = re.compile(r"^(o[134]|gpt-5)([-.:]|$)")
+
+
+def _is_openai_reasoning_model(model: str | None) -> bool:
+    if not model:
+        return False
+    # Strip any provider prefix, e.g. "openai/gpt-5-mini".
+    basename = model.rsplit("/", 1)[-1].lower()
+    return _REASONING_MODEL_RE.match(basename) is not None
 
 
 @register_model("local-completions")
@@ -299,9 +315,10 @@ class OpenAIChatCompletion(LocalChatCompletion):
         tokenized_requests=False,
         **kwargs,
     ):
-        if "o1" in kwargs.get("model", ""):
+        if _is_openai_reasoning_model(kwargs.get("model", "")):
             eval_logger.warning(
-                "o1 models do not support `stop` and only support temperature=1"
+                "OpenAI reasoning models do not support `stop` and only "
+                "support temperature=1"
             )
 
         super().__init__(
@@ -356,12 +373,7 @@ class OpenAIChatCompletion(LocalChatCompletion):
             "seed": seed,
             **gen_kwargs,
         }
-        if (
-            "o1" in self.model
-            or "5" in self.model
-            or "o3" in self.model
-            or "o4" in self.model
-        ):
+        if _is_openai_reasoning_model(self.model):
             output.pop("stop")
             output["temperature"] = 1
         return output
@@ -377,7 +389,7 @@ class AzureOpenaiChatCompletionsLM(OpenAIChatCompletion):
         truncate: bool = False,
         **kwargs,
     ) -> None:
-        super().__init__()
+        super().__init__(model=model, base_url=base_url, truncate=truncate, **kwargs)
         try:
             import openai
         except ModuleNotFoundError as exc:
