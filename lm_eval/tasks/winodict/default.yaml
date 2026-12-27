@@ -1,0 +1,17 @@
+task: winodict
+dataset_path: tasksource/winodict
+dataset_kwargs:
+  revision: c04c8161fd151b4313a010e0f6a71b95dc0f67c9
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: label
+doc_to_choice: !function utils.doc_to_choice
+doc_to_target: !function utils.doc_to_target
+target_delimiter: ""
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
