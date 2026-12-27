@@ -1,0 +1,42 @@
+dataset_path: tasksource/wiki-hades
+dataset_kwargs:
+  revision: 6b3821b0e765c349cbf3c3285b618312635e5af7
+validation_split: validation
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_choice: [A, B]
+doc_to_target: hallucination
+process_results: !function utils.process_results
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: g_mean
+    aggregation: !function utils.g_mean
+    higher_is_better: true
+  - metric: brier
+    aggregation: mean
+    higher_is_better: false
+  - metric: roc_auc
+    aggregation: !function utils.roc_auc
+    higher_is_better: true
+  - metric: precision_not_hallucinated
+    aggregation: !function utils.precision_not_hallucinated
+    higher_is_better: true
+  - metric: recall_not_hallucinated
+    aggregation: !function utils.recall_not_hallucinated
+    higher_is_better: true
+  - metric: f1_not_hallucinated
+    aggregation: !function utils.f1_not_hallucinated
+    higher_is_better: true
+  - metric: precision_hallucinated
+    aggregation: !function utils.precision_hallucinated
+    higher_is_better: true
+  - metric: recall_hallucinated
+    aggregation: !function utils.recall_hallucinated
+    higher_is_better: true
+  - metric: f1_hallucinated
+    aggregation: !function utils.f1_hallucinated
+    higher_is_better: true
+metadata:
+  version: 1.0
