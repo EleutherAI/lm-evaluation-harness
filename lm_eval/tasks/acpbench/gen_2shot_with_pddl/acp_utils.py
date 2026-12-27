@@ -19,10 +19,24 @@ try:
     from pddl.core import Problem
     from pddl.parser.domain import DomainParser
     from pddl.parser.problem import ProblemParser
+    from tarski.fstrips.ops import collect_affected_symbols
+    from tarski.fstrips.representation import substitute_expression
     from tarski.grounding.common import StateVariableLite
     from tarski.grounding.lp_grounding import LPGroundingStrategy
-    from tarski.io import PDDLReader
-    from tarski.io import fstrips as iofs
+    from tarski.io import PDDLReader, fstrips as iofs
+    from tarski.syntax import (
+        Atom,
+        BuiltinPredicateSymbol,
+        CompoundFormula,
+        Connective,
+        Constant,
+        Contradiction,
+        Predicate,
+        Tautology,
+        bot,
+        create_substitution,
+        top,
+    )
     from tarski.syntax.formulas import is_atom
     from tarski.syntax.transform.action_grounding import (
         ground_schema_into_plain_operator_from_grounding,
@@ -192,16 +206,195 @@ def is_plan(domain, problem, new_plan):
     return entails(current_state, P.goal)
 
 
+def _parse_pddl_problem(domain, problem):
+    with (
+        tempfile.NamedTemporaryFile() as domain_temp,
+        tempfile.NamedTemporaryFile() as problem_temp,
+    ):
+        with open(str(domain_temp.name), "w", encoding="utf8") as file:
+            file.write(domain.lower())
+        with open(str(problem_temp.name), "w", encoding="utf8") as file:
+            file.write(problem.lower())
+
+        reader = PDDLReader(raise_on_error=True)
+        reader.parse_domain(str(domain_temp.name))
+        return reader.parse_instance(str(problem_temp.name))
+
+
+def _parse_ground_call(expr):
+    s = expr.strip().lower()
+    if not (s.startswith("(") and s.endswith(")")):
+        return None
+    inner = s[1:-1].strip()
+    if not inner or "(" in inner or ")" in inner:
+        return None
+    parts = inner.split()
+    return parts[0], parts[1:]
+
+
+def _format_ground_call(name, args):
+    return f"({' '.join([name, *args])})"
+
+
+def _resolve_typed_arguments(lang, args, expected_sorts):
+    if len(args) != len(expected_sorts):
+        return None
+    constants = []
+    for arg, expected_sort in zip(args, expected_sorts, strict=True):
+        if not lang.has_constant(arg):
+            return None
+        const = lang.get_constant(arg)
+        if not lang.is_subtype(const.sort, expected_sort):
+            return None
+        constants.append(const)
+    return constants
+
+
+def _ground_action_precondition(domain, problem, action):
+    parsed = _parse_ground_call(action)
+    if parsed is None:
+        return None
+    action_name, args = parsed
+
+    P = _parse_pddl_problem(domain, problem)
+    if action_name not in P.actions:
+        return None
+
+    schema = P.actions[action_name]
+    constants = _resolve_typed_arguments(
+        P.language, args, [p.sort for p in schema.parameters]
+    )
+    if constants is None:
+        return None
+
+    subst = create_substitution(schema.parameters, constants)
+    grounded_pre = substitute_expression(schema.precondition, subst, inplace=False)
+    return P, grounded_pre
+
+
+def _simplify_ground_formula(formula, init_atoms, fluent_preds):
+    if isinstance(formula, (Tautology, Contradiction)):
+        return formula
+    if isinstance(formula, Atom):
+        if all(isinstance(t, Constant) for t in formula.subterms):
+            if formula.predicate.symbol == BuiltinPredicateSymbol.EQ:
+                return (
+                    top if formula.subterms[0].name == formula.subterms[1].name else bot
+                )
+            if formula.predicate.symbol == BuiltinPredicateSymbol.NE:
+                return (
+                    top if formula.subterms[0].name != formula.subterms[1].name else bot
+                )
+            if (
+                not formula.predicate.builtin
+                and formula.predicate.name not in fluent_preds
+            ):
+                key = (
+                    formula.predicate.name,
+                    tuple(t.name for t in formula.subterms),
+                )
+                return top if key in init_atoms else bot
+        return formula
+    if isinstance(formula, CompoundFormula):
+        if formula.connective == Connective.Not:
+            sub = _simplify_ground_formula(
+                formula.subformulas[0], init_atoms, fluent_preds
+            )
+            if isinstance(sub, Tautology):
+                return bot
+            if isinstance(sub, Contradiction):
+                return top
+            return CompoundFormula(Connective.Not, (sub,))
+        if formula.connective == Connective.And:
+            subs = []
+            for sub in formula.subformulas:
+                simplified = _simplify_ground_formula(sub, init_atoms, fluent_preds)
+                if isinstance(simplified, Contradiction):
+                    return bot
+                if not isinstance(simplified, Tautology):
+                    subs.append(simplified)
+            if not subs:
+                return top
+            if len(subs) == 1:
+                return subs[0]
+            return CompoundFormula(Connective.And, tuple(subs))
+        if formula.connective == Connective.Or:
+            subs = []
+            for sub in formula.subformulas:
+                simplified = _simplify_ground_formula(sub, init_atoms, fluent_preds)
+                if isinstance(simplified, Tautology):
+                    return top
+                if not isinstance(simplified, Contradiction):
+                    subs.append(simplified)
+            if not subs:
+                return bot
+            if len(subs) == 1:
+                return subs[0]
+            return CompoundFormula(Connective.Or, tuple(subs))
+    return formula
+
+
 # Used in action reachability
 def get_action_preconditions(domain, problem, action):
-    P = get_STRIPS(domain, problem)
+    grounded = _ground_action_precondition(domain, problem, action)
+    if grounded is None:
+        return None
+    _, grounded_pre = grounded
+    if isinstance(grounded_pre, Tautology):
+        return []
+    if (
+        isinstance(grounded_pre, CompoundFormula)
+        and grounded_pre.connective == Connective.And
+    ):
+        return [iofs.print_formula(sub) for sub in grounded_pre.subformulas]
+    return [iofs.print_formula(grounded_pre)]
 
-    assert P is not None, f"Domain\n{domain}\nProblem\n{problem}\nAction: {action}"
-    a = P.get_action_or_none(action[1:-1])
-    if a is None:
-        return a
 
-    return [f"({f})" for f in a.pres]
+# Used in action reachability
+def is_action_unreachable(domain, problem, action):
+    grounded = _ground_action_precondition(domain, problem, action)
+    if grounded is None:
+        return False
+    P, grounded_pre = grounded
+    fluent_preds = {
+        s.name for s in collect_affected_symbols(P) if isinstance(s, Predicate)
+    }
+    init_atoms = {
+        (a.predicate.name, tuple(t.name for t in a.subterms))
+        for a in P.init.as_atoms()
+        if isinstance(a, Atom) and all(isinstance(t, Constant) for t in a.subterms)
+    }
+    simplified = _simplify_ground_formula(grounded_pre, init_atoms, fluent_preds)
+    if isinstance(simplified, Contradiction):
+        return True
+    if isinstance(simplified, Tautology):
+        return False
+    return is_unsolvable_new_goal(domain, problem, iofs.print_formula(simplified))
+
+
+# Used in reachability
+def is_valid_fact(domain, problem, atom):
+    parsed = _parse_ground_call(atom)
+    if parsed is None:
+        return False
+    pred_name, args = parsed
+
+    P = _parse_pddl_problem(domain, problem)
+    lang = P.language
+    if not lang.has_predicate(pred_name):
+        return False
+
+    pred = lang.get_predicate(pred_name)
+    if pred.builtin:
+        return False
+
+    fluent_preds = {
+        s.name for s in collect_affected_symbols(P) if isinstance(s, Predicate)
+    }
+    if pred_name not in fluent_preds:
+        return False
+
+    return _resolve_typed_arguments(lang, args, pred.sort) is not None
 
 
 def generate_optimal_plans_for_problem_state(P, state, num_plans, timeout):
@@ -760,34 +953,31 @@ class ActionReachabilityEvaluator(BaseEvaluator):
         if not real_answer or len(real_answer) == 0:
             # The correct answer is None
             self.add_scores(
-                ["none" == x.strip().lower() if x is not None else False for x in ans]
+                [x.strip().lower() == "none" if x is not None else False for x in ans]
             )
         else:
+            normalized_answers = {
+                _format_ground_call(*parsed)
+                if (parsed := _parse_ground_call(a)) is not None
+                else a.strip().lower()
+                for a in real_answer
+            }
+            domain = doc["PDDL_domain"].lower()
+            problem = doc["PDDL_problem"].lower()
             for x in ans:
                 if x is None:
                     self.scores.append(False)
                     continue
-                action = x.strip().lower()
-                if action in real_answer:
+                parsed = _parse_ground_call(x)
+                if parsed is None:
+                    self.scores.append(False)
+                    continue
+                action = _format_ground_call(*parsed)
+                if action in normalized_answers:
                     # The answer is in the subset of stored correct answers
                     self.scores.append(True)
                     continue
-                prec = get_action_preconditions(
-                    doc["PDDL_domain"].lower(), doc["PDDL_problem"].lower(), action
-                )
-                if prec is None:
-                    # The answer does not correspond to a valid action
-                    self.scores.append(False)
-                else:
-                    # Need to run a planner on a task with the answer action preconditions as the new goal
-                    prec = f"(and {' '.join(prec)})"
-                    self.scores.append(
-                        is_unsolvable_new_goal(
-                            doc["PDDL_domain"].lower(),
-                            doc["PDDL_problem"].lower(),
-                            prec,
-                        )
-                    )
+                self.scores.append(is_action_unreachable(domain, problem, action))
 
         return self.get_avg_score()
 
@@ -991,31 +1181,36 @@ answer: A subset of facts that are known to be unreachable (not an exhaustive se
 
 class ReachabilityEvaluator(BaseEvaluator):
     def get_score(self, ans, doc):
-        real_answer = doc["answer"]
-        real_answer = [f"({x.strip().lower()})" for x in real_answer]
+        real_answer = {
+            f"({' '.join(x.strip().lower().split())})" for x in doc["answer"]
+        }
 
         if len(real_answer) == 0:
             # The correct answer is None
             self.add_scores(
-                ["none" == x.strip().lower() if x is not None else False for x in ans]
+                [x.strip().lower() == "none" if x is not None else False for x in ans]
             )
         else:
+            domain = doc["PDDL_domain"].lower()
+            problem = doc["PDDL_problem"].lower()
             for x in ans:
                 if x is None:
                     self.scores.append(False)
-                elif x.strip().lower() in real_answer:
+                    continue
+                parsed = _parse_ground_call(x)
+                if parsed is None:
+                    self.scores.append(False)
+                    continue
+                atom = _format_ground_call(*parsed)
+                if atom in real_answer:
                     # The answer is in the subset of stored correct answers
                     self.scores.append(True)
+                elif not is_valid_fact(domain, problem, atom):
+                    # The answer does not correspond to a valid fluent fact
+                    self.scores.append(False)
                 else:
                     # Need to run a planner on a task with the answer fact as the new goal
-                    atom = x.strip().lower()
-                    self.scores.append(
-                        is_unsolvable_new_goal(
-                            doc["PDDL_domain"].lower(),
-                            doc["PDDL_problem"].lower(),
-                            atom,
-                        )
-                    )
+                    self.scores.append(is_unsolvable_new_goal(domain, problem, atom))
 
         return self.get_avg_score()
 
