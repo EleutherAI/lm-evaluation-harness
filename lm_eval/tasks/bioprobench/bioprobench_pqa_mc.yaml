@@ -1,0 +1,23 @@
+tag:
+  - bioprobench
+  - biology
+task: bioprobench_pqa_mc
+dataset_path: BioProBench/BioProBench
+dataset_name: PQA
+output_type: multiple_choice
+training_split: train
+fewshot_split: train
+test_split: test
+num_fewshot: 0
+doc_to_text: !function utils.doc_to_text_pqa_mc
+doc_to_choice: "{{choices}}"
+doc_to_target: !function utils.doc_to_target_pqa_mc
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_norm
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

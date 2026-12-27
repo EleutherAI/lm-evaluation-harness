@@ -1,0 +1,9 @@
+group: bioprobench
+task:
+  - bioprobench_pqa_mc
+  - bioprobench_pqa_gen
+  - bioprobench_ord
+  - bioprobench_err
+  - bioprobench_gen
+metadata:
+  version: 1.0
