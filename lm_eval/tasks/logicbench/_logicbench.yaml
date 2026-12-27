@@ -1,0 +1,6 @@
+group: logicbench
+task:
+  - logicbench_bqa
+  - logicbench_mcqa
+metadata:
+  version: 1.0
