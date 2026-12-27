@@ -67,6 +67,8 @@ Comparison between validation split score on T5x and LM-Eval (T5x models convert
     - `super_glue-wic-t5-prompt`
     - `super_glue-wsc-t5-prompt`
 
+Note on `multirc`: its `acc` is per-answer accuracy, where each (question, candidate answer) pair is scored on its own. It is not the SuperGLUE MultiRC metric (per-question exact match and F1 over answers), and it is not the `acc_all` metric of lm-eval v0.3.0, which only counted a question when all of its answers were judged correctly. Use `super_glue-multirc-t5-prompt` for the EM/F1 pair.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:
@@ -79,3 +81,9 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+* `multirc` v3.0 (2026-12-09, PR #4229): fixed inverted gold labels. Before 3.0, a correct candidate answer was scored against "Is the answer correct? no" and an incorrect one against "Is the answer correct? yes", so a model was rewarded for the wrong judgement.
+  * Cause: the dataset label is `1` when the candidate answer is correct and it indexes `doc_to_choice`, but the choices were listed `yes` then `no`. They are now listed `no` then `yes`.
+  * Effect: every `multirc` score from lm_eval v0.4.0 up to (not including) task version 3.0 is inverted. The corrected score is `1 - acc`. Do not mix pre-3.0 and 3.0 numbers in a comparison.

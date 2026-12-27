@@ -1,7 +1,7 @@
 tag:
   - math_word_problems
 task: gsm8k
-dataset_path: gsm8k
+dataset_path: openai/gsm8k
 dataset_name: main
 output_type: generate_until
 training_split: train
@@ -19,8 +19,8 @@ metric_list:
       - ","
       - "\\$"
       - "(?s).*#### "
-      - "\\.0+$"
       - "\\.$"
+      - "\\.0+$"
 generation_kwargs:
   until:
     - "Question:"
