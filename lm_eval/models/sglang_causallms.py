@@ -10,7 +10,9 @@ from lm_eval.api.model import TemplateLM
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
+    _add_special_kwargs,
     handle_stop_sequences,
+    has_bos_prefix,
     postprocess_generated_text,
 )
 from lm_eval.utils import (
@@ -234,6 +236,7 @@ class SGLangLM(TemplateLM):
 
             context_encoding_truncated = []
             sampling_params = []
+            untils = []
             for x, gen_kwargs in zip(context_encoding, all_gen_kwargs):
                 # unpack our keyword arguments.
                 if isinstance(gen_kwargs, dict):
@@ -258,6 +261,7 @@ class SGLangLM(TemplateLM):
                     context_encoding_truncated.append(x)
                 # create sampling params
                 kwargs = self.modify_gen_kwargs(kwargs)
+                untils.append(until)
                 sampling_params.append(
                     kwargs | {"max_new_tokens": max_gen_toks, "stop": until}
                 )
@@ -270,14 +274,16 @@ class SGLangLM(TemplateLM):
             )
 
             # cache generations
-            for output, context in zip(cont, context):
+            for output, ctx, until, gen_kwargs in zip(
+                cont, context, untils, all_gen_kwargs, strict=True
+            ):
                 generated_text = output.get("text", "")
                 generated_text = postprocess_generated_text(
                     generated_text, until, self.think_end_token
                 )
                 res.append(generated_text)
                 self.cache_hook.add_partial(
-                    "generate_until", (context, gen_kwargs), generated_text
+                    "generate_until", (ctx, gen_kwargs), generated_text
                 )
                 pbar.update(1)
 
@@ -348,26 +354,61 @@ class SGLangLM(TemplateLM):
         self,
         string: Union[str, List[str]],
         left_truncate_len: int = None,
-        add_special_tokens: bool = False,
+        add_special_tokens: bool | None = None,
         truncation: bool = False,
     ) -> Union[List[int], List[List[int]]]:
-        if not add_special_tokens:
-            add_special_tokens = False or self.add_bos_token
-        encoding: Union[List[List[int]], List[int]] = self.tokenizer(
-            string,
-            add_special_tokens=add_special_tokens,
-            truncation=truncation,
-            return_attention_mask=False,
-        ).input_ids
+        if not string:
+            return []
+
+        _string: list[str] = [string] if isinstance(string, str) else list(string)
+        _bos_token = (
+            self.tokenizer.decode(self.prefix_token_id)
+            if self.prefix_token_id is not None
+            else None
+        ) or None
+        special_tokens_kwargs = _add_special_kwargs(
+            add_special_tokens, self.add_bos_token
+        )
+
+        # Avoid prepending a duplicate BOS when a chat template already added one.
+        has_prefix_flags = [has_bos_prefix(s, _bos_token) for s in _string]
+        idx_has = [i for i, f in enumerate(has_prefix_flags) if f]
+        idx_not = [i for i, f in enumerate(has_prefix_flags) if not f]
+
+        strs_has = [_string[i] for i in idx_has]
+        strs_not = [_string[i] for i in idx_not]
+
+        enc_has = (
+            self.tokenizer(
+                strs_has,
+                add_special_tokens=False,
+                truncation=truncation,
+                return_attention_mask=False,
+            ).input_ids
+            if strs_has
+            else []
+        )
+        enc_not = (
+            self.tokenizer(
+                strs_not,
+                **special_tokens_kwargs,
+                truncation=truncation,
+                return_attention_mask=False,
+            ).input_ids
+            if strs_not
+            else []
+        )
+        encoding: list[list[int]] = [None] * len(_string)  # type: ignore
+        for j, i in enumerate(idx_has):
+            encoding[i] = enc_has[j]
+        for j, i in enumerate(idx_not):
+            encoding[i] = enc_not[j]
 
         # left-truncate the encoded context to be at most `left_truncate_len` tokens long
         if left_truncate_len:
-            if not isinstance(string, str):
-                encoding = [enc[-left_truncate_len:] for enc in encoding]
-            else:
-                encoding = encoding[-left_truncate_len:]
+            encoding = [enc[-left_truncate_len:] for enc in encoding]
 
-        return encoding
+        return encoding[0] if isinstance(string, str) else encoding
 
     def tok_decode(self, tokens: List[int]) -> str:
         # Implement token-to-text decoding
