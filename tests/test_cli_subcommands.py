@@ -1,9 +1,11 @@
 import argparse
+import io
 import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from lm_eval.__main__ import cli_evaluate
 from lm_eval._cli.harness import HarnessCLI
 from lm_eval._cli.ls import List
 from lm_eval._cli.run import Run
@@ -15,6 +17,7 @@ from lm_eval._cli.utils import (
     try_parse_json,
 )
 from lm_eval._cli.validate import Validate
+from lm_eval.utils import make_table
 
 
 class TestHarnessCLI:
@@ -1265,3 +1268,24 @@ seed: 0
             EvaluatorConfig(
                 tasks=["arc_easy"], seed=[0, "abc", 1234, 1234]
             )._configure()
+
+
+def test_results_table_with_a_legacy_output_encoding(monkeypatch):
+    """Piped output on Windows is cp1252, which cannot encode the arrows in the table."""
+    results = {
+        "results": {"task": {"alias": "task", "acc,none": 0.5, "acc_stderr,none": 0.1}},
+        "versions": {"task": 1},
+        "n-shot": {"task": 0},
+        "higher_is_better": {"task": {"acc": True}},
+    }
+    output = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(output, encoding="cp1252"))
+    monkeypatch.setattr(sys, "argv", ["lm-eval", "run", "--tasks", "task"])
+    monkeypatch.setattr(
+        HarnessCLI, "execute", lambda self, args: print(make_table(results))
+    )
+
+    cli_evaluate()
+
+    sys.stdout.flush()
+    assert "↑" in output.getvalue().decode("utf-8")
