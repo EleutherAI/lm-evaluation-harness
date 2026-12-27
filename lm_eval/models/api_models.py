@@ -4,6 +4,7 @@ import copy
 import itertools
 import json
 import logging
+import math
 import os
 from collections.abc import Awaitable, Callable, Iterable
 from functools import cached_property
@@ -20,7 +21,6 @@ try:
     from aiohttp import ClientSession, ClientTimeout, TCPConnector
     from tenacity import RetryError, retry, stop_after_attempt, wait_exponential
     from tqdm import tqdm
-    from tqdm.asyncio import tqdm_asyncio
 except ModuleNotFoundError:
     pass
 
@@ -608,10 +608,27 @@ class TemplateAPI(TemplateLM):
                     f"Retry attempt {retry_state.attempt_number}"
                 ),
             )(self.amodel_call)
-            # Create tasks for each batch of request
-            tasks = [
-                asyncio.create_task(
-                    retry_(
+            # Pull batches lazily. The semaphore alone limits HTTP calls but
+            # leaves one task and retry state per queued batch in memory.
+            batches = zip(
+                chunks(requests, n=self._batch_size),
+                chunks(cache_keys, n=self._batch_size),
+                chunks(ctxlens, n=self._batch_size),
+                strict=False,
+            )
+            total = (
+                math.ceil(len(requests) / self._batch_size)
+                if self._batch_size > 0
+                else 1
+            )
+            results = []
+
+            async def worker():
+                for message, cache_key, ctxlen in batches:
+                    # Reserve the result slot before yielding to another worker.
+                    index = len(results)
+                    results.append([])
+                    results[index] = await retry_(
                         session=session,
                         sem=sem,
                         messages=message,
@@ -620,16 +637,20 @@ class TemplateAPI(TemplateLM):
                         ctxlens=ctxlen,
                         **kwargs,
                     )
-                )
-                for message, cache_key, ctxlen in zip(
-                    chunks(requests, n=self._batch_size),
-                    chunks(cache_keys, n=self._batch_size),
-                    chunks(ctxlens, n=self._batch_size),
-                    strict=False,
-                )
-            ]
+                    progress.update()
 
-            return await tqdm_asyncio.gather(*tasks, desc="Requesting API")
+            with tqdm(total=total, desc="Requesting API") as progress:
+                workers = [
+                    asyncio.create_task(worker())
+                    for _ in range(min(total, self._concurrent))
+                ]
+                try:
+                    await asyncio.gather(*workers)
+                finally:
+                    for task in workers:
+                        task.cancel()
+                    await asyncio.gather(*workers, return_exceptions=True)
+            return results
 
     def _loglikelihood_tokens(self, requests, **kwargs) -> list[tuple[float, bool]]:
         assert self.tokenizer is not None, (
