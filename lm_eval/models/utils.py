@@ -364,7 +364,8 @@ class Collator:
         - Iterator:
             - req_str (tuple[str, str]): strings used for CachingLM.
             - cont_toks (list[int]) : continuation tokens.
-            - logits (torch.Tensor [1, seq_length, vocab_size]): The original logits (repeated cache hit times)
+            - logits (torch.Tensor [1, seq_length, vocab_size]): The original logits (repeated cache hit times),
+              cut to the last ``len(cont_toks)`` positions of each hit
         """
         if self._group_by == "contexts":
             cache_hit: list[
@@ -381,7 +382,18 @@ class Collator:
                     *[(x[0], x[1][0], x[-1][-1]) for x in cache_hit], strict=True
                 )
                 self._reorder_indices.extend(indices)
-                yield from zip(req_str, cont_toks, multilogits, strict=True)
+                # Hits share context + continuation[:-1] but can split it at
+                # different points, so a hit's continuation may be shorter than
+                # the one the logits were computed for. Its log-probs are the
+                # trailing positions.
+                for hit_req_str, hit_cont_toks, hit_logits in zip(
+                    req_str, cont_toks, multilogits, strict=True
+                ):
+                    yield (
+                        hit_req_str,
+                        hit_cont_toks,
+                        hit_logits[:, -len(hit_cont_toks) :, :],
+                    )
         else:
             yield req_str, cont_toks, logits
 

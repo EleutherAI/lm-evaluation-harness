@@ -365,6 +365,36 @@ class TestCollator:
         reordered_output = loglikelihoods.get_original(output)
         assert reordered_output == [x[1] for x in loglikelihood_samples]
 
+    def test_context_grouping_shorter_continuation_gets_trailing_logits(self):
+        # Both requests share context + continuation[:-1] == [5, 6, 7, 8], but
+        # split it at different points, so they land in one group.
+        requests = [
+            (("a", "b"), [5, 6, 7], [8, 9]),
+            (("c", "d"), [5, 6, 7, 8], [10]),
+        ]
+        collator = Collator(
+            requests,
+            lambda x: (-len(x[1] + x[2]), tuple(x[1] + x[2])),
+            group_fn=lambda a: a[-2] + a[-1][:-1],
+            group_by="contexts",
+        )
+        [[(req_str, ctx, cont)]] = list(collator.get_batched(n=0))
+        # The longest continuation is the one sent to the model; its logits
+        # have one row per continuation position: [8, 9].
+        assert cont == [8, 9]
+        logits = torch.tensor([[[0.0] * 11, [1.0] * 11]])
+
+        hits = {
+            tuple(hit_cont): hit_logits
+            for _, hit_cont, hit_logits in collator.get_cache(
+                req_str=req_str, cxt_toks=ctx, cont_toks=cont, logits=logits
+            )
+        }
+
+        assert torch.equal(hits[(8, 9)], logits)
+        # [10] is predicted after [5, 6, 7, 8]: the last row, not the first.
+        assert torch.equal(hits[(10,)], logits[:, -1:, :])
+
 
 def test_aggregate_mean():
     # test weight_by_size is respected

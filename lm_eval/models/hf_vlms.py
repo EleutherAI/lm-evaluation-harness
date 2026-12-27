@@ -600,7 +600,9 @@ class HFMultimodalLM(HFLM):
                     _cont_toks = torch.tensor(
                         _cont_toks, dtype=torch.long, device=self.device
                     ).unsqueeze(0)  # [1, seq]
-                    max_equal = (greedy_tokens == _cont_toks).all()
+                    max_equal = (
+                        greedy_tokens[:, -_cont_toks.shape[1] :] == _cont_toks
+                    ).all()
 
                     # Obtain log-probs at the corresponding continuation token indices
                     # last_token_slice = logits[:, -1, :].squeeze(0).tolist()
