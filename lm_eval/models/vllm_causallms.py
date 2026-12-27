@@ -7,7 +7,6 @@ from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import jinja2
-from more_itertools import distribute
 from packaging.version import parse as parse_version
 from tqdm import tqdm
 from vllm import LLM, SamplingParams, TokensPrompt
@@ -49,6 +48,7 @@ except ModuleNotFoundError:
 
 if TYPE_CHECKING:
     from transformers import PreTrainedTokenizerBase
+    from vllm import TextPrompt
 
     from lm_eval.api.instance import Instance
 
@@ -395,10 +395,20 @@ class VLLM(TemplateLM):
             sampling_params = SamplingParams(
                 temperature=0, prompt_logprobs=1, max_tokens=1, detokenize=False
             )
+        return self._generate_prompts(
+            [TokensPrompt(prompt_token_ids=request) for request in requests],
+            sampling_params,
+        )
+
+    def _generate_prompts(
+        self,
+        prompts: list[TokensPrompt] | list[TextPrompt],
+        sampling_params: list[SamplingParams] | SamplingParams,
+    ):
+        if not prompts:
+            return []
         if not isinstance(sampling_params, list):
-            sampling_params = cast(
-                "list[SamplingParams]", [sampling_params] * len(requests)
-            )
+            sampling_params = [sampling_params] * len(prompts)
         if self.data_parallel_size > 1:
             import ray
 
@@ -409,8 +419,8 @@ class VLLM(TemplateLM):
             def dp_replica(
                 model_args: dict,
                 sampling_params: list[SamplingParams],
-                requests: list[list[int]],
-                lora_request: LoRARequest,
+                requests: list[TokensPrompt] | list[TextPrompt],
+                lora_request: LoRARequest | None,
             ):
                 # inner LLM must not itself use ray — nested placement groups
                 # deadlock on V1. Let vLLM auto-pick (uni for TP=1, mp for TP>1).
@@ -433,35 +443,34 @@ class VLLM(TemplateLM):
                     os.environ.pop(_k, None)
                 llm = LLM(**model_args)
                 return llm.generate(
-                    [TokensPrompt(prompt_token_ids=request) for request in requests],
+                    requests,
                     sampling_params=sampling_params,
                     lora_request=lora_request,
                 )
 
-            # dispatch requests to all self.data_parallel_size workers, in interleaved fashion
-            # interleaved important to balance context lengths across workers
-            requests = [list(x) for x in distribute(self.data_parallel_size, requests)]  # type: ignore
-            sampling_params = [
-                list(sp) for sp in distribute(self.data_parallel_size, sampling_params)
-            ]  # type: ignore
-            inputs = (
-                (self.model_args, sp, req, self.lora_request)
-                for req, sp in zip(requests, sampling_params, strict=True)  # type: ignore
-            )
-            object_refs = [dp_replica.remote(*x) for x in inputs]
+            # Interleave by length and keep each prompt with its sampling parameters.
+            replicas = min(self.data_parallel_size, len(prompts))
+            object_refs = [
+                dp_replica.remote(
+                    self.model_args,
+                    sampling_params[i::replicas],
+                    prompts[i::replicas],
+                    self.lora_request,
+                )
+                for i in range(replicas)
+            ]
             results = ray.get(object_refs)
             # Invoke ray.shutdown() to prevent hang-ups if subsequent calls required.
             ray.shutdown()
             # flatten results
             return undistribute(results)
-        else:
-            outputs = self.model.generate(
-                [TokensPrompt(prompt_token_ids=request) for request in requests],
-                sampling_params=sampling_params,
-                use_tqdm=self.batch_size == "auto",
-                lora_request=self.lora_request,
-            )
-            return outputs
+
+        return self.model.generate(
+            prompts,
+            sampling_params=sampling_params,
+            use_tqdm=self.batch_size == "auto",
+            lora_request=self.lora_request,
+        )
 
     def loglikelihood(
         self, requests: list[Instance], disable_tqdm: bool = False
