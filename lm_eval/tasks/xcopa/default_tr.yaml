@@ -2,3 +2,6 @@ include: default_et.yaml
 task: xcopa_tr
 dataset_name: tr
 doc_to_text: !function utils.doc_to_text_tr
+doc_to_choice: !function utils.doc_to_choice_tr
+metadata:
+  version: 2.0

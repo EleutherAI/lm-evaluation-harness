@@ -15,6 +15,18 @@ def doc_to_choice(doc):
     return [convert_choice(doc["choice1"]), convert_choice(doc["choice2"])]
 
 
+def convert_choice_tr(choice):
+    # Turkish casing: "I" -> "ı" and "İ" -> "i".
+    # str.lower() gives "i" and "i" + U+0307 (a combining dot) instead.
+    first = choice[0]
+    first = {"I": "ı", "İ": "i"}.get(first, first.lower())
+    return first + choice[1:]
+
+
+def doc_to_choice_tr(doc):
+    return [convert_choice_tr(doc["choice1"]), convert_choice_tr(doc["choice2"])]
+
+
 doc_to_text_et = partial(
     doc_to_text,
     connector={
