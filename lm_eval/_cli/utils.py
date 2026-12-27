@@ -120,10 +120,15 @@ def split_top_level(args: str) -> list[str]:
     buf: list[str] = []
     depth = 0
     quote: str | None = None
+    escaped = False
 
     for char in args:
         if quote is not None:
-            if char == quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
                 quote = None
         elif char in "\"'":
             quote = char
@@ -136,6 +141,12 @@ def split_top_level(args: str) -> list[str]:
             buf = []
             continue
         buf.append(char)
+
+    if quote is not None:
+        raise ValueError(
+            f"unterminated {quote} quote in {''.join(buf)!r}. "
+            "Hint: a backslash before a quote escapes it; write `\\\\` for a literal backslash."
+        )
 
     parts.append("".join(buf))
     return [part for part in parts if part]

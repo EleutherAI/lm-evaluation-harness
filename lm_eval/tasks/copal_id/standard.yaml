@@ -10,5 +10,7 @@ doc_to_target: label
 doc_to_choice: !function utils.doc_to_choice
 metric_list:
   - metric: acc
+    aggregation: mean
+    higher_is_better: true
 metadata:
   version: 1.0

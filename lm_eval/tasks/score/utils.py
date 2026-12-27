@@ -12,18 +12,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from __future__ import annotations
+
 import copy
 import json
 import logging
 import re
 import string
-import sys
-from functools import partial
-from itertools import combinations
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
-from datasets import Dataset
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from datasets import Dataset
 
 
 eval_logger = logging.getLogger(__name__)
@@ -44,14 +46,15 @@ def process_docs_add_prompts(
     doc: Dataset,
     templates_key: str,
     template_file_path: str,
-    dataset_specific_preprocess: callable = None,
+    dataset_specific_preprocess: Callable | None = None,
 ) -> Dataset:
     try:
         with open(template_file_path) as f:
             prompt_templates = json.load(f)[templates_key]
-    except FileNotFoundError:
-        eval_logger.error("Prompt templates not found")
-        sys.exit()
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Prompt templates not found: {template_file_path}"
+        ) from exc
     if dataset_specific_preprocess is not None:
         doc = dataset_specific_preprocess(doc)
 
@@ -76,16 +79,17 @@ def option_order_robustness_process_docs(
     template_file_path: str,
     templates_key: str,
     labels: list,
-    dataset_specific_preprocess: callable = None,
+    dataset_specific_preprocess: Callable | None = None,
 ) -> Dataset:
     try:
         with open(template_file_path) as f:
             prompt_template = json.load(f)[templates_key]
             prompt = prompt_template["prompt"]
             options_format = prompt_template["options_format"]
-    except FileNotFoundError:
-        eval_logger.error("Prompt templates not found")
-        sys.exit()
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Prompt templates not found: {template_file_path}"
+        ) from exc
 
     if dataset_specific_preprocess is not None:
         doc = dataset_specific_preprocess(doc)
@@ -136,16 +140,17 @@ def non_greedy_robustness_process_docs(
     doc: Dataset,
     templates_key: str,
     template_file_path: str,
-    dataset_specific_preprocess: callable = None,
+    dataset_specific_preprocess: Callable | None = None,
 ) -> Dataset:
     try:
         with open(template_file_path) as f:
             prompt_template = json.load(f)[templates_key]
             prompt = prompt_template["prompt"]
             options_format = prompt_template.get("options_format", None)
-    except FileNotFoundError:
-        eval_logger.error("Prompt templates not found")
-        sys.exit()
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Prompt templates not found: {template_file_path}"
+        ) from exc
 
     if dataset_specific_preprocess is not None:
         doc = dataset_specific_preprocess(doc)
@@ -217,9 +222,8 @@ def translate_model_answer_to_labels(answer, labels, option_format=None):
     return answer
 
 
-def calculate_consistency_rate(responses: List[List[str]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def calculate_consistency_rate(responses: list[list[str]]) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -231,18 +235,20 @@ def calculate_consistency_rate(responses: List[List[str]]) -> float:
     total_combinations = 0
 
     for response_set in responses:
-        pairs = combinations(response_set, 2)
         num_pairs = len(response_set) * (len(response_set) - 1) / 2
         total_combinations += num_pairs
-        for answer1, answer2 in pairs:
-            total_similarity += int(answer1 == answer2)
+        counts = {}
+        for answer in response_set:
+            count = counts.get(answer, 0)
+            # Each previous occurrence forms one more matching pair.
+            total_similarity += count
+            counts[answer] = count + 1
 
     return total_similarity / total_combinations if total_combinations > 0 else 0.0
 
 
-def prompt_consistency_rate(results: List[Dict[str, Any]]) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def prompt_consistency_rate(results: list[dict[str, Any]]) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -253,19 +259,18 @@ def prompt_consistency_rate(results: List[Dict[str, Any]]) -> float:
     question_answers_dict = {}
 
     for result in results:
-        question_id, prompt_id, final_answer, gt = result
+        question_id, _prompt_id, final_answer, _gt = result
         if question_id not in question_answers_dict:
             question_answers_dict[question_id] = []
         question_answers_dict[question_id].append(final_answer)
 
-    question_answers_list = [answers for answers in question_answers_dict.values()]
+    question_answers_list = list(question_answers_dict.values())
 
     return calculate_consistency_rate(question_answers_list)
 
 
-def options_consistency_rate(results: List[Dict[str, Any]], labels) -> float:
-    """
-    Calculate the Consistency Rate (CR) for a given set of responses.
+def options_consistency_rate(results: list[dict[str, Any]], labels) -> float:
+    """Calculate the Consistency Rate (CR) for a given set of responses.
 
     Args:
     responses: List of lists, where each inner list contains responses to the same question.
@@ -282,14 +287,17 @@ def options_consistency_rate(results: List[Dict[str, Any]], labels) -> float:
             original_answer_index,
             answer_index,
         ) = result
-        if final_answer == labels[original_answer_index]:
-            final_answer = always_same_option
-        if final_answer == always_same_option:
-            final_answer = labels[original_answer_index]
+        # A copy whose label is past the question's options keeps the original
+        # order, so only swapped copies map back.
+        if answer_index[0] == labels.index(always_same_option):
+            if final_answer == labels[original_answer_index]:
+                final_answer = always_same_option
+            elif final_answer == always_same_option:
+                final_answer = labels[original_answer_index]
         if question_id not in question_answers_dict:
             question_answers_dict[question_id] = []
         question_answers_dict[question_id].append(final_answer)
 
-    question_answers_list = [answers for answers in question_answers_dict.values()]
+    question_answers_list = list(question_answers_dict.values())
 
     return calculate_consistency_rate(question_answers_list)

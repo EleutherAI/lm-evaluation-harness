@@ -15,15 +15,10 @@ There are several places information about LM Evaluation Harness is located:
 
 LM Evaluation Harness uses [ruff](https://github.com/astral-sh/ruff) for linting via [pre-commit](https://pre-commit.com/).
 
-You can install linters and dev tools via
+From the repository root, install the development dependencies and pre-commit with
+`pip install -e ".[dev]" pre-commit` or `pip install "lm_eval[dev]" pre-commit`.
 
-```pip install lm_eval[dev]``` or ```pip install -e ".[dev]"```
-
-Then, run
-
-```pre-commit install```
-
-in order to ensure linters and other checks will be run upon committing.
+Then run `pre-commit install` to enable the Git hooks.
 
 ## Testing
 
@@ -84,4 +79,4 @@ There are a number of distinct ways to contribute to LM Evaluation Harness, and 
 - **Adding new modeling / inference library integrations** - We hope to support a broad range of commonly-used inference libraries popular among the community, and welcome PRs for new integrations, so long as they are documented properly and maintainable.
 - **Proposing or Contributing New Features** - We want LM Evaluation Harness to support a broad range of evaluation usecases. If you have a feature that is not currently supported but desired, feel free to open an issue describing the feature and, if applicable, how you intend to implement it. We would be happy to give feedback on the cleanest way to implement new functionalities and are happy to coordinate with interested contributors via GH discussions or via discord.
 
-We hope that this has been helpful, and appreciate your interest in contributing! Further questions can be directed to [our Discord](discord.gg/eleutherai).
+We hope that this has been helpful, and appreciate your interest in contributing! Further questions can be directed to [our Discord](https://discord.gg/eleutherai).
