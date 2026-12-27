@@ -10,6 +10,26 @@ Homepage: https://cs.rochester.edu/nlp/rocstories/
 'Story Cloze Test' is a new commonsense reasoning framework for evaluating story understanding, story generation, and script learning. This test requires a system to choose the correct ending to a four-sentence story
 
 
+### Running Story Cloze
+
+Request the Story Cloze Test files from the [ROCStories project](https://cs.rochester.edu/nlp/rocstories/).
+Put the extracted CSVs for the year you want to evaluate in one directory and keep their original filenames.
+
+| Task | Required files | Evaluation split |
+| --- | --- | --- |
+| `storycloze_2016` | `cloze_test_val__spring2016 - cloze_test_ALL_val.csv` and `cloze_test_test__spring2016 - cloze_test_ALL_test.csv` | Test |
+| `storycloze_2018` | `cloze_test_val__winter2018-cloze_test_ALL_val - 1 - 1.csv` | Validation |
+
+Pass the directory with `--metadata`. It defaults to the current working directory.
+
+```bash
+lm-eval run --model hf --model_args pretrained=gpt2 \
+    --tasks storycloze_2018 --metadata '{"data_dir": "/path/to/storycloze"}'
+```
+
+Use `--tasks storycloze` to run both years. The tasks read the CSVs locally using the
+column order and splits from the [original dataset loader](https://huggingface.co/datasets/LSDSem/story_cloze/blob/main/story_cloze.py).
+
 ### Citation
 
 ```
