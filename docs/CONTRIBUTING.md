@@ -15,15 +15,10 @@ There are several places information about LM Evaluation Harness is located:
 
 LM Evaluation Harness uses [ruff](https://github.com/astral-sh/ruff) for linting via [pre-commit](https://pre-commit.com/).
 
-You can install linters and dev tools via
+From the repository root, install the development dependencies and pre-commit with
+`pip install -e ".[dev]" pre-commit` or `pip install "lm_eval[dev]" pre-commit`.
 
-```pip install lm_eval[dev]``` or ```pip install -e ".[dev]"```
-
-Then, run
-
-```pre-commit install```
-
-in order to ensure linters and other checks will be run upon committing.
+Then run `pre-commit install` to enable the Git hooks.
 
 ## Testing
 

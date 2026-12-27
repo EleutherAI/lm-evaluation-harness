@@ -92,3 +92,10 @@ If other tasks on this dataset are already supported:
 - [ ] Is the "Main" variant of this task clearly denoted?
 - [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 - [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+- version 1.0 (14-Dec-2026), PR #4339; `turkishmmlu_cot_*` only: the `get-choice` filter now takes the last standalone
+  capital letter A-E in the response instead of the first capital A-E anywhere, which used to pick up the first letter
+  of words such as "Cevap" or "Doğru". `exact_match,get-choice` scores are not comparable with version 0.0;
+  `exact_match,get-answer` is unchanged.
