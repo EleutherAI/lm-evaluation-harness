@@ -18,7 +18,7 @@ doc_to_text: |
   - If <answer> is a percentage, it should include a % sign.
   - If <answer> is an entity, it should include the full label from the graph.
   IMPORTANT: Remember, to end your answer with Final Answer: <answer>.
-doc_to_target: "{{ label[0] }}"
+doc_to_target: !function utils.doc_to_target
 generation_kwargs:
   until: []
   temperature: 0.0
@@ -35,4 +35,4 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 0.0
+  version: 0.1

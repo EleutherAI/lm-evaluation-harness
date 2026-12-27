@@ -2,6 +2,11 @@ import re
 import string
 
 
+def doc_to_target(doc):
+    # Keep labels such as "[2003,2009]" literal instead of parsing them as lists.
+    return doc["label"][0]
+
+
 # adapted from https://github.com/mistralai/mistral-evals/blob/main/eval/tasks/chartqa.py
 def _normalize_string(s):
     if (s.startswith('"') and s.endswith('"')) or (
@@ -22,6 +27,12 @@ def _remove_end_punctuation(unnormalized_string: str) -> str:
     ):
         unnormalized_string = unnormalized_string[:-1]
     return unnormalized_string
+
+
+def _matches_label(answer: str, target: str) -> bool:
+    # A period can be part of the label ("U.S.") or end the sentence.
+    answer = answer.strip().lower()
+    return target.strip().lower() in (answer, answer.removesuffix("."))
 
 
 class RelaxedCorrectness:
@@ -162,21 +173,29 @@ class ExplicitPromptRelaxedCorrectness(RelaxedCorrectness):
             lines = generation[start_index:].split("\n")
 
             # Find the first non-empty line
-            final_answer = next((line.strip() for line in lines if line.strip()), "")
-
-            # Remove any markdown formatting
-            final_answer = re.sub(r"[*_\[\]\(\)]", "", final_answer)
-
-            return final_answer
+            return next((line.strip() for line in lines if line.strip()), "")
         else:
             return ""
 
+    def _score_final_answer(
+        self, model_answer: str, reference_answer: str | list[str]
+    ) -> float | None:
+        answer = self._get_final_answer(model_answer)
+        targets = (
+            [reference_answer]
+            if isinstance(reference_answer, str)
+            else reference_answer
+        )
+        # Brackets and punctuation can be part of the chart label itself.
+        if answer and any(_matches_label(answer, target) for target in targets):
+            return 1.0
+        answer = re.sub(r"[*_\[\]\(\)]", "", answer)
+        if not answer:
+            return None
+        return self._relaxed_correctness(answer, targets)
+
     def score(self, model_answer: str, reference_answer: str | list[str]) -> float:
-        parsed_model_answer = self._get_final_answer(model_answer)
-        if not parsed_model_answer:
-            # Parsing failed.
-            return 0.0
-        return super().score(parsed_model_answer, reference_answer)
+        return self._score_final_answer(model_answer, reference_answer) or 0.0
 
 
 class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
@@ -195,9 +214,9 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
             if isinstance(reference_answer, list)
             else [reference_answer]
         )
-        parsed_model_answer = self._get_final_answer(model_answer)
-        if parsed_model_answer:
-            return self._relaxed_correctness(parsed_model_answer, reference_answer)
+        score = self._score_final_answer(model_answer, reference_answer)
+        if score is not None:
+            return score
 
         # Fallback: check if reference answer appears anywhere in the model answer.
         for ref in reference_answer:
@@ -208,13 +227,8 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
                 # Revert to int if it is actually an int.
                 if int(number) == number:
                     number = int(number)
-                # Check if the number is in the model answer with commas (e.g. 1,000)
-                if format(number, ",") in model_answer:
-                    return 1.0
-                # Check if the number is in the model answer without commas (e.g. 1000)
-                elif str(number) in model_answer:
-                    return 1.0
-                elif str(number) + "%" in model_answer:
+                # Check for the number with or without thousands separators.
+                if format(number, ",") in model_answer or str(number) in model_answer:
                     return 1.0
             except ValueError:
                 # Reference answer was a text string. We search for typical patterns
@@ -233,7 +247,7 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
                             f"\n\n{ref}",
                         ]
                     )
-                if any([c.lower() in model_answer for c in candidates]):
+                if any(c.lower() in model_answer for c in candidates):
                     return 1.0
 
         return 0
@@ -245,13 +259,8 @@ def exact_match(references, predictions):
 
     match = re.search(r"(?:Final Answer|FINAL ANSWER): (.+)$", pred, re.IGNORECASE)
     if match:
-        extracted_pred = match.group(1).strip()
-        if extracted_pred.lower().removesuffix(".") == ref.strip().lower():
-            return {"exact_match": 1.0}
-        else:
-            return {"exact_match": 0.0}
-    else:
-        return {"exact_match": 0.0}
+        return {"exact_match": float(_matches_label(match.group(1), ref))}
+    return {"exact_match": 0.0}
 
 
 def relaxed_accuracy(references, predictions):
