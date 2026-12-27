@@ -1,0 +1,38 @@
+tag:
+  - bioprobench
+  - biology
+task: bioprobench_err
+dataset_path: BioProBench/BioProBench
+dataset_name: ERR
+output_type: generate_until
+training_split: train
+fewshot_split: train
+test_split: test
+num_fewshot: 0
+doc_to_text: !function utils.doc_to_text_err
+doc_to_target: "{{is_correct}}"
+process_results: !function utils.process_results_err
+generation_kwargs:
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 256
+  until:
+    - "[ANSWER_END]"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: err_f1
+    aggregation: !function utils.agg_err_f1
+    higher_is_better: true
+  - metric: err_precision
+    aggregation: !function utils.agg_err_precision
+    higher_is_better: true
+  - metric: err_recall
+    aggregation: !function utils.agg_err_recall
+    higher_is_better: true
+  - metric: parse_rate
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

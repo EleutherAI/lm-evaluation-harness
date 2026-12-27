@@ -1,0 +1,32 @@
+tag:
+  - bioprobench
+  - biology
+task: bioprobench_pqa_gen
+dataset_path: BioProBench/BioProBench
+dataset_name: PQA
+output_type: generate_until
+training_split: train
+fewshot_split: train
+test_split: test
+num_fewshot: 0
+doc_to_text: !function utils.doc_to_text_pqa_gen
+doc_to_target: "{{answer}}"
+process_results: !function utils.process_results_pqa_gen
+generation_kwargs:
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 512
+  until:
+    - "[ANSWER_END]"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: brier_score
+    aggregation: mean
+    higher_is_better: false
+  - metric: parse_rate
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

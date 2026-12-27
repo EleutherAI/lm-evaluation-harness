@@ -1,0 +1,34 @@
+tag:
+  - bioprobench
+  - biology
+task: bioprobench_gen
+dataset_path: BioProBench/BioProBench
+dataset_name: GEN
+output_type: generate_until
+training_split: train
+fewshot_split: train
+test_split: test
+num_fewshot: 0
+doc_to_text: !function utils.doc_to_text_gen
+doc_to_target: !function utils.doc_to_target_gen
+process_results: !function utils.process_results_gen
+generation_kwargs:
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 1024
+  until:
+    - "</s>"
+    - "<|im_end|>"
+    - "<|eot_id|>"
+metric_list:
+  - metric: token_f1
+    aggregation: mean
+    higher_is_better: true
+  - metric: rougeL
+    aggregation: mean
+    higher_is_better: true
+  - metric: bleu2
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
