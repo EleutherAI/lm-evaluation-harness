@@ -1,0 +1,26 @@
+task: scitail
+dataset_path: allenai/scitail
+dataset_name: snli_format
+dataset_kwargs:
+  revision: 0cc4353235b289165dfde1c7c5d1be983f99ce44
+training_split: train
+validation_split: validation
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Premise: {{ sentence1 }}
+  Hypothesis: {{ sentence2 }}
+
+  What is the relationship of the hypothesis to the premise?
+  A. Neutral
+  B. Entailment
+  Answer:
+doc_to_choice: [A, B]
+doc_to_target: "{{ ['neutral', 'entailment'].index(gold_label) }}"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
