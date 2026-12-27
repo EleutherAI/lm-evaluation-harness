@@ -128,3 +128,4 @@ If other tasks on this dataset are already supported:
 
 * 03/17/2025 Initial Commit
 * 05/13/2025 Adding ACPBench Hard tasks (with and without PDDL)
+* 12/27/2026 `acp_*_bool` version 1.0 -> 2.0: `extract-yes-no` reads the last yes/no stated after "answer" or in `\boxed{}`. It read "the answer is Yes" as "Ye" when no period followed, and stopped at an earlier "no".
