@@ -24,3 +24,7 @@ journal	= {Transactions of the Association of Computational Linguistics}}
 ### Tasks
 
 * `nq_open`
+
+### Changelog
+
+* v5.0: generation stops at a line break only, not at the first `.` or `,`. A reply counts if the whole line or the part before its first `.` or `,` is an accepted answer. Before, 310 of the 3,610 validation questions (8.6%) could not be answered, because every accepted answer has a `.` or `,` inside (`R. H. Thomson`). Replies that counted before still count.
