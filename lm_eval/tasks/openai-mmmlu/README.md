@@ -16,3 +16,4 @@
 
 * Few-shot examples are drawn from the test split because the dataset only exposes test CSVs.
 * `doc_to_text` mirrors the original MMLU formatting but pulls choice strings directly from the `A`/`B`/`C`/`D` columns required by the HF dataset schema.
+* In 172 questions, translation makes a wrong option read the same as the correct one in at least one of the 14 languages (194 question and language pairs). Details: https://huggingface.co/datasets/openai/MMMLU/discussions/19
