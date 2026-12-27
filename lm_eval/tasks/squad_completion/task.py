@@ -5,15 +5,21 @@ import numpy as np
 
 from lm_eval.api.instance import Instance
 from lm_eval.api.task import ConfigurableTask
+from lm_eval.defaults import default_gen_kwargs
 
 
 class SQUADCompletion(ConfigurableTask):
-    VERSION = 1
+    VERSION = 2
     DATASET_PATH = "hazyresearch/based-squad"
     DATASET_NAME = "default"
 
     def __init__(self, **kwargs):
-        super().__init__(config={"metadata": {"version": self.VERSION}})
+        super().__init__(
+            config={
+                "metadata": {"version": self.VERSION},
+                "generation_kwargs": default_gen_kwargs("\n", max_gen_toks=48),
+            }
+        )
 
     def has_training_docs(self):
         return False
@@ -46,14 +52,11 @@ class SQUADCompletion(ConfigurableTask):
             language description, as well as the few shot examples, and the question
             part of the document for `doc`.
         """
-        arguments = deepcopy(self.config.generation_kwargs)
-        arguments["until"] = arguments.get("until", ["\n"])
-        arguments["max_gen_toks"] = arguments.get("max_gen_toks", 48)
         return [
             Instance(
                 request_type="generate_until",
                 doc=doc,
-                arguments=(ctx, arguments),
+                arguments=(ctx, deepcopy(self.config.generation_kwargs)),
                 idx=0,
                 **kwargs,
             )
