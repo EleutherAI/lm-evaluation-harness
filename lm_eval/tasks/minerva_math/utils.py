@@ -278,6 +278,31 @@ REMOVED_EXPRESSIONS = [
 ]
 
 
+def _unwrap_latex_command(text: str, command: str) -> str:
+    """Unwrap ``command{...}`` occurrences while preserving nested braces."""
+    prefix = f"{command}{{"
+    result: list[str] = []
+    pos = 0
+    while (idx := text.find(prefix, pos)) != -1:
+        content_start = idx + len(prefix)
+        depth = 1
+        i = content_start
+        while i < len(text) and depth > 0:
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+            i += 1
+        if depth != 0:
+            result.append(text[pos:])
+            return "".join(result)
+        result.append(text[pos:idx])
+        result.append(_unwrap_latex_command(text[content_start : i - 1], command))
+        pos = i
+    result.append(text[pos:])
+    return "".join(result)
+
+
 def normalize_final_answer(final_answer: str) -> str:
     """Normalize a final answer to a quantitative reasoning question.
 
@@ -309,10 +334,11 @@ def normalize_final_answer(final_answer: str) -> str:
 
     # Extract answer that is in LaTeX math, is bold,
     # is surrounded by a box, etc.
+    final_answer = final_answer.replace("$$", "$")
     final_answer = re.sub(r"(.*?)(\$)(.*?)(\$)(.*)", "$\\3$", final_answer)
-    final_answer = re.sub(r"(\\text\{)(.*?)(\})", "\\2", final_answer)
-    final_answer = re.sub(r"(\\textbf\{)(.*?)(\})", "\\2", final_answer)
-    final_answer = re.sub(r"(\\overline\{)(.*?)(\})", "\\2", final_answer)
+    final_answer = _unwrap_latex_command(final_answer, r"\text")
+    final_answer = _unwrap_latex_command(final_answer, r"\textbf")
+    final_answer = _unwrap_latex_command(final_answer, r"\overline")
     final_answer = re.sub(r"(\\boxed\{)(.*)(\})", "\\2", final_answer)
 
     # Normalize shorthand TeX:
