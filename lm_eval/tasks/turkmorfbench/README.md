@@ -8,7 +8,7 @@ Abstract: No paper has been published yet. The benchmark is archived at <https:/
 
 TurkMorfBench tests word-internal Turkish morphology. Given a stem, the model chooses the correctly inflected or
 derived form among distractors that each break a named rule (vowel harmony, consonant alternation, buffer consonants,
-suffix order, ...). This task runs the 1,836-item core set: 14 buckets, with both real and nonce stems. Gold forms come
+suffix order, ...). This task runs the 1,778-item core set: 14 buckets, with both real and nonce stems. Gold forms come
 from a rule engine, which was checked against the dictionary of the Turkish Language Association and three Universal
 Dependencies treebanks.
 
@@ -45,8 +45,8 @@ The task was compared with the reference scorer (`turkmorfbench` on PyPI) in flo
 
 | Model | Reference | This task | Items with a different choice |
 |---|---|---|---|
-| `Qwen/Qwen3-0.6B` | 61.49% | 61.49% | 0 / 1,836 |
-| `JackFram/llama-68m` | 40.31% | 40.31% | 0 / 1,836 |
+| `Qwen/Qwen3-0.6B` | 61.30% | 61.30% | 0 / 1,778 |
+| `JackFram/llama-68m` | 40.38% | 40.38% | 0 / 1,778 |
 
 To repeat the comparison, run
 [`esdegerlik.py`](https://github.com/ecloudtechnology/turkmorfbench/blob/main/lm_eval_gorevi/esdegerlik.py) from the
@@ -69,4 +69,4 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
-* Version 1.0: initial release (data 3.6.0).
+* Version 1.0: initial release (data 3.7.0).

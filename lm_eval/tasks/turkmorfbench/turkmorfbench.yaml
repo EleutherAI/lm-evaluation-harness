@@ -1,7 +1,7 @@
 task: turkmorfbench
 dataset_path: ecloudtech/TurkMorfBench
 dataset_kwargs:
-  revision: a6f9b466e312b400e337c1367ed64811a4972bc1  # data 3.6.0
+  revision: ad60c7086b876aa58b19effd9510d540a11145eb  # data 3.7.0
   data_files:
     test: turkmorfbench_v3_cekirdek.jsonl
 test_split: test
