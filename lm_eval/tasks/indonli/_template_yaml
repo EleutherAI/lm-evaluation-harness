@@ -1,0 +1,25 @@
+dataset_path: afaji/indonli
+dataset_kwargs:
+  revision: 04d6199b4c75abe02b20f7a85636b9dcbeaeb953
+  data_files:
+    test_lay: indonli/test_lay/0000.parquet
+    test_expert: indonli/test_expert/0000.parquet
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Premise: {{ premise }}
+  Hypothesis: {{ hypothesis }}
+
+  What is the relationship of the hypothesis to the premise?
+  A. Entailment
+  B. Neutral
+  C. Contradiction
+  Answer:
+doc_to_choice: [A, B, C]
+doc_to_target: label
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
