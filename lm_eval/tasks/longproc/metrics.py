@@ -445,65 +445,38 @@ def _normalize_answer_html(s):
     return s.replace(" ", "")
 
 
-def _string_to_pd(text_lines):
-    """Convert a list of TSV-formatted lines to a pandas DataFrame."""
-    try:
-        import csv
+def _tsv_rows(text):
+    """Normalize by column position, even when multiple columns have the same name."""
+    import csv
 
-        import pandas as pd
-    except ImportError as e:
-        raise ImportError(
-            "pandas is required for html_to_tsv evaluation. "
-            "Install it with: pip install pandas"
-        ) from e
-
-    try:
-        reader = csv.reader(text_lines, delimiter="\t")
-        data = list(reader)
-        header = data[0]
-        data = data[1:]
-        if data and len(data[-1]) != len(header):
-            data = data[:-1]
-        for idx, line in enumerate(data):
-            if len(line) != len(header):
-                data[idx] = ["N/A"] * len(header)
-        df = pd.DataFrame(data, columns=header).fillna("N/A")
-        for col in df.columns:
-            df[col] = df[col].astype(str).apply(_normalize_answer_html)
-        return df
-    except Exception:
-        return None
+    reader = csv.reader(text.strip().split("\n"), delimiter="\t")
+    width = len(next(reader))
+    rows = list(reader)
+    if rows and len(rows[-1]) != width:
+        rows.pop()
+    normalized = [
+        tuple(
+            _normalize_answer_html(cell)
+            for cell in (row if len(row) == width else ["N/A"] * width)
+        )
+        for row in rows
+    ]
+    return width, normalized
 
 
 def _compute_html_to_tsv_metrics(prediction_text, groundtruth_text):
     """Compute precision / recall / F1 between predicted and ground-truth TSV."""
     try:
-        import pandas  # noqa: F401
+        gt_width, reference = _tsv_rows(groundtruth_text)
+        pred_width, predicted = _tsv_rows(prediction_text)
+        if gt_width != pred_width or not reference or not predicted:
+            raise ValueError("Expected nonempty TSV tables of equal width")
 
-        del pandas
-    except ImportError as e:
-        raise ImportError(
-            "pandas is required for html_to_tsv evaluation. "
-            "Install it with: pip install pandas"
-        ) from e
-
-    try:
-        gt_lines = groundtruth_text.strip().split("\n")
-        gt_df = _string_to_pd(gt_lines)
-        pred_lines = prediction_text.strip().split("\n")
-        pred_df = _string_to_pd(pred_lines)
-
-        precision = 0.0
-        for i in range(len(pred_df.index)):
-            corr = gt_df.eq(pred_df.iloc[i].values).all(axis=1).any()
-            precision += corr
-        precision /= len(pred_df.index)
-
-        recall = 0.0
-        for i in range(len(gt_df.index)):
-            corr = pred_df.eq(gt_df.iloc[i].values).all(axis=1).any()
-            recall += corr
-        recall /= len(gt_df.index)
+        # Only index the lookup side. Repeated rows still count in each denominator.
+        reference_index = set(reference)
+        prediction_index = set(predicted)
+        precision = sum(row in reference_index for row in predicted) / len(predicted)
+        recall = sum(row in prediction_index for row in reference) / len(reference)
 
         f1 = (
             2 * recall * precision / (recall + precision)
