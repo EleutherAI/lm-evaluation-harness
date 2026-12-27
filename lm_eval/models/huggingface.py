@@ -602,19 +602,54 @@ class HFLM(TemplateLM):
         else:
             return self._model
 
-    @property
-    def eot_token_id(self) -> int:
-        # we use EOT because end of *text* is more accurate for what we're doing than end of *sentence*
-        return self.tokenizer.eos_token_id
+    @staticmethod
+    def _normalize_token_id(token_id: Any) -> int | None:
+        if isinstance(token_id, (list, tuple)):
+            token_id = token_id[0] if token_id else None
+        if isinstance(token_id, int) and not isinstance(token_id, bool):
+            return token_id
+        return None
+
+    def _resolve_config_token_id(self, attr: str) -> int | None:
+        cfg = getattr(self, "_config", None)
+        text_cfg = getattr(cfg, "text_config", None)
+        gen_cfg = getattr(getattr(self, "_model", None), "generation_config", None)
+        for source in (text_cfg, cfg, gen_cfg):
+            if (
+                source is not None
+                and (token_id := self._normalize_token_id(getattr(source, attr, None)))
+                is not None
+            ):
+                return token_id
+        return None
 
     @property
-    def prefix_token_id(self) -> int:
+    def eot_token_id(self) -> int | None:
+        # we use EOT because end of *text* is more accurate for what we're doing than end of *sentence*
+        for candidate in (
+            getattr(self.tokenizer, "eos_token_id", None),
+            getattr(self.tokenizer, "eod_id", None),
+        ):
+            if (token_id := self._normalize_token_id(candidate)) is not None:
+                return token_id
+        return self._resolve_config_token_id("eos_token_id")
+
+    @property
+    def prefix_token_id(self) -> int | None:
         # it is used as prefix for loglikelihood
         if self.custom_prefix_token_id is not None:
             return self.custom_prefix_token_id
-        if self.tokenizer.bos_token_id is not None:
-            return self.tokenizer.bos_token_id
-        return self.tokenizer.eos_token_id
+        if (
+            bos_id := self._normalize_token_id(
+                getattr(self.tokenizer, "bos_token_id", None)
+            )
+        ) is not None:
+            return bos_id
+        if (cfg_bos_id := self._resolve_config_token_id("bos_token_id")) is not None:
+            return cfg_bos_id
+        if (eot_id := self.eot_token_id) is not None:
+            return eot_id
+        return self._normalize_token_id(getattr(self.tokenizer, "pad_token_id", None))
 
     @property
     def max_length(self) -> int:
@@ -1050,8 +1085,15 @@ class HFLM(TemplateLM):
             add_special_tokens, self.add_bos_token
         )
         # set add_special_tokens=False if the string already starts with BOS token.
-        if add_special_tokens is None and has_bos_prefix(
-            string, self.tokenizer.decode(self.prefix_token_id)
+        prefix_token = (
+            self.tokenizer.decode(self.prefix_token_id)
+            if self.prefix_token_id is not None
+            else None
+        )
+        if (
+            add_special_tokens is None
+            and prefix_token
+            and has_bos_prefix(string, prefix_token)
         ):
             special_tokens_kwargs["add_special_tokens"] = False
         encoding = self.tokenizer.encode(string, **special_tokens_kwargs)
@@ -1629,7 +1671,11 @@ class HFLM(TemplateLM):
             group_fn=lambda x: x[1],
         )
         chunks = re_ords.get_batched(n=batch_size, batch_fn=batch_fn)
-        eos = self.tok_decode(self.eot_token_id, skip_special_tokens=False)
+        eos = (
+            self.tok_decode(self.eot_token_id, skip_special_tokens=False)
+            if self.eot_token_id is not None
+            else None
+        )
         for chunk in chunks:
             contexts, all_gen_kwargs = zip(*chunk, strict=True)
             # we assume all gen kwargs in the batch are the same
