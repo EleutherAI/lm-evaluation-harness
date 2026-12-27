@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 from datetime import timedelta
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -602,6 +604,27 @@ class HFLM(TemplateLM):
         else:
             return self._model
 
+    @cached_property
+    def _can_select_logits(self) -> bool:
+        """Whether the model can return logits for chosen positions only.
+
+        Limited to causal models from Transformers itself: remote code may take `logits_to_keep` but accept only
+        an int. Prompt tuning puts virtual tokens before the input, which shifts every position.
+        """
+        if self.backend != "causal":
+            return False
+        if "logits_to_keep" not in inspect.signature(self._model_call).parameters:
+            return False  # a subclass with its own model call
+        model = self.model
+        if getattr(model, "peft_config", None) and hasattr(model, "get_base_model"):
+            if getattr(model.active_peft_config, "is_prompt_learning", False):
+                return False
+            model = model.get_base_model()
+        return (
+            type(model).__module__.startswith("transformers.models.")
+            and "logits_to_keep" in inspect.signature(model.forward).parameters
+        )
+
     @property
     def eot_token_id(self) -> int:
         # we use EOT because end of *text* is more accurate for what we're doing than end of *sentence*
@@ -1009,6 +1032,12 @@ class HFLM(TemplateLM):
                 test_batch = torch.ones(
                     (batch_size, max_length), device=self.device
                 ).long()
+                if requests and self._can_select_logits:
+                    # Upper bound: every row could score different positions. Requests are sorted by total
+                    # length, so a later one can still have a longer continuation.
+                    longest_cont = max(len(cont) for _, _, cont in requests[pos:])
+                    n_scored = min(batch_size * longest_cont, max_length)
+                    call_kwargs["logits_to_keep"] = torch.arange(n_scored)
             for _ in range(5):
                 out = F.log_softmax(  # noqa: F841
                     self._model_call(test_batch, **call_kwargs),
@@ -1113,6 +1142,7 @@ class HFLM(TemplateLM):
         inps: torch.Tensor,
         attn_mask: torch.Tensor | None = None,
         labels: torch.Tensor | None = None,
+        logits_to_keep: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """
 
@@ -1125,8 +1155,10 @@ class HFLM(TemplateLM):
         :param labels: torch.Tensor, optional
             A torch tensor of shape [batch, (sequence_ctx + sequence_cont)]. Only passed
             (and must be passed) if self.AUTO_MODEL_CLASS is transformers.AutoModelForSeq2SeqLM
+        :param logits_to_keep: torch.Tensor, optional
+            Positions of the sequence to return logits for. Only pass it if self._can_select_logits.
         :return
-            A torch tensor of shape [batch, sequence, vocab] with the
+            A torch tensor of shape [batch, sequence (or logits_to_keep), vocab] with the
         logits returned from the model's decoder
         """
         with (
@@ -1148,6 +1180,8 @@ class HFLM(TemplateLM):
             #     transformers.AutoModelForCausalLM,
             #     transformers.AutoModelForVision2Seq,
             # )
+            if logits_to_keep is not None:
+                return self.model(inps, logits_to_keep=logits_to_keep).logits
             return self.model(inps).logits
 
     def _model_generate(
@@ -1483,11 +1517,23 @@ class HFLM(TemplateLM):
 
             # create encoder attn mask and batched conts, if seq2seq
             call_kwargs = {}
+            scored = None  # positions in multi_logits, if not all of them
             assert padding_len_inp, "padding_len_inp should be set by now"
             if self.backend == "causal":
                 batched_inps = pad_and_concat(
                     padding_len_inp, inps, padding_side="right"
                 )  # [batch, padding_len_inp]
+                if self._can_select_logits:
+                    # Only continuations are scored, so skip the logits of every other position.
+                    positions = {
+                        pos
+                        for inplen, cont in zip(inplens, cont_toks_list, strict=True)
+                        for pos in range(inplen - len(cont), inplen)
+                    }
+                    if len(positions) < padding_len_inp:
+                        scored = sorted(positions)
+                        # On CPU, because the last layer can be on another GPU than the inputs.
+                        call_kwargs["logits_to_keep"] = torch.tensor(scored)
             elif self.backend == "seq2seq":
                 assert padding_len_cont, "padding_len_cont should be set by now"
                 # TODO: left-pad encoder inps and mask?
@@ -1520,11 +1566,12 @@ class HFLM(TemplateLM):
                 # (discard context toks if decoder-only ; discard right-padding)
                 # also discards + checks for "virtual tokens" in the causal LM's input window
                 # from prompt/prefix tuning tokens, if applicable
-                ctx_len = (
-                    inplen + (logits.shape[0] - padding_len_inp)
-                    if self.backend == "causal"
-                    else None
-                )
+                if scored is not None:
+                    ctx_len = scored.index(inplen - 1) + 1
+                elif self.backend == "causal":
+                    ctx_len = inplen + (logits.shape[0] - padding_len_inp)
+                else:
+                    ctx_len = None
                 logits = self._select_cont_toks(logits, contlen=contlen, inplen=ctx_len)
                 logits = logits.unsqueeze(0)  # [1, seq, vocab]
 
