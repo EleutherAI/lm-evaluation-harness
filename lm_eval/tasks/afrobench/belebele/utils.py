@@ -34,6 +34,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "hau": "Hausa",
         "ibo": "Igbo",
         "lin": "Lingala",
+        "nso": "Northern Sotho",
         "por": "Portuguese",
         "sna": "Shona",
         "swa": "Swahili",
@@ -68,6 +69,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "hau": "hau_Latn",
         "ibo": "ibo_Latn",
         "lin": "lin_Latn",
+        "nso": "nso_Latn",
         "por": "por_Latn",
         "sna": "sna_Latn",
         "swa": "swh_Latn",
@@ -91,7 +93,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
         "fuv": "fuv_Latn",
     }
 
-    for lang in languages.keys():
+    for lang, lang_name in languages.items():
         try:
             file_name = f"belebele_{lang}.yaml"
             task_name = f"belebele_{lang}_{mode}"
@@ -100,7 +102,7 @@ def gen_lang_yamls(output_dir: str, overwrite: bool, mode: str) -> None:
                 "include": yaml_template,
                 "task": task_name,
                 "dataset_name": lang_2_dataset_lang_code[lang],
-                "doc_to_text": prompt_func(mode, languages[lang]),
+                "doc_to_text": prompt_func(mode, lang_name),
             }
             file_path = os.path.join(output_dir, mode)
             os.makedirs(file_path, exist_ok=True)
