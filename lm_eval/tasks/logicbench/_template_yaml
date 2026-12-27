@@ -1,0 +1,19 @@
+dataset_path: cogint/LogicBench-v1.0
+custom_dataset: !function utils.load_logicbench
+test_split: test
+num_fewshot: 0
+output_type: generate_until
+doc_to_target: answer
+generation_kwargs:
+  do_sample: false
+  max_gen_toks: 192
+  until: ["\nContext:", "\nQuestion:"]
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: parse_failure
+    aggregation: mean
+    higher_is_better: false
+metadata:
+  version: 1.0

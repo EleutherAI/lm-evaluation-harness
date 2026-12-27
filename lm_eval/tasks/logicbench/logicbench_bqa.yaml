@@ -1,0 +1,20 @@
+include: _template_yaml
+task: logicbench_bqa
+dataset_kwargs:
+  revision: 39b417f30d04870f87bde3c756000b813c27e872
+  subset: BQA
+doc_to_text: !function utils.doc_to_text_bqa
+process_results: !function utils.process_bqa_results
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_yes
+    aggregation: mean
+    higher_is_better: true
+  - metric: acc_no
+    aggregation: mean
+    higher_is_better: true
+  - metric: parse_failure
+    aggregation: mean
+    higher_is_better: false

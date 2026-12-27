@@ -1,0 +1,7 @@
+include: _template_yaml
+task: logicbench_mcqa
+dataset_kwargs:
+  revision: 39b417f30d04870f87bde3c756000b813c27e872
+  subset: MCQA
+doc_to_text: !function utils.doc_to_text_mcqa
+process_results: !function utils.process_results
