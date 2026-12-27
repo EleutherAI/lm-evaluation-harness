@@ -178,3 +178,28 @@ def test_is_equiv_shorthand_still_works():
 def test_putnam_answer_identical_to_gold_matches(answer):
     putnam_utils = pytest.importorskip("lm_eval.tasks.putnam_axiom.utils")
     assert putnam_utils.is_equiv(answer, answer)
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        # Display-math delimiters previously matched the opening "$$" as an
+        # empty math span, clearing the whole answer to "".
+        ("$$42$$", "42"),
+        (r"$$\frac{1}{2}$$", r"\frac{1}{2}"),
+        (r"The answer is $$\frac{3}{4}$$.", r"\frac{3}{4}"),
+        ("$42$", "42"),
+        # Non-greedy regexes truncated nested braces inside text/overline commands.
+        (r"\text{\frac{1}{2}}", r"\frac{1}{2}"),
+        (r"\textbf{\frac{1}{2}}", r"\frac{1}{2}"),
+        (r"\overline{\text{ab}}", "ab"),
+        (r"\overline{\frac{1}{2}}", r"\frac{1}{2}"),
+        (r"\text{\text{x}}", "x"),
+        (r"$$\text{\frac{1}{2}}$$", r"\frac{1}{2}"),
+        (r"\text{\frac{1}{2}} + \text{\sqrt{3}}", r"\frac{1}{2}+\sqrt{3}"),
+        # Unbalanced braces should be left untouched rather than truncated.
+        (r"\text{\frac{1}{2}", r"\text{\frac{1}{2}"),
+    ],
+)
+def test_normalize_display_math_and_nested_braces(raw, expected):
+    assert normalize(raw) == expected
