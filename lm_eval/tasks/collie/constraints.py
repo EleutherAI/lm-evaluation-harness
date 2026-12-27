@@ -367,9 +367,11 @@ class All(Logic):
         if target is None:
             return all(callable_(x) for callable_ in self.callables)
         elif isinstance(target, list):
+            if len(target) != len(self.callables):
+                return False
             return all(
                 callable_(x, t)
-                for callable_, t in zip(self.callables, target, strict=False)
+                for callable_, t in zip(self.callables, target, strict=True)
             )
         else:
             raise NotImplementedError
