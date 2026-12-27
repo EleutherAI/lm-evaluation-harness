@@ -127,7 +127,9 @@ class _SCROLLSTask(ConfigurableTask):
 
     def __init__(self, config=None):
         super().__init__(config={"metadata": {"version": self.VERSION}})
-        if self.DATASET_NAME is not None:
+        # Multiple-choice tasks aggregate their own scores without a Hub script.
+        self.metric = None
+        if self.DATASET_NAME is not None and self._scrolls_metrics():
             self.metric = load(_download_metric(), config_name=self.DATASET_NAME)
 
     def has_training_docs(self):
@@ -245,11 +247,8 @@ class _SCROLLSTask(ConfigurableTask):
 
 
 class _SCROLLSMultipleChoiceTask(_SCROLLSTask):
-    def __post_init__(self):
-        self.metric = None
-
     def _scrolls_metrics(self):
-        return None
+        return {}
 
     def aggregation(self):
         return {"em": mean, "acc": mean, "acc_norm": mean}
