@@ -1,0 +1,40 @@
+task: cosqa
+dataset_path: gonglinyuan/CoSQA
+dataset_kwargs:
+  revision: a5772f61e33ef938bcd28df338f2258558d53f22
+  data_files:
+    validation: cosqa-dev.json
+validation_split: validation
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Query: {{ doc }}
+
+  Python code:
+  {{ code }}
+
+  Does the code answer the query?
+  A. No
+  B. Yes
+  Answer:
+doc_to_choice: [A, B]
+doc_to_target: label
+process_results: !function utils.process_results
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: precision
+    aggregation: !function utils.precision
+    higher_is_better: true
+  - metric: recall
+    aggregation: !function utils.recall
+    higher_is_better: true
+  - metric: f1
+    aggregation: !function utils.f1
+    higher_is_better: true
+  - metric: acc_and_f1
+    aggregation: !function utils.acc_and_f1
+    higher_is_better: true
+metadata:
+  version: 1.0
