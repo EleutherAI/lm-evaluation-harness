@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import timedelta
+from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -1316,6 +1317,10 @@ class HFLM(TemplateLM):
 
     def _batch_scheduler(self, pos, n_reordered_requests):
         sched = pos // int(len(n_reordered_requests) / self.batch_schedule)
+        # Keep the remainder in the last scheduled batch-size interval. Ranks
+        # can have different context counts after grouping, so an extra probe
+        # on just one rank would block in all_gather.
+        sched = min(sched, ceil(self.batch_schedule) - 1)
         if sched in self.batch_sizes:
             return self.batch_sizes[sched]
         if (len(self.batch_sizes) > 1) and (
