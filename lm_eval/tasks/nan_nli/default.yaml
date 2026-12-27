@@ -1,0 +1,34 @@
+task: nan_nli
+dataset_path: joey234/nan-nli
+dataset_kwargs:
+  revision: bb4424259da93902b3ec2ece55a744f23d0793d0
+test_split: train
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Premise: {{premise}}
+  Hypothesis: {{hypothesis}}
+
+  Choose the relationship of the hypothesis to the premise.
+  A. Entailment
+  B. Neutral
+  C. Contradiction
+  Answer:
+doc_to_choice: [A, B, C]
+doc_to_target: !function utils.doc_to_target
+process_results: !function utils.process_results
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: f1_weighted
+    aggregation: !function utils.weighted_f1
+    higher_is_better: true
+  - metric: binary_f1
+    aggregation: !function utils.weighted_f1
+    higher_is_better: true
+  - metric: strict_acc
+    aggregation: !function utils.strict_accuracy
+    higher_is_better: true
+metadata:
+  version: 1.0
