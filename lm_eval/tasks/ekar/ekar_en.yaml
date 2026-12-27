@@ -1,0 +1,5 @@
+include: _template_yaml
+task: ekar_en
+dataset_path: jiangjiechen/ekar_english
+dataset_kwargs:
+  revision: a4aa3ae597a4308ef79cd34138a2ddeba611ed51
