@@ -1,12 +1,9 @@
 import logging
 from typing import TYPE_CHECKING, Any
 
-import ray
 import transformers
-from more_itertools import distribute
 from tqdm import tqdm
-from vllm import LLM, SamplingParams, TextPrompt
-from vllm.lora.request import LoRARequest  # noqa: F401
+from vllm import SamplingParams, TextPrompt
 
 from lm_eval.api.instance import Instance
 from lm_eval.api.registry import register_model
@@ -14,7 +11,6 @@ from lm_eval.models.utils import (
     Collator,
     replace_placeholders,
     resize_image,
-    undistribute,
 )
 from lm_eval.models.vllm_causallms import VLLM
 
@@ -115,44 +111,7 @@ class VLLM_VLM(VLLM):
             sampling_params = SamplingParams(
                 temperature=0, prompt_logprobs=1, max_tokens=1, detokenize=False
             )
-        if self.data_parallel_size > 1:
-            # vLLM hangs if resources are set in ray.remote
-            # also seems to only work with decorator and not with ray.remote() fn
-            # see https://github.com/vllm-project/vllm/issues/973
-            @ray.remote
-            def run_inference_one_model(
-                model_args: dict, sampling_params, requests: list[TextPrompt]
-            ) -> list["RequestOutput"]:
-                llm = LLM(**model_args)
-                return llm.generate(requests, sampling_params=sampling_params)
-
-            # dispatch requests to all self.data_parallel_size workers, in interleaved fashion
-            # interleaved important to balance context lengths across workers
-            requests: list[TextPrompt] = [
-                list(x) for x in distribute(self.data_parallel_size, requests)
-            ]  # type:ignore[invalid-assignment]
-            inputs = ((self.model_args, sampling_params, req) for req in requests)
-            object_refs = [run_inference_one_model.remote(*x) for x in inputs]
-            results = ray.get(object_refs)
-            # Invoke ray.shutdown() to prevent hang-ups if subsequent calls required.
-            ray.shutdown()
-            # flatten results
-            return undistribute(results)
-
-        if self.lora_request is not None:
-            outputs = self.model.generate(
-                requests,
-                sampling_params=sampling_params,
-                use_tqdm=self.batch_size == "auto",
-                lora_request=self.lora_request,
-            )
-        else:
-            outputs = self.model.generate(
-                requests,
-                sampling_params=sampling_params,
-                use_tqdm=self.batch_size == "auto",
-            )
-        return outputs
+        return self._generate_prompts(requests, sampling_params)
 
     def apply_chat_template(
         self, chat_history: list[dict[str, Any]], add_generation_prompt=True
