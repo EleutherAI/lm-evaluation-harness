@@ -154,3 +154,27 @@ def test_non_greedy_summary_keeps_persisted_consistency(tmp_path, monkeypatch):
 )
 def test_math_consistency_still_uses_numeric_equivalence(function):
     assert function([["0.5", "0.50", "2"], ["3.0", "3"]]) == 0.5
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        utils_math.calculate_consistency_rate,
+        non_greedy_summarizer.calculate_math_consistency_rate,
+    ],
+)
+def test_math_consistency_reuses_ordered_pairs(function, monkeypatch):
+    calls = []
+
+    def directional(left, right):
+        calls.append((left, right))
+        return left < right
+
+    monkeypatch.setattr(utils_math, "math_equal", directional)
+    monkeypatch.setattr(non_greedy_summarizer, "math_equal", directional)
+    rows = [["b", "a", "b", "a"] * 10, [], ["a"], ["a", "b"]]
+    pairs = [pair for row in rows for pair in combinations(row, 2)]
+    expected = sum(left < right for left, right in pairs) / len(pairs)
+    assert function(rows) == expected
+    assert set(calls) == set(pairs)
+    assert len(calls) <= 5
