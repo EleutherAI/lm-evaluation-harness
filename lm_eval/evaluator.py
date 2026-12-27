@@ -7,6 +7,7 @@ import os
 import random
 import time
 from collections import defaultdict
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -39,6 +40,8 @@ from lm_eval.utils import (
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from lm_eval.api.group import Group
     from lm_eval.api.model import LM
     from lm_eval.api.task import Task
@@ -425,6 +428,22 @@ def simple_evaluate(
         return None
 
 
+def _merge_rank_metrics(
+    shards: Iterable[dict[tuple[str, str], list[tuple[int, Any]]]],
+) -> dict[tuple[str, str], list[Any]]:
+    """Restore document order even when a metric is absent on some documents."""
+    by_metric = defaultdict(list)
+    for shard in shards:
+        for key, entries in shard.items():
+            by_metric[key].extend(entries)
+
+    result = {}
+    for key, entries in by_metric.items():
+        entries.sort(key=itemgetter(0))
+        result[key] = [value for _, value in entries]
+    return result
+
+
 @positional_deprecated
 def evaluate(
     lm: LM,
@@ -666,7 +685,10 @@ def evaluate(
                     example.update(metrics)
                     acc["logged_samples"].append(example)
                 for metric, value in metrics.items():
-                    acc["raw_metrics"][(metric, filter_key)].append(value)
+                    # Ranks see strided documents. Keep the iterator position for
+                    # order-sensitive aggregations even when sample logging is off.
+                    entry = (doc_id, value) if WORLD_SIZE > 1 else value
+                    acc["raw_metrics"][(metric, filter_key)].append(entry)
 
     if WORLD_SIZE > 1:
         # Gather all sample metrics across ranks, keyed by task name.
@@ -692,13 +714,10 @@ def evaluate(
         all_metrics = lm.gather_object(rank_metrics, dst=0)
         if RANK == 0:
             for task_name, acc in eval_results_acc.items():
-                for metric_key in acc["raw_metrics"]:
-                    acc["raw_metrics"][metric_key] = list(
-                        itertools.chain.from_iterable(
-                            rank_data[task_name][metric_key]
-                            for rank_data in all_metrics  # type: ignore
-                        )
-                    )
+                acc["raw_metrics"] = _merge_rank_metrics(
+                    rank_data[task_name]
+                    for rank_data in all_metrics  # type: ignore
+                )
 
     if RANK == 0:
         res = _process_results(eval_results_acc, groups, bootstrap_iters)
