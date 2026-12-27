@@ -42,7 +42,7 @@ Homepage: https://github.com/HazyResearch/based-evaluation-harness
 
 ### Changelog
 
-* **v2** (2026-12-27, PR #TBD): restore the task's original generation defaults (stop at the first newline, at most 48 tokens), which the harness-wide defaults had been overriding. Results are not comparable to v1.
+* **v2** (2026-12-27, PR #5124): restore the task's original generation defaults (stop at the first newline, at most 48 tokens), which the harness-wide defaults had been overriding. Results are not comparable to v1.
 * **v1** (2026-06-22, PR #3795): strip surrounding whitespace from the prompt (`doc_to_text`) and the gold target (`doc_to_target`), and route `process_results` through the stripped target so the `contains` metric compares against it. The raw `text`/`value` fields carry leading/trailing whitespace that previously corrupted both the prompt and the target, depressing `contains` scores. Results are not comparable to v0.
 
 ### Checklist
