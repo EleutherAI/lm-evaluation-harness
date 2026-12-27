@@ -1,5 +1,6 @@
 import os
 from itertools import islice
+from pathlib import Path
 from typing import cast
 
 import datasets
@@ -7,6 +8,7 @@ import pytest
 
 from lm_eval.api.task import ConfigurableTask
 from lm_eval.tasks import TaskManager
+from lm_eval.tasks._yaml_loader import load_yaml
 
 from .utils import new_tasks
 
@@ -39,7 +41,18 @@ def task_class(
 
         task_manager = TaskManager()
 
-    res = task_manager.load(task_names)
+    def task_spec(name):
+        if name not in {"storycloze_2016", "storycloze_2018"}:
+            return name
+        # Story Cloze requires a manual download. Exercise each split in CI
+        # with synthetic stories, without redistributing the benchmark.
+        config = load_yaml(task_manager.task_index[name].yaml_path)
+        files = config["dataset_kwargs"]["data_files"]
+        fixture = Path(__file__).parent / "testdata" / "storycloze.csv"
+        config["dataset_kwargs"]["data_files"] = dict.fromkeys(files, str(fixture))
+        return config
+
+    res = task_manager.load([task_spec(name) for name in task_names])
     res = res["tasks"]
 
     return cast("list[ConfigurableTask]", res.values())
