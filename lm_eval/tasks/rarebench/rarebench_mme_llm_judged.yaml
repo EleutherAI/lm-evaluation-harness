@@ -1,0 +1,3 @@
+include: rarebench_mme.yaml
+task: rarebench_mme_llm_judged
+process_results: !function utils.process_results_llm_judged

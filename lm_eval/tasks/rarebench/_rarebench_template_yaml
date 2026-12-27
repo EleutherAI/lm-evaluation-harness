@@ -1,0 +1,25 @@
+dataset_path: json
+test_split: test
+output_type: generate_until
+process_docs: !function utils.process_docs
+description: "You are a specialist in the field of rare diseases. You will be provided and asked about a complicated clinical case; read it carefully and then provide a diverse and comprehensive differential diagnosis.\n\n"
+doc_to_text: !function utils.doc_to_text
+doc_to_target: !function utils.doc_to_target
+process_results: !function utils.process_results
+generation_kwargs:
+  until: []
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 1000
+metric_list:
+  - metric: recall_at_1
+    aggregation: mean
+    higher_is_better: true
+  - metric: recall_at_3
+    aggregation: mean
+    higher_is_better: true
+  - metric: recall_at_10
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

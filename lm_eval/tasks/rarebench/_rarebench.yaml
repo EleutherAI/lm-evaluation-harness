@@ -1,0 +1,18 @@
+group: rarebench
+task:
+  - rarebench_ramedis
+  - rarebench_lirical
+  - rarebench_hms
+  - rarebench_mme
+aggregate_metric_list:
+  - metric: recall_at_1
+    aggregation: mean
+    weight_by_size: true
+  - metric: recall_at_3
+    aggregation: mean
+    weight_by_size: true
+  - metric: recall_at_10
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 1.0

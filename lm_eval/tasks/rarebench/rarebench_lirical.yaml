@@ -1,0 +1,5 @@
+include: _rarebench_template_yaml
+task: rarebench_lirical
+dataset_kwargs:
+  data_files:
+    test: zip://data/LIRICAL.jsonl::https://huggingface.co/datasets/chenxz/RareBench/resolve/6f054e04071953ef2c1779b279074245f2ab398c/data.zip
