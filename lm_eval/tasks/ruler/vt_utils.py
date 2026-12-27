@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import itertools
 import random
+import re
 import string
 from typing import TYPE_CHECKING
 
@@ -48,18 +49,31 @@ TEMPLATE = (
 )
 
 
+def _variable_names(
+    count: int, width: int, reserved: set[str] | None = None
+) -> list[str]:
+    """Draw distinct identifiers, preserving the order of successful draws."""
+    used = {"VAR"} | (reserved or set())
+    available = len(string.ascii_uppercase) ** width - sum(
+        len(s) == width for s in used
+    )
+    if count > available:
+        raise ValueError("Too many variables for distinct variable names")
+    names = []
+    while len(names) < count:
+        name = "".join(random.choices(string.ascii_uppercase, k=width))
+        if name not in used:
+            used.add(name)
+            names.append(name)
+    return names
+
+
 def generate_chains(
     num_chains: int, num_hops: int, is_icl: bool = False
 ) -> tuple[list[list[str]], list[list[str]]]:
-    vars_all = []
     k = 5 if not is_icl else 3
     num_hops = num_hops if not is_icl else min(10, num_hops)
-    vars_all = [
-        "".join(random.choices(string.ascii_uppercase, k=k)).upper()
-        for _ in range((num_hops + 1) * num_chains)
-    ]
-    while len(set(vars_all)) < num_chains * (num_hops + 1):
-        vars_all.append("".join(random.choices(string.ascii_uppercase, k=k)).upper())
+    vars_all = _variable_names((num_hops + 1) * num_chains, k)
 
     vars_ret = []
     chains_ret = []
@@ -126,8 +140,13 @@ def generate_input_output(num_noises, num_chains, num_hops, is_icl=False):
 def randomize_icl(icl_example: str) -> str:
     icl_tgt_cut = icl_example.index(CONFIG["variable_tracking"]["answer_prefix"][-10:])
     icl_tgt = icl_example[icl_tgt_cut + 10 :].strip().split()
-    for item in icl_tgt:
-        new_item = "".join(random.choices(string.ascii_uppercase, k=len(item))).upper()
+    if not icl_tgt:
+        return icl_example
+    # Reserve every chain's names. Reusing a source name would also let a
+    # later replace rewrite an earlier one.
+    reserved = set(icl_tgt).union(re.findall(r"\bVAR ([A-Z]+)\b", icl_example))
+    replacements = _variable_names(len(icl_tgt), len(icl_tgt[0]), reserved)
+    for item, new_item in zip(icl_tgt, replacements, strict=True):
         icl_example = icl_example.replace(item, new_item)
     return icl_example
 

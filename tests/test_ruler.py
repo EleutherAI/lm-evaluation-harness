@@ -18,11 +18,56 @@ module, so the rest still run in CI.
 """
 
 import importlib
+import random
 
 import pytest
 
 from lm_eval.tasks.ruler.common_utils import get_tokenizer, resolve_tokenizer_name
 from lm_eval.tasks.ruler.qa_utils import generate_samples
+from lm_eval.tasks.ruler.vt_utils import generate_chains, randomize_icl
+
+
+@pytest.mark.parametrize("num_chains", [1, 2])
+def test_variable_tracking_retries_duplicate_names(monkeypatch, num_chains):
+    # The first three names drawn with this seed are OTT, WHZ, OTT.
+    rng = random.Random(35)
+    monkeypatch.setattr(random, "choices", rng.choices)
+    variables, chains = generate_chains(num_chains=num_chains, num_hops=4, is_icl=True)
+
+    assert len(variables) == len(chains) == num_chains
+    assert len({name for chain in variables for name in chain}) == 5 * num_chains
+    for names, assignments in zip(variables, chains, strict=True):
+        assert len(names) == len(assignments) == 5
+        assert [line.split()[1] for line in assignments] == names
+        assert [line.split()[-1] for line in assignments[1:]] == names[:-1]
+
+
+def test_variable_tracking_rejects_impossible_name_count():
+    with pytest.raises(ValueError, match="Too many variables"):
+        generate_chains(num_chains=26**3, num_hops=1, is_icl=True)
+
+
+def test_variable_tracking_preserves_distinct_names_when_renaming(monkeypatch):
+    # A name from the original chain, a repeated draw and the VAR keyword.
+    draws = iter(["BBB", "XXX", "XXX", "VAR", "YYY"])
+    monkeypatch.setattr(random, "choices", lambda population, k: list(next(draws)))
+    example = "VAR AAA = 12345. VAR BBB = VAR AAA. Answer: they are: AAA BBB"
+    assert randomize_icl(example) == (
+        "VAR XXX = 12345. VAR YYY = VAR XXX. Answer: they are: XXX YYY"
+    )
+
+
+def test_variable_tracking_reserves_distractor_chain_names(monkeypatch):
+    draws = iter(["CCC", "XXX", "YYY"])
+    monkeypatch.setattr(random, "choices", lambda population, k: list(next(draws)))
+    example = (
+        "VAR AAA = 12345. VAR CCC = 56789. VAR BBB = VAR AAA. "
+        "VAR DDD = VAR CCC. Answer: they are: AAA BBB"
+    )
+    assert randomize_icl(example) == (
+        "VAR XXX = 12345. VAR CCC = 56789. VAR YYY = VAR XXX. "
+        "VAR DDD = VAR CCC. Answer: they are: XXX YYY"
+    )
 
 
 class RunawayLoop(BaseException):
