@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import logging
@@ -9,6 +10,7 @@ import time
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any, cast
 
+import dill
 import numpy as np
 
 import lm_eval.api.model
@@ -532,6 +534,26 @@ def evaluate(
         )
     # end validation check
 
+    template_cache_suffix = ""
+    if cache_requests and apply_chat_template:
+        template_options = {
+            name: getattr(lm, name)
+            for name in ("chat_template_args", "enable_thinking")
+            if hasattr(lm, name)
+        }
+        if template_options:
+            try:
+                serialized_options = dill.dumps(template_options)
+            except Exception as exc:  # noqa: BLE001
+                eval_logger.warning(
+                    "Disabling request caching because chat template options could not be serialized (%s).",
+                    type(exc).__name__,
+                )
+                cache_requests = False
+            else:
+                options_hash = hashlib.sha256(serialized_options).hexdigest()
+                template_cache_suffix = f"-chat_template_options{options_hash}"
+
     # Cache the limit arg.
     limit_arg = limit
     limits = []
@@ -551,7 +573,7 @@ def evaluate(
             chat_template=getattr(lm, "apply_chat_template", None)
             if apply_chat_template
             else None,
-            tokenizer_name=getattr(lm, "tokenizer_name", "")
+            tokenizer_name=f"{getattr(lm, 'tokenizer_name', '')}{template_cache_suffix}"
             if apply_chat_template
             else "",
         )
