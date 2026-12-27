@@ -11,7 +11,17 @@ filter_list:
   - name: "extract-yes-no"
     filter:
       - function: "regex"
-        regex_pattern: "((?<=The answer is )(.*)(?=.)|(?<=the answer is )(.*)(?=.)|(?<=The answer: )(.*)(?=.)|(?<=The final answer: )(.*)(?=.)|(?<=..Final Answer..: )(.*)(?=.)|(?<=..answer..: )(.*)(?=.)|(?<=..Answer..: )(.*)(?=.)|\\b(Yes|No|yes|no)\\b)"
+        # The last yes/no stated after "answer" or in \boxed{}, otherwise the first yes/no word.
+        # {0,40} is markup in between, such as "**" or "$\boxed{\text{".
+        # The lookahead drops "answer: yes/no" and a "no" that belongs to the next words, as in
+        # "answer: no block is on it". The listed words start a reason or a new clause instead.
+        regex_pattern: |-
+          (?sx)\A(?:
+            .*(?i:(?<![^\W_])answer_*(?:\ is|\ should\ be|\ ?[^\w.\ "'(])|\\boxed)
+            (?:[^\w.\\]|_|\\[a-zA-Z]*){0,40}
+            ((?i:yes|no))(?![^\W_]|/|-\w|\ (?!(?:and|as|because|it|since|the|there|this|we)\b)\w)
+            | .*?\b(Yes|No|yes|no)\b
+          )
       - function: "take_first"
 generation_kwargs:
   until:
@@ -29,4 +39,4 @@ metric_list:
     ignore_case: true
     ignore_punctuation: true
 metadata:
-  version: 1.0
+  version: 2.0
