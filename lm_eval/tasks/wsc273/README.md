@@ -46,6 +46,10 @@ Homepage: https://cs.nyu.edu/~davise/papers/WinogradSchemas/WS.html
 
 * `wsc273`
 
+### Changelog
+
+* v2.0: Score the original suffix after the pronoun without adding a second space. If you cached requests for v1.0, rebuild them with `--cache_requests refresh`.
+
 ### Checklist
 
 For adding novel benchmarks/datasets to the library:

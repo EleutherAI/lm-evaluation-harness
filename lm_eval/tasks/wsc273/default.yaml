@@ -5,6 +5,8 @@ output_type: multiple_choice
 test_split: test
 doc_to_text: label
 process_docs: !function utils.process_doc
+# The suffix already includes the space after the pronoun.
+target_delimiter: ""
 doc_to_target: "{% set index = pronoun_loc + pronoun | length %}{{text[index:]}}"
 doc_to_choice: "{% set template = text[:pronoun_loc] %}{{[template+options[0], template+options[1]]}}"
 should_decontaminate: true
@@ -14,4 +16,4 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 1.0
+  version: 2.0
