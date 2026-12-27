@@ -72,22 +72,27 @@ def test_multi_choice_regex_prefix_fix_holds_under_task_config():
     assert filt.apply([["the answer is Guilty"]], docs) == [["(A)"]]
 
 
-@pytest.mark.parametrize("variant", ["zeroshot", "cot_zeroshot"])
-def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(variant):
-    # bbh keeps its own copy of MultiChoiceRegexFilter, wired via
-    # `!function utils.MultiChoiceRegexFilter`, so it needs the same longest-first
-    # ordering. Mirrors the bbh_zeroshot_movie_recommendation filter config.
+@pytest.fixture(scope="module", params=["zeroshot", "cot_zeroshot"])
+def bbh_choice_filter(request):
+    # Both BBH variants load their own filter via !function utils.MultiChoiceRegexFilter.
+    variant = request.param
     path = Path(__file__).parent.parent / f"lm_eval/tasks/bbh/{variant}/utils.py"
     spec = importlib.util.spec_from_file_location(f"bbh_{variant}_utils", path)
     utils = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(utils)
 
-    filt = utils.MultiChoiceRegexFilter(
+    return utils.MultiChoiceRegexFilter(
         regex_pattern=r"(\([A-Z]\))",
-        group_select=0,
+        group_select=0 if variant == "zeroshot" else -1,
         ignore_case=True,
         ignore_punctuation=True,
     )
+
+
+def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(
+    bbh_choice_filter,
+):
+    filt = bbh_choice_filter
     docs = [
         {
             "input": "Find a movie similar to Batman Begins:\nOptions:\n"
@@ -97,3 +102,19 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+@pytest.mark.parametrize("blank", ["", "?", "— —"])
+def test_bbh_blank_choice_preserves_text_and_letter_matches(bbh_choice_filter, blank):
+    docs = [{"input": f"Options:\n(A) {blank}\n(B) Paris"}]
+    resps = [["I think Paris is correct.", ": A", "(B)", "unknown"]]
+
+    assert bbh_choice_filter.apply(resps, docs) == [["(B)", "(A)", "(B)", "[invalid]"]]
+
+
+def test_bbh_all_blank_choices_still_allow_letters(bbh_choice_filter):
+    docs = [{"input": "Options:\n(A) ?\n(B) !"}]
+
+    assert bbh_choice_filter.apply([["(A)", ": B", "unknown"]], docs) == [
+        ["(A)", "(B)", "[invalid]"]
+    ]
