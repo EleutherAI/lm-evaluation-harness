@@ -1,0 +1,6 @@
+group: ekar
+task:
+  - ekar_en
+  - ekar_zh
+metadata:
+  version: 1.0
