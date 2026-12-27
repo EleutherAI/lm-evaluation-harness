@@ -1,0 +1,6 @@
+group: hades
+task:
+  - hades_offline
+  - hades_online
+metadata:
+  version: 1.0
