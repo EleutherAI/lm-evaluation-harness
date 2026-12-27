@@ -27,6 +27,10 @@ Homepage: \
 * `global_mmlu_full_social_sciences`
 * `global_mmlu_full_other`
 
+#### Known data issues
+
+At Global-MMLU revision `0e619db`, every `moral_scenarios` item has four identical answer options in `ky`, and identical options A and C in `lt` (895 items each). Scores from `global_mmlu_full_ky_moral_scenarios` and `global_mmlu_full_lt_moral_scenarios` do not reflect the task, and they are included in the `global_mmlu_full_ky` and `global_mmlu_full_lt` averages. Details: https://huggingface.co/datasets/CohereLabs/Global-MMLU/discussions/6
+
 ### Citation
 
 ```bibtex
