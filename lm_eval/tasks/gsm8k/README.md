@@ -47,6 +47,26 @@ Homepage: https://github.com/openai/grade-school-math
 - `gsm8k_cot_llama`: GSM8K with prompt formatting modified to conform to the evaluation settings described by Meta here: https://huggingface.co/datasets/meta-llama/Meta-Llama-3.1-8B-Instruct-evals/viewer/Meta-Llama-3.1-8B-Instruct-evals__gsm8k__details?row=0
     - Use this task with --fewshot_as_multiturn and --apply_chat_template to replicate Meta's reported performance.
 
+### Reading the two exact-match scores
+
+[`gsm8k_cot`](./gsm8k-cot.yaml) scores the same generation twice. The filters
+differ in how they extract the answer before the `exact_match` metric runs.
+
+- `strict-match` looks for the answer after `The answer is`.
+- `flexible-extract` takes the last match of the numeric pattern anywhere in the response.
+
+For a reference answer of `42`, the two filters can disagree in either direction.
+
+| Response | `exact_match,strict-match` | `exact_match,flexible-extract` |
+| --- | ---: | ---: |
+| `The answer is 42.` | 1 | 1 |
+| `6 x 7 = 42` | 0 | 1 |
+| `The answer is 42. (2 steps)` | 1 | 0 |
+
+In the last row, `flexible-extract` picks up `2`. To compare with a published
+score, match both the task variant and the extraction rule. For example,
+[`gsm8k`](./gsm8k.yaml) uses `####` as its strict marker. If the paper
+doesn't specify a filter, report both scores with their filter names.
 
 ### Checklist
 
