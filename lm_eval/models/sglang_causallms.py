@@ -112,6 +112,8 @@ class SGLangLM(TemplateLM):
 
         # Todo(Jinwei): check tokenizer and other settings.
         self.tokenizer = self.model.tokenizer_manager.tokenizer
+        config = getattr(self.model.tokenizer_manager, "model_config", None)
+        self._token_id_vocab_size = getattr(config, "token_id_vocab_size", None)
         self._max_gen_toks = max_gen_toks
         self.add_bos_token = add_bos_token
         if "gemma" in pretrained.lower():
@@ -460,16 +462,22 @@ class SGLangLM(TemplateLM):
                 top_logprobs_num=2,
                 logprob_start_len=0,
             )
-            for output, ctxlen, (cache_key, _, _), inp in zip(
-                outputs, ctxlens, chunk, inputs
-            ):
-                answer = self._parse_logprobs(
+            if len(outputs) != len(inputs):
+                raise ValueError(
+                    f"SGLang returned {len(outputs)} outputs for {len(inputs)} scoring requests"
+                )
+            # Validate the whole batch before writing any request to the cache.
+            answers = [
+                self._parse_logprobs(
                     tokens=inp,
                     outputs=output,
                     ctxlen=ctxlen,
+                    vocab_size=getattr(self, "_token_id_vocab_size", None),
                 )
+                for inp, output, ctxlen in zip(inputs, outputs, ctxlens, strict=True)
+            ]
+            for (cache_key, _, _), answer in zip(chunk, answers, strict=True):
                 res.append(answer)
-
                 if cache_key is not None:
                     # special case: loglikelihood_rolling produces a number of loglikelihood requests
                     # all with cache key None. instead do add_partial on the per-example level
@@ -480,7 +488,9 @@ class SGLangLM(TemplateLM):
         return re_ord.get_original(res)
 
     @staticmethod
-    def _parse_logprobs(tokens: List, outputs, ctxlen: int) -> Tuple[float, bool]:
+    def _parse_logprobs(
+        tokens: list, outputs, ctxlen: int, vocab_size: int | None = None
+    ) -> tuple[float, bool]:
         """Process logprobs and tokens.
 
         :param tokens: list
@@ -489,6 +499,7 @@ class SGLangLM(TemplateLM):
             Contains input_token_logprobs and input_top_logprobs
         :param ctxlen: int
             Length of context (so we can slice them away and only keep the predictions)
+        :param vocab_size: SGLang token ID vocabulary size, when available.
         :return:
             continuation_logprobs: float
                 Log probabilities of continuation tokens
@@ -496,24 +507,36 @@ class SGLangLM(TemplateLM):
                 Whether argmax matches given continuation exactly
         """
 
-        # The first entry of prompt_logprobs is None because the model has no previous tokens to condition on.
-        # [(logprob, token_id, token_text)]
-        continuation_logprobs_lists = outputs["meta_info"]["input_token_logprobs"]
-        continuation_logprobs = sum(
-            logprob for logprob, _, _ in continuation_logprobs_lists[ctxlen:]
-        )
+        # logprob_start_len=0 requests one row per input token, including
+        # the first token whose log probability is undefined.
+        meta = outputs["meta_info"]
+        scores = meta["input_token_logprobs"]
+        tops = meta["input_top_logprobs"]
+        if len(scores) != len(tokens) or len(tops) != len(tokens):
+            raise ValueError(
+                f"SGLang returned {len(scores)} token and {len(tops)} top logprob "
+                f"rows for {len(tokens)} input tokens"
+            )
 
-        top_logprobs_lists = outputs["meta_info"]["input_top_logprobs"]
-
-        # Determine if is_greedy
         is_greedy = True
-        for token, top_logprobs in zip(tokens[ctxlen:], top_logprobs_lists[ctxlen:]):
-            if top_logprobs:
-                top_token = max(top_logprobs, key=lambda x: x[0])[1]
-                if top_token != token:
-                    is_greedy = False
-                    break
-        return continuation_logprobs, is_greedy
+        for i, (token, (logprob, token_id, _)) in enumerate(
+            zip(tokens, scores, strict=True)
+        ):
+            # SGLang clips IDs at the vocabulary boundary to zero when
+            # reporting input logprobs. Keep the original ID for greedy checks.
+            if token_id != token and not (
+                token_id == 0 and vocab_size is not None and token >= vocab_size - 1
+            ):
+                raise ValueError(
+                    f"SGLang returned a mismatched input token at position {i}"
+                )
+            if i < ctxlen:
+                continue
+            if logprob is None or not tops[i]:
+                raise ValueError(f"SGLang returned incomplete logprobs at position {i}")
+            if is_greedy and max(tops[i], key=lambda x: x[0])[1] != token:
+                is_greedy = False
+        return sum(row[0] for row in scores[ctxlen:]), is_greedy
 
     @staticmethod
     def modify_gen_kwargs(kwargs: dict) -> dict:
