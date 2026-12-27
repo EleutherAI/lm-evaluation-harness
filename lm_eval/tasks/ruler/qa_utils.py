@@ -16,6 +16,7 @@
 import itertools  # noqa: I001
 import logging
 import random
+from bisect import bisect_right
 from functools import cache
 
 import datasets
@@ -114,16 +115,15 @@ def generate_input_output(
     curr_more: list[int] = qas[index].get("more_context", [])
     if num_docs < len(docs):
         if (num_docs - len(curr_docs)) > len(curr_more):
-            addition_docs = [
-                i for i, d in enumerate(docs) if i not in curr_docs + curr_more
-            ]
-            all_docs = (
-                curr_docs
-                + curr_more
-                + random.sample(
-                    addition_docs, max(0, num_docs - len(curr_docs) - len(curr_more))
-                )
+            # Draw ranks in the same ordered pool as filtering the whole corpus.
+            # Each excluded index shifts all ranks at or above its position in
+            # the compressed pool. Adjacent exclusions share a shift point.
+            required = curr_docs + curr_more
+            shifts = [idx - i for i, idx in enumerate(sorted(set(required)))]
+            ranks = random.sample(
+                range(len(docs) - len(shifts)), num_docs - len(required)
             )
+            all_docs = required + [rank + bisect_right(shifts, rank) for rank in ranks]
         else:
             all_docs = curr_docs + random.sample(
                 curr_more, max(0, num_docs - len(curr_docs))
