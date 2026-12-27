@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import requests
 import yaml
-from jinja2 import BaseLoader, Environment, StrictUndefined
+from jinja2 import BaseLoader, Environment, StrictUndefined, Template
 
 
 SPACING = " " * 47
@@ -619,9 +619,14 @@ env = Environment(
 env.filters["regex_replace"] = regex_replace
 
 
+@functools.lru_cache(maxsize=1024)
+def _compile_template(template: str) -> Template:
+    """Compiling takes far longer than rendering, and a task has only a few templates."""
+    return env.from_string(template)
+
+
 def apply_template(template: str, doc: dict) -> str:
-    rtemplate = env.from_string(template)
-    return rtemplate.render(**doc)
+    return _compile_template(template).render(**doc)
 
 
 def create_iterator(raw_iterator, *, rank=0, world_size=1, limit=None):
