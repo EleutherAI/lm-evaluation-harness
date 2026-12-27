@@ -170,6 +170,13 @@ def rouge(refs, preds):
         summary = summary.replace(" . ", ".\n")
         return summary
 
+    # Generation compares one completion to each reference independently.
+    # Every bootstrap resample of one pair gives this same F-measure.
+    match refs, preds:
+        case [ref], [pred]:
+            scores = scorer.score(_prepare_summary(ref), _prepare_summary(pred))
+            return {name: scores[name].fmeasure * 100 for name in rouge_types}
+
     # Accumulate confidence intervals.
     aggregator = scoring.BootstrapAggregator()
     for ref, pred in zip(refs, preds, strict=False):
