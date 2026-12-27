@@ -47,6 +47,8 @@ def test_final_answer_of_own_fewshot_examples(config_path, ending):
         ("The ferry is empty, yes. The answer should be no.", "no"),
         ("There is no loop. Final Answer: Yes it is applicable.", "yes"),
         ("There is no loop. Final Answer: _YES_", "yes"),
+        ("There is no loop. __Final Answer__: __Yes__.", "yes"),
+        ("There is no loop. __Answer__: __Yes__.", "yes"),
         # the last stated answer wins
         ("The answer is no. Wait, c1 is on board. The answer is yes.", "yes"),
         # a yes/no that runs into other words is not an answer

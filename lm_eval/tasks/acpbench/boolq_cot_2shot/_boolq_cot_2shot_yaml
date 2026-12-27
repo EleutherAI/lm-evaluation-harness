@@ -17,7 +17,7 @@ filter_list:
         # "answer: no block is on it". The listed words start a reason or a new clause instead.
         regex_pattern: |-
           (?sx)\A(?:
-            .*(?i:\banswer(?:\ is|\ should\ be|\ ?[^\w.\ "'(])|\\boxed)
+            .*(?i:(?<![^\W_])answer_*(?:\ is|\ should\ be|\ ?[^\w.\ "'(])|\\boxed)
             (?:[^\w.\\]|_|\\[a-zA-Z]*){0,40}
             ((?i:yes|no))(?![^\W_]|/|-\w|\ (?!(?:and|as|because|it|since|the|there|this|we)\b)\w)
             | .*?\b(Yes|No|yes|no)\b
