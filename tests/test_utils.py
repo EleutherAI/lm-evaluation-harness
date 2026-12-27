@@ -3,7 +3,9 @@ import itertools
 import numpy as np
 import pytest
 import torch
+from jinja2 import UndefinedError
 
+from lm_eval import utils
 from lm_eval.utils import handle_arg_string, simple_parse_args_string
 
 from lm_eval.api.metrics import (
@@ -711,3 +713,26 @@ class TestSimpleParseArgsString:
         result = simple_parse_args_string("trust_remote_code=true,temperature=0.7")
         assert result["trust_remote_code"] is True
         assert result["temperature"] == 0.7
+
+
+class TestApplyTemplate:
+    def test_compiles_each_template_once(self, monkeypatch):
+        compiled = []
+        from_string = utils.env.from_string
+        monkeypatch.setattr(
+            utils.env,
+            "from_string",
+            lambda template: compiled.append(template) or from_string(template),
+        )
+        utils._compile_template.cache_clear()
+        first, second = "Q: {{q}}\nA:", "{{q | regex_replace('a', 'b')}}"
+
+        out = [utils.apply_template(t, {"q": q}) for q in "ab" for t in (first, second)]
+
+        assert out == ["Q: a\nA:", "b", "Q: b\nA:", "b"]
+        assert compiled == [first, second]
+
+    def test_missing_field_is_an_error_every_time(self):
+        for _ in range(2):
+            with pytest.raises(UndefinedError):
+                utils.apply_template("{{missing}}", {"q": "a"})
