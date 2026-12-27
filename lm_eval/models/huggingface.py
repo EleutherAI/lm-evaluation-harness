@@ -1576,6 +1576,22 @@ class HFLM(TemplateLM):
 
         return re_ord.get_original(res)
 
+    def _think_end_token_ids(self) -> list[int]:
+        """Resolve delimiters that must be matched before skipping special tokens."""
+        marker = self.think_end_token
+        if isinstance(marker, int):
+            return [marker]
+        if marker:
+            ids = self.tok_encode(marker, add_special_tokens=False)
+            # Keep ordinary strings on the text path: their tokenization can
+            # change with context. Only match IDs if decoding hides the marker.
+            if (
+                self.tok_decode(ids) != marker
+                and self.tok_decode(ids, skip_special_tokens=False) == marker
+            ):
+                return ids
+        return []
+
     def generate_until(
         self, requests: list[Instance], disable_tqdm: bool = False
     ) -> list[str]:
@@ -1630,6 +1646,7 @@ class HFLM(TemplateLM):
         )
         chunks = re_ords.get_batched(n=batch_size, batch_fn=batch_fn)
         eos = self.tok_decode(self.eot_token_id, skip_special_tokens=False)
+        think_end_ids = self._think_end_token_ids()
         for chunk in chunks:
             contexts, all_gen_kwargs = zip(*chunk, strict=True)
             # we assume all gen kwargs in the batch are the same
@@ -1685,15 +1702,12 @@ class HFLM(TemplateLM):
                 if self.backend == "causal":
                     cont_toks = cont_toks[context_enc.shape[1] :]
 
-                # Handle integer think_end_token: find last occurrence and strip tokens after it
-                if isinstance(self.think_end_token, int):
-                    think_token_indices = [
-                        i
-                        for i, token in enumerate(cont_toks)
-                        if token == self.think_end_token
-                    ]
-                    if think_token_indices:
-                        cont_toks = cont_toks[think_token_indices[-1] + 1 :]
+                if think_end_ids:
+                    width = len(think_end_ids)
+                    for end in range(len(cont_toks), width - 1, -1):
+                        if cont_toks[end - width : end] == think_end_ids:
+                            cont_toks = cont_toks[end:]
+                            break
 
                 s = self.tok_decode(cont_toks)
 
