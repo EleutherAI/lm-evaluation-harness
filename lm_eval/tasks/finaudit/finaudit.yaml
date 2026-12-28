@@ -1,0 +1,28 @@
+task: finaudit
+dataset_path: robertmtolan/FinAudit-Benchmark
+dataset_kwargs:
+  revision: 4fec28adb97f459a7a4c0d687773f2ad50883574
+test_split: verified_v090
+output_type: generate_until
+num_fewshot: 0
+doc_to_text: !function utils.doc_to_text
+doc_to_target: !function utils.doc_to_target
+process_results: !function utils.process_results
+generation_kwargs:
+  until:
+    - "\n---"
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 512
+metric_list:
+  - metric: pass_rate
+    aggregation: mean
+    higher_is_better: true
+  - metric: silent_failure_rate
+    aggregation: mean
+    higher_is_better: false
+  - metric: coverage
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 0.9
