@@ -121,6 +121,10 @@ def test_global_piqa_strict_match_requires_standalone_answer_letter(split):
         ["Answer: Both seem plausible."],
         ["The best answer is: Aardvark"],
         ["The best answer is: Z.\nBecause the evidence is missing."],
+        [f"Answer: [{letter}]"],
+        [f"Answer: {letter}。"],
+        [f"Answer: {letter}ỏ qua."],
+        [f"Answer: {letter}2"],
     ]
     result = RegexFilter(
         regex_pattern=spec["regex_pattern"],
@@ -134,6 +138,10 @@ def test_global_piqa_strict_match_requires_standalone_answer_letter(split):
         "A",
         "[invalid]",
         "[invalid]",
+        "[invalid]",
+        "[invalid]",
+        letter,
+        letter,
         "[invalid]",
         "[invalid]",
     ]

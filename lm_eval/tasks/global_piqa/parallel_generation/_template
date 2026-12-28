@@ -13,7 +13,7 @@ filter_list:
   - name: strict_match
     filter:
       - function: "regex"
-        regex_pattern: '(?i:(?:the\s+)?(?:best\s+|final\s+)?\banswer\b\s*(?:is\b)?[\s:=\-*_"(\[\\]*(?:option\s+)?)([A-D])(?![A-Za-z])|\\boxed\{\s*([A-D])\s*\}'
+        regex_pattern: '(?i:(?:the\s+)?(?:best\s+|final\s+)?\banswer\b\s*(?:is\b)?[\s:=\-*_"(\[\\]*(?:option\s+)?)([A-D])(?!\w)|\\boxed\{\s*([A-D])\s*\}'
         group_select: -1
       - function: take_first
 metric_list:
