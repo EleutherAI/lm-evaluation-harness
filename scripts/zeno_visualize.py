@@ -251,8 +251,9 @@ def generate_system_df(data, config):
     system_dict["output"] = [""] * len(ids)
 
     if config["output_type"] == "loglikelihood":
+        # The sample writer stringifies the flag; older logs contain JSON booleans.
         system_dict["output"] = [
-            "correct" if x["filtered_resps"][0][1] is True else "incorrect"
+            "correct" if str(x["filtered_resps"][0][1]) == "True" else "incorrect"
             for x in data
         ]
     elif config["output_type"] == "multiple_choice":
