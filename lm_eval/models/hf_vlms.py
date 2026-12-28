@@ -17,7 +17,11 @@ from lm_eval.models.utils import (
     replace_placeholders,
     resize_image,
 )
-from lm_eval.models.utils_hf import pad_and_concat, stop_sequences_criteria
+from lm_eval.models.utils_hf import (
+    pad_and_concat,
+    stop_sequences_criteria,
+    truncate_at_special_stop,
+)
 
 
 DEFAULT_IMAGE_PLACEHOLDER = "<image>"
@@ -728,6 +732,7 @@ class HFMultimodalLM(HFLM):
             for cont_toks, context in zip(cont_toks_list, contexts, strict=False):
                 # discard context + left-padding toks if using causal decoder-only VLM
                 cont_toks = cont_toks[context_enc.shape[1] :]
+                cont_toks = truncate_at_special_stop(cont_toks, until, self.tokenizer)
 
                 s = self.tok_decode(cont_toks)
 
