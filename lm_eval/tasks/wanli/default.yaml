@@ -1,0 +1,26 @@
+task: wanli
+dataset_path: alisawuffles/WANLI
+dataset_kwargs:
+  revision: 61c95318fd71c55b6ba355d76253254615f387ec
+  data_files:
+    test: test.jsonl
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Premise: {{ premise }}
+  Hypothesis: {{ hypothesis }}
+
+  What is the relationship of the hypothesis to the premise?
+  A. Entailment
+  B. Neutral
+  C. Contradiction
+  Answer:
+doc_to_choice: [A, B, C]
+doc_to_target: "{{ ['entailment', 'neutral', 'contradiction'].index(gold) }}"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
