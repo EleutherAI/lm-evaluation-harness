@@ -2,8 +2,10 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+import yaml
 
-from lm_eval.filters.extraction import MultiChoiceRegexFilter
+from lm_eval.filters.extraction import MultiChoiceRegexFilter, RegexFilter
+from lm_eval.filters.selection import TakeFirstFilter
 from lm_eval.filters.transformation import SPANFilter
 
 
@@ -97,3 +99,49 @@ def test_bbh_multi_choice_regex_prefix_choice_does_not_shadow_longer_choice(vari
 
     assert filt.apply([["The answer is Batman Returns"]], docs) == [["(B)"]]
     assert filt.apply([["The answer is Batman"]], docs) == [["(A)"]]
+
+
+@pytest.mark.parametrize(
+    "split",
+    ["parallel_generation", "nonparallel_generation"],
+)
+def test_global_piqa_strict_match_requires_standalone_answer_letter(split):
+    path = Path(__file__).parent.parent / f"lm_eval/tasks/global_piqa/{split}/_template"
+    spec = yaml.safe_load(path.read_text())["filter_list"][0]["filter"][0]
+    letter = "B"
+    invalid_letter = "C"
+
+    responses = [
+        [f"The best answer is: {letter}"],
+        [f"The best answer is: [{letter}]"],
+        [f"**The best answer is: Option {letter}**"],
+        [f"\\boxed{{{letter}}}"],
+        ["The answer depends on the setup.\nThe Best Answer is: A"],
+        [f"The best answer is: {invalid_letter}annot determine"],
+        ["Answer: Both seem plausible."],
+        ["The best answer is: Aardvark"],
+        ["The best answer is: Z.\nBecause the evidence is missing."],
+        [f"Answer: [{letter}]"],
+        [f"Answer: {letter}。"],
+        [f"Answer: {letter}ỏ qua."],
+        [f"Answer: {letter}2"],
+    ]
+    result = RegexFilter(
+        regex_pattern=spec["regex_pattern"],
+        group_select=spec["group_select"],
+    ).apply(responses, [{} for _ in responses])
+    assert list(TakeFirstFilter().apply(result, [{} for _ in responses])) == [
+        letter,
+        letter,
+        letter,
+        letter,
+        "A",
+        "[invalid]",
+        "[invalid]",
+        "[invalid]",
+        "[invalid]",
+        letter,
+        letter,
+        "[invalid]",
+        "[invalid]",
+    ]
