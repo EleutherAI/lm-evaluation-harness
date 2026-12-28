@@ -1,0 +1,21 @@
+task: commonsense_qa_2_0
+dataset_path: tasksource/commonsense_qa_2.0
+dataset_kwargs:
+  revision: 3c7bf22c39a62da8cf569b238767df12a4614cd0
+  data_files:
+    validation: teach_your_ai_dev.json
+validation_split: validation
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Answer yes or no. For statements, answer yes if true and no if false.
+  {{ question }}
+  Answer:
+doc_to_choice: ["yes", "no"]
+doc_to_target: "{{ ['yes', 'no'].index(answer) }}"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
