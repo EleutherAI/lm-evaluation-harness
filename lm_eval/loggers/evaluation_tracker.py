@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from datasets import load_dataset
 from datasets.utils.metadata import MetadataConfigs
 
+from lm_eval._cli.utils import split_top_level
 from lm_eval.utils import (
     get_file_datetime,
     get_file_task_name,
@@ -74,22 +75,63 @@ class GeneralConfigTracker:
     @staticmethod
     def _get_model_name(model_args: str | dict[str, Any] | None) -> str | None:
         """Extracts the model name from the model arguments."""
-
-        def extract_model_name(model_args: str, key: str) -> str:
-            """Extracts the model name from the model arguments using a key."""
-            args_after_key = model_args.split(key)[1]
-            return args_after_key.split(",")[0]
-
         # order does matter, e.g. peft and delta are provided together with pretrained
-        prefixes = ["peft", "delta", "pretrained", "model", "path", "engine"]
-        if isinstance(model_args, dict):
+        prefixes = ("peft", "delta", "pretrained", "model", "path", "engine")
+
+        def from_mapping(mapping: dict[str, Any]) -> str | None:
             for key in prefixes:
-                if key in model_args:
-                    return str(model_args[key])
-        elif isinstance(model_args, str):
-            for prefix in prefixes:
-                if f"{prefix}=" in model_args:
-                    return extract_model_name(model_args, f"{prefix}=")
+                value = mapping.get(key)
+                if value is None:
+                    continue
+                if isinstance(value, str):
+                    value = value.strip()
+                    if not value:
+                        continue
+                    return value
+                return str(value)
+            return None
+
+        if isinstance(model_args, dict):
+            return from_mapping(model_args)
+
+        if isinstance(model_args, str):
+            stripped = model_args.strip()
+            if not stripped:
+                return None
+
+            if stripped.startswith("{"):
+                try:
+                    parsed_json = json.loads(stripped)
+                except json.JSONDecodeError:
+                    pass
+                else:
+                    if isinstance(parsed_json, dict):
+                        return from_mapping(parsed_json)
+
+            try:
+                items = split_top_level(stripped)
+            except ValueError:
+                items = [part for part in stripped.split(",") if part]
+
+            parsed_args: dict[str, str | None] = {}
+            for item in items:
+                if "=" not in item:
+                    continue
+                key, raw_value = item.split("=", 1)
+                key = key.strip()
+                value = raw_value.strip()
+                if not value:
+                    parsed_args[key] = None
+                    continue
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                    value = value[1:-1].strip()
+                    parsed_args[key] = value or None
+                elif value.lower() == "none":
+                    parsed_args[key] = None
+                else:
+                    parsed_args[key] = value
+            return from_mapping(parsed_args)
+
         return None
 
     def log_experiment_args(
