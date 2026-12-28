@@ -29,7 +29,7 @@ Homepage: \
 
 #### Known data issues
 
-At Global-MMLU revision `0e619db`, every `moral_scenarios` item has four identical answer options in `ky`, and identical options A and C in `lt` (895 items each). Scores from `global_mmlu_full_ky_moral_scenarios` and `global_mmlu_full_lt_moral_scenarios` do not reflect the task, and they are included in the `global_mmlu_full_ky` and `global_mmlu_full_lt` averages. Details: https://huggingface.co/datasets/CohereLabs/Global-MMLU/discussions/6
+At Global-MMLU revision `0e619db`, every `moral_scenarios` item has four identical answer options in `ky`, and identical options A and C in `lt` (895 items each). Scores from `global_mmlu_full_ky_moral_scenarios` do not reflect the task. In `lt`, A or C is the answer in 434 items, where the text cannot tell the right option from the other one. Both tasks are included in the `global_mmlu_full_ky` and `global_mmlu_full_lt` averages. Details: https://huggingface.co/datasets/CohereLabs/Global-MMLU/discussions/6
 
 ### Citation
 
