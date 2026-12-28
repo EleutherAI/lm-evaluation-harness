@@ -13,9 +13,8 @@ def doc_to_text(doc):
 
 def doc_to_target(doc):
     correct_choice = doc["choice1"] if doc["label"] == 0 else doc["choice2"]
-    # Connect the sentences
-    return " " + convert_choice(correct_choice)
+    return convert_choice(correct_choice)
 
 
 def doc_to_choice(doc):
-    return [" " + convert_choice(doc["choice1"]), " " + convert_choice(doc["choice2"])]
+    return [convert_choice(doc["choice1"]), convert_choice(doc["choice2"])]
