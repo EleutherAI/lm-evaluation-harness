@@ -308,30 +308,36 @@ class NEURON_HF(TemplateLM):
         self,
         strings: list[str],
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ):
         # encode a batch of strings. converts to tensors and pads automatically, unlike tok_encode.
         old_padding_side = self.tokenizer.padding_side
-        self.tokenizer.padding_side = padding_side
+        old_truncation_side = self.tokenizer.truncation_side
+        try:
+            self.tokenizer.padding_side = padding_side
+            if truncation:
+                # Retain the end of the decoder-only prompt before the final
+                # left-truncation slice, even at the tokenizer's native limit.
+                self.tokenizer.truncation_side = "left"
 
-        add_special_tokens = False or self.add_bos_token
-
-        encoding = self.tokenizer(
-            strings,
-            truncation=truncation,
-            padding="longest",
-            return_tensors="pt",
-            add_special_tokens=add_special_tokens,
-        )
-        if left_truncate_len:
-            encoding["input_ids"] = encoding["input_ids"][:, -left_truncate_len:]
-            encoding["attention_mask"] = encoding["attention_mask"][
-                :, -left_truncate_len:
-            ]
-        self.tokenizer.padding_side = old_padding_side
-
-        return encoding["input_ids"], encoding["attention_mask"]
+            add_special_tokens = False or self.add_bos_token
+            encoding = self.tokenizer(
+                strings,
+                truncation=truncation,
+                padding="longest",
+                return_tensors="pt",
+                add_special_tokens=add_special_tokens,
+            )
+            if left_truncate_len:
+                encoding["input_ids"] = encoding["input_ids"][:, -left_truncate_len:]
+                encoding["attention_mask"] = encoding["attention_mask"][
+                    :, -left_truncate_len:
+                ]
+            return encoding["input_ids"], encoding["attention_mask"]
+        finally:
+            self.tokenizer.padding_side = old_padding_side
+            self.tokenizer.truncation_side = old_truncation_side
 
     def tok_decode(self, tokens):
         return self.tokenizer.decode(tokens)
