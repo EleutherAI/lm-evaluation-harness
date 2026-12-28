@@ -2071,6 +2071,12 @@ def process_docs(dataset: datasets.Dataset):
         doc["keep"] = (diagnosis != "NA") and (len(medicines_list) != 0)
         doc["gold"] = gold
         doc["gold_position"] = gold_position
+        if doc["keep"]:
+            doc["choices_easy"] = _build_choices_easy(doc)
+            doc["choices_hard"] = _build_choices_hard(doc)
+        else:
+            doc["choices_easy"] = []
+            doc["choices_hard"] = []
         return doc
 
     transformed_dataset = dataset.map(_transform)
@@ -2263,7 +2269,7 @@ def doc_to_target_obtain(doc):
     return gold, gold_position
 
 
-def doc_to_choice_easy(doc):
+def _build_choices_easy(doc):
     gold, gold_position = doc["gold"], doc["gold_position"]
     full_med_list = get_full_med_list()
     random_items = random.sample(full_med_list, 3)
@@ -2271,7 +2277,13 @@ def doc_to_choice_easy(doc):
     return choices_easy
 
 
-def doc_to_choice_hard(doc):
+def doc_to_choice_easy(doc):
+    if "choices_easy" in doc:
+        return doc["choices_easy"]
+    return _build_choices_easy(doc)
+
+
+def _build_choices_hard(doc):
     gold, gold_position = doc["gold"], doc["gold_position"]
     medicines_sample = get_medicines_list(doc)
     random_choices = []
@@ -2365,3 +2377,9 @@ def doc_to_choice_hard(doc):
         random_choices[:gold_position] + [gold] + random_choices[gold_position:]
     )
     return choices_hard
+
+
+def doc_to_choice_hard(doc):
+    if "choices_hard" in doc:
+        return doc["choices_hard"]
+    return _build_choices_hard(doc)
