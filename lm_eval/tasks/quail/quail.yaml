@@ -1,0 +1,25 @@
+task: quail
+dataset_path: textmachinelab/quail
+dataset_name: quail
+dataset_kwargs:
+  revision: 2bd9d7f90a532fe1a910b70972cef5fda341c8fe
+test_split: challenge
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Passage: {{ context }}
+
+  Question: {{ question }}
+  A. {{ answers[0] }}
+  B. {{ answers[1] }}
+  C. {{ answers[2] }}
+  D. {{ answers[3] }}
+  Answer:
+doc_to_choice: [A, B, C, D]
+doc_to_target: correct_answer_id
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
