@@ -1,0 +1,6 @@
+group: dynasent
+task:
+  - dynasent_r1
+  - dynasent_r2
+metadata:
+  version: 1.0
