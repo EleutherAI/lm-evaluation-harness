@@ -12,7 +12,7 @@ from lm_eval.api.filter import Filter
 
 
 CHOICE_PATTERNS = [
-    re.compile(r"정답[:\s]*([ABCDE])", re.IGNORECASE),
+    re.compile(r"정답[:：\s]*([ABCDE])", re.IGNORECASE),
     re.compile(r"정답은\s*([ABCDE])\s*입니다", re.IGNORECASE),
     re.compile(r"\b([ABCDE])\.", re.IGNORECASE),
     re.compile(r"\b([ABCDE])\b", re.IGNORECASE),
