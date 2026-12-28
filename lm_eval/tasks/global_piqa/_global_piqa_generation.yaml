@@ -7,4 +7,4 @@ aggregate_metric_list:
     aggregation: mean
     weight_by_size: false
 metadata:
-  version: 1.0
+  version: 1.1
