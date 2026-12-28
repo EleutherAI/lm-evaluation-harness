@@ -1,0 +1,21 @@
+dataset_path: tasksource/dynasent
+dataset_kwargs:
+  revision: 9d3a175e519f7eb3e4a105317eace574a4fb42a4
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  Classify the sentiment as negative, neutral, or positive.
+  Sentence: {{ sentence }}
+  Sentiment:
+doc_to_choice: [negative, neutral, positive]
+doc_to_target: "{{ ['negative', 'neutral', 'positive'].index(gold_label) }}"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: f1
+    aggregation: !function utils.macro_f1
+    higher_is_better: true
+metadata:
+  version: 1.0
