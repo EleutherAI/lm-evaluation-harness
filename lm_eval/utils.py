@@ -668,14 +668,21 @@ def hash_dict_images(data_dict):
               bytes and PIL.Image.Image objects replaced by their hashes.
     """
 
-    def _process_value(value):
-        # Bytes -> hash
+    # Ensure the top-level is a dict
+    if not isinstance(data_dict, dict):
+        raise TypeError("Input must be a dictionary")
+
+    # Pillow is optional, but hashing raw bytes does not require it.
+    has_pil = importlib.util.find_spec("PIL") is not None
+    if has_pil:
         from PIL import Image
 
+    def _process_value(value):
+        # Bytes -> hash
         if isinstance(value, (bytes, bytearray)):
             return convert_bytes_to_hash(value)
         # PIL Image -> hash
-        if isinstance(value, Image.Image):
+        if has_pil and isinstance(value, Image.Image):
             return convert_pil_to_hash(value)
         # Nested dictionary -> recurse
         if isinstance(value, dict):
@@ -688,15 +695,7 @@ def hash_dict_images(data_dict):
         # Other types remain unchanged
         return value
 
-    # Ensure the top-level is a dict
-    if not isinstance(data_dict, dict):
-        raise TypeError("Input must be a dictionary")
-
-    return (
-        {key: _process_value(val) for key, val in data_dict.items()}
-        if importlib.util.find_spec("PIL")
-        else data_dict
-    )
+    return {key: _process_value(val) for key, val in data_dict.items()}
 
 
 class RemoteTokenizer:
