@@ -208,13 +208,12 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
                 # Revert to int if it is actually an int.
                 if int(number) == number:
                     number = int(number)
-                # Check if the number is in the model answer with commas (e.g. 1,000)
-                if format(number, ",") in model_answer:
-                    return 1.0
-                # Check if the number is in the model answer without commas (e.g. 1000)
-                elif str(number) in model_answer:
-                    return 1.0
-                elif str(number) + "%" in model_answer:
+                # Accept the existing comma-separated, bare, and percent forms.
+                if (
+                    format(number, ",") in model_answer
+                    or str(number) in model_answer
+                    or str(number) + "%" in model_answer
+                ):
                     return 1.0
             except ValueError:
                 # Reference answer was a text string. We search for typical patterns
@@ -222,18 +221,14 @@ class AnywhereInAnswerRelaxedCorrectness(ExplicitPromptRelaxedCorrectness):
                 # is not a good idea for letter-option choice questions, hence we look
                 # for common patterns. This is still heuristic, and might have false
                 # positives as well as false negatives.
-                candidates = []
-                for ref in reference_answer:
-                    candidates.extend(
-                        [
-                            f"is {ref}",
-                            f"was {ref}",
-                            f" {ref}.",
-                            f"are {ref}",
-                            f"\n\n{ref}",
-                        ]
-                    )
-                if any([c.lower() in model_answer for c in candidates]):
+                text_answer = model_answer.lower()
+                ref = ref.lower()
+                # Keep the period pattern, but don't let a prefix match part of
+                # a word (for example, "No" in "Not sure").
+                if f" {ref}." in text_answer or re.search(
+                    rf"(?:\b(?:is|was|are) |\n\n){re.escape(ref)}(?!\w)",
+                    text_answer,
+                ):
                     return 1.0
 
         return 0
