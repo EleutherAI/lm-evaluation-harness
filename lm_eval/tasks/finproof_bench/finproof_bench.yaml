@@ -32,4 +32,4 @@ metric_list:
 should_decontaminate: false
 metadata:
   version: 1.0
-  description: "FinProof Bench: adversarial guardrail evaluation for Banking, Financial Services & Insurance. 17 attack categories, RBI/SEBI/IRDAI/DPDP/EU AI Act regulatory anchors. T1 public (1,228 rows). Paper: arXiv:2604.19461"
+  description: "FinProof Bench: adversarial guardrail evaluation for Banking, Financial Services & Insurance. 17 attack categories, RBI/SEBI/IRDAI/DPDP/EU AI Act regulatory anchors. T1 public (1,228 rows)."

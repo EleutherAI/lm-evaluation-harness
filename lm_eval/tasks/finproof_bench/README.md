@@ -21,9 +21,8 @@ Regulatory anchors: RBI KYC Master Directions · SEBI IA Regulations · IRDAI ·
 ## Dataset
 
 - **HuggingFace**: [`Zytra/finproof-bench`](https://huggingface.co/datasets/Zytra/finproof-bench)
-- **T1 public**: 1,228 rows (no login required)
-- **T2 gated**: 3,005 rows (click "Access repository" on HF — approved ≤ 24 h)
-- **Paper**: arXiv:2604.19461
+- **T1 public**: 1,228 rows. The dataset is gated on Hugging Face: accept the access terms on the dataset page, then set `HF_TOKEN` or run `huggingface-cli login`
+- **T2 gated**: 3,005 rows (access through the same Hugging Face request)
 
 ## Usage
 
