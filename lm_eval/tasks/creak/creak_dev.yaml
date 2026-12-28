@@ -1,0 +1,7 @@
+include: _template_yaml
+task: creak_dev
+dataset_kwargs:
+  revision: cceb4696560317e920d6512b906263bb425883a1
+  data_files:
+    dev: dev.json
+test_split: dev
