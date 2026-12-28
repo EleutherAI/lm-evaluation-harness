@@ -6,6 +6,10 @@ from lm_eval.tasks.rarebench import utils
 PKU = ["苯丙酮尿症/Phenylketonuria; PKU;/Phenylketonuria/Phenylketonuria"]
 RESTRICTIVE = ["Cardiomyopathy, familial restrictive, 1"]
 SPG4 = ["Spastic paraplegia 4, autosomal dominant"]
+GA1 = ["Glutaric acidemia type I; GA-I"]
+OTC = ["Ornithine transcarbamylase deficiency"]
+GPA = ["Granulomatosis with polyangiitis"]
+TEN = ["Gout", "Galactosemia", "Phenylketonuria"] + ["Cystinuria"] * 7
 
 
 @pytest.mark.parametrize(
@@ -38,11 +42,64 @@ SPG4 = ["Spastic paraplegia 4, autosomal dominant"]
         ),
         # only the first ten answers count
         ("\n".join([f"{i}. Gout" for i in range(1, 11)] + ["11. PKU"]), PKU, None),
+        ("\n".join([f"{i}. Gout" for i in range(1, 10)] + ["10. PKU"]), PKU, 10),
+        ("1. PKU\n2. PKU", PKU, 1),
         ("", PKU, None),
+        (" \n\t", PKU, None),
+        ("1. PKU", [], None),
+        ("1. PKU", ["苯丙酮尿症"], None),
+        # an abbreviation, a likelihood or a synonym in brackets
+        ("1. Ornithine transcarbamylase (OTC) deficiency", OTC, 1),
+        ("1. Phenylketonuria (60%)", PKU, 1),
+        ("1. Phenylalanine hydroxylase deficiency (phenylketonuria)", PKU, 1),
+        # Roman and Arabic numbers are the same subtype, in either direction
+        ("1. Glutaric acidemia type 1", GA1, 1),
+        ("1. Glutaric aciduria type 1 (GA1)", GA1, 1),
+        ("1. Glutaric acidemia type II", GA1, None),
+        ("1. Glutaric acidemia (type 2)", GA1, None),
+        ("1. Glycogen storage disease type 1a", ["Glycogen storage disease Ia"], 1),
+        ("1. X-linked ichthyosis", ["Ichthyosis, X-linked"], 1),
+        # a bare "glutaric aciduria" is a listed symptom, not the diagnosis
+        ("1. Glutaric aciduria", GA1, None),
+        # British spelling and Greek letters
+        ("1. Isovaleric acidaemia", ["Isovaleric acidemia"], 1),
+        ("1. β-ketothiolase deficiency", ["Beta-ketothiolase deficiency"], 1),
+        # another disease whose name contains the reference
+        ("1. Eosinophilic granulomatosis with polyangiitis", GPA, None),
+        ("1. Non-PKU hyperphenylalaninemia", PKU, None),
+        ("1. Mucopolysaccharidosis type IVA", ["Isovaleric acidemia; IVA"], None),
+        # one diagnosis is not split at its comma
+        ("1. Tyrosinemia, type I", ["Tyrosinemia, type I"], 1),
     ],
 )
 def test_find_rank(response, disease_names, expected):
     assert utils._find_rank(response, disease_names) == expected
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        "\n".join(f"{i}. {name}" for i, name in enumerate(TEN, 1)),
+        "\n".join(f"{i} - {name}" for i, name in enumerate(TEN, 1)),
+        "\n".join(f"{i}. **Diagnosis:** {name}" for i, name in enumerate(TEN, 1)),
+        "    " + "\n".join(f"{i}. {name}" for i, name in enumerate(TEN, 1)),
+        "\n".join(f"{i}. {name}\n   1. Reason" for i, name in enumerate(TEN, 1)),
+        "The top 10 are:\n" + "\n".join(f"- {name}" for name in TEN),
+        "```\n" + "\n".join(TEN) + "\n```",
+        " ".join(f"{i}. {name}" for i, name in enumerate(TEN, 1)),
+        ";".join(TEN),
+        ",".join(TEN),
+    ],
+)
+def test_list_formats(response):
+    assert utils._find_rank(response, PKU) == 3
+
+
+@pytest.mark.parametrize(
+    "process", [utils.process_results, utils.process_results_llm_judged]
+)
+def test_missing_response(process):
+    assert set(process({"disease_names": PKU}, [None]).values()) == {0.0}
 
 
 def test_process_results():
@@ -56,7 +113,16 @@ def test_process_results():
 
 @pytest.mark.parametrize(
     "reply, expected",
-    [("2", (0.0, 1.0, 1.0)), ("10", (0.0, 0.0, 1.0)), ("No", (0.0,) * 3)],
+    [
+        ("2", (0.0, 1.0, 1.0)),
+        ("10", (0.0, 0.0, 1.0)),
+        ("3 (No other match)", (0.0, 1.0, 1.0)),
+        ("No", (0.0,) * 3),
+        ("no.", (0.0,) * 3),
+        ("11", (0.0,) * 3),
+        ("1-10", (0.0,) * 3),
+        ("", (0.0,) * 3),
+    ],
 )
 def test_process_results_llm_judged(monkeypatch, reply, expected):
     monkeypatch.setattr(utils, "_judge", lambda prediction, reference: reply)

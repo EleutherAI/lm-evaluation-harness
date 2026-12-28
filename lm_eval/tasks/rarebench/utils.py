@@ -1,10 +1,13 @@
 import json
+import logging
 import os
 import re
 import unicodedata
 from functools import cache
 from itertools import permutations
 
+
+eval_logger = logging.getLogger(__name__)
 
 DATASET_ID = "chenxz/RareBench"
 DATASET_REVISION = "6f054e04071953ef2c1779b279074245f2ab398c"
@@ -34,6 +37,7 @@ JUDGE_MODEL = "gpt-3.5-turbo-1106"
 
 MAX_RANK = 10
 MAX_ANSWER_WORDS = 20
+MAX_ANSWER_CHARS = 500
 
 
 @cache
@@ -84,12 +88,55 @@ def doc_to_target(doc):
 # --- Rule-based scoring -------------------------------------------------------
 
 
+_GREEK = str.maketrans(
+    {"α": " alpha ", "β": " beta ", "γ": " gamma ", "δ": " delta ", "æ": "ae"}
+)
+_ROMAN = {
+    "i": "1",
+    "ii": "2",
+    "iii": "3",
+    "iv": "4",
+    "v": "5",
+    "vi": "6",
+    "vii": "7",
+    "viii": "8",
+    "ix": "9",
+    "x": "10",
+    "xi": "11",
+    "xii": "12",
+    "xiii": "13",
+    "xiv": "14",
+    "xv": "15",
+}
+_ROMAN_PATTERN = "|".join(sorted(_ROMAN, key=len, reverse=True))
+
+
 def _normalize(text):
+    """Reduce the common spellings of one name to a single form."""
     text = unicodedata.normalize("NFKD", text.lower())
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = text.translate(_GREEK)
     text = re.sub(r"['’]s?\b", "", text)
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    return " ".join(text.split())
+    text = " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
+    # "type Ia" and "type 1a"; without "type", "IVa" could be an abbreviation.
+    text = re.sub(
+        rf"\b(?:type ({_ROMAN_PATTERN})([a-z]{{0,2}})|disease ({_ROMAN_PATTERN})([a-e]))\b",
+        lambda match: (
+            f"type {_ROMAN[match[1]]}{match[2]}"
+            if match[1]
+            else f"disease {_ROMAN[match[3]]}{match[4]}"
+        ),
+        text,
+    )
+    # "Carbamoyl phosphate synthetase I deficiency", but not "X-linked".
+    text = re.sub(
+        rf"\b({_ROMAN_PATTERN})\b(?! linked| chromosom)",
+        lambda match: _ROMAN[match[1]],
+        text,
+    )
+    text = re.sub(r"\btype (?=\d)", "", text)
+    # British spelling.
+    return text.replace("ae", "e").replace("oe", "e")
 
 
 # Parts of an OMIM title that do not change which disease is meant.
@@ -97,9 +144,13 @@ _QUALIFIER = re.compile(
     r"^(?:\d+[a-z]*|susceptibility to|somatic|mosaic|digenic)$", re.IGNORECASE
 )
 # Fragments left by splitting a name on "/" that are not a disease on their own.
-_GENERIC = {"familial", "cardiomyopathy", "beta", "nail type"}
+# "PCD" for primary carnitine deficiency nearly always means primary ciliary dyskinesia.
+_GENERIC = {"familial", "cardiomyopathy", "beta", "nail type", "pcd"}
 # The number of a genetic subtype, e.g. "Parkinson disease 7".
-_SUBTYPE = re.compile(r"\s(?:type )?\d+[a-z]*$")
+_SUBTYPE = re.compile(r"\s\d+[a-z]*$")
+# Words that turn the name after them into another diagnosis, e.g. "eosinophilic
+# granulomatosis with polyangiitis", or that rule it out.
+_OTHER_DISEASE = ("eosinophilic", "marinesco", "maternal", "non", "not", "unlike")
 
 
 def _aliases(disease_names):
@@ -125,32 +176,70 @@ def _aliases(disease_names):
                 aliases.add(_normalize(", ".join(pieces)))
     # A single word is not enough: "Thrombocytopenia 3" would accept a mere symptom.
     without_subtype = {_SUBTYPE.sub("", alias) for alias in aliases}
+    # Two endings used for the same disease. Only on the full name: "glutaric aciduria"
+    # without its number is also a symptom that the prompt can list.
+    aliases |= {alias.replace("aciduria", "acidemia") for alias in aliases} | {
+        alias.replace("acidemia", "aciduria") for alias in aliases
+    }
     aliases |= {alias for alias in without_subtype if " " in alias}
     return {alias for alias in aliases if len(alias) >= 3 and alias not in _GENERIC}
+
+
+_NUMBER = r"\W*(?:(?:rank|diagnosis)\s*)?\d+\s*(?:[.):]|[-–—]\s)"
 
 
 def _ranked_answers(response):
     """Up to ten diagnoses, in the order the model gave them.
 
     These are the numbered lines, or the non-empty lines if none are numbered. A list
-    written on a single line is split at its commas.
+    written on a single line is split at its numbers, semicolons or commas.
     """
-    lines = [line for line in response.splitlines() if line.strip()]
-    numbered = [line for line in lines if re.match(r"\W*\d+\s*[.):]", line)]
+    lines = [
+        line
+        for line in response.splitlines()
+        if line.strip() and not line.strip().startswith("```")
+    ]
+    if len(lines) == 1:
+        lines = re.split(r"\s(?=\d{1,2}[.)]\s)", lines[0])
+    numbered = [line for line in lines if re.match(_NUMBER, line, re.IGNORECASE)]
+    if numbered:
+        # Numbered points under a diagnosis are indented and are not diagnoses.
+        limit = len(numbered[0]) - len(numbered[0].lstrip()) + 1
+        lines = [x for x in numbered if len(x) - len(x.lstrip()) <= limit]
+    elif len(lines) > 1 and lines[0].rstrip(" *").endswith(":"):
+        lines = lines[1:]  # "Here are the top 10 diagnoses:"
     answers = []
-    for line in numbered or lines:
-        line = re.sub(r"^\W*\d+\s*[.):]", "", line).strip()
+    for line in lines:
+        line = re.sub(rf"^{_NUMBER}", "", line, flags=re.IGNORECASE)
+        line = re.sub(r"^\W*diagnosis\W*:", "", line, flags=re.IGNORECASE)
+        line = re.sub(r"^[\s*]*(?=\*\*)|^\*\*\s+", "", line).strip()
         # Keep the diagnosis and drop the explanation, which can name other diseases:
         # "**Disease**: explanation" or "Disease - explanation".
         bold = re.match(r"\*\*(.+?)\*\*", line)
         answers.append(bold.group(1) if bold else re.split(r":| [-–—] ", line)[0])
     if len(answers) == 1:
-        answers = answers[0].split(", ")
+        # Not at two parts: "Tyrosinemia, type I" is one name.
+        parts = re.split(r";\s*|,(?!\d)\s*", answers[0])
+        answers = parts if len(parts) > 2 else answers
     # Longer text is a sentence or a list of symptoms, not a diagnosis.
     return [
-        answer if len(answer.split()) <= MAX_ANSWER_WORDS else ""
+        answer
+        if len(answer) <= MAX_ANSWER_CHARS and len(answer.split()) <= MAX_ANSWER_WORDS
+        else ""
         for answer in answers[:MAX_RANK]
     ]
+
+
+def _spellings(answer):
+    """The answer as written, without its brackets, and the text in each bracket.
+
+    Brackets can split a name, "ornithine transcarbamylase (OTC) deficiency", or hold
+    a likelihood, "phenylketonuria (60%)". A subtype, "(type 2)", is part of the name.
+    """
+    answer = re.sub(r"[(\[](type\b[^)\]]*)[)\]]", r"\1", answer, flags=re.IGNORECASE)
+    brackets = r"[(\[]([^)\]]*)[)\]]"
+    outside = re.sub(brackets, " ", answer)
+    return [_normalize(x) for x in (answer, outside, *re.findall(brackets, answer))]
 
 
 def _find_rank(response, disease_names):
@@ -162,9 +251,10 @@ def _find_rank(response, disease_names):
         return None
     # "spastic paraplegia" must not match the answer "spastic paraplegia type 4":
     # a number the reference does not have means a different subtype.
-    pattern = re.compile(rf"\b(?:{names})\b(?! (?:type )?\d)")
+    not_after = "".join(rf"(?<!\b{word} )" for word in _OTHER_DISEASE)
+    pattern = re.compile(rf"{not_after}\b(?:{names})\b(?! \d)")
     for rank, answer in enumerate(_ranked_answers(response), start=1):
-        if pattern.search(_normalize(answer)):
+        if any(pattern.search(spelling) for spelling in _spellings(answer)):
             return rank
     return None
 
@@ -174,7 +264,7 @@ def _recall_at_k(rank):
 
 
 def process_results(doc, results):
-    return _recall_at_k(_find_rank(results[0], doc["disease_names"]))
+    return _recall_at_k(_find_rank(results[0] or "", doc["disease_names"]))
 
 
 # --- LLM-judged scoring -------------------------------------------------------
@@ -212,9 +302,12 @@ def _judge(prediction, reference):
 
 def process_results_llm_judged(doc, results):
     """Recall as in the reference: an LLM judge returns the rank or "No"."""
-    prediction = results[0].replace("\n\n\n", "")
+    prediction = (results[0] or "").replace("\n\n\n", "")
     if not prediction.strip():
         return _recall_at_k(None)
     reply = _judge(prediction, doc_to_target(doc))
-    match = None if "No" in reply else re.search(r"\b(?:10|[1-9])\b", reply)
+    says_no = re.match(r"\W*no\b(?!\. ?\d)", reply, re.IGNORECASE)
+    match = None if says_no else re.search(r"(?<![\d-])(?:10|[1-9])\b(?!-)", reply)
+    if not says_no and not match:
+        eval_logger.warning("The judge gave no rank, counted as a miss: %r", reply)
     return _recall_at_k(int(match.group()) if match else None)

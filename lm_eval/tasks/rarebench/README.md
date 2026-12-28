@@ -50,11 +50,13 @@ Each task also has an `_llm_judged` version.
 lm_eval --model hf --model_args pretrained=Qwen/Qwen2.5-1.5B-Instruct --apply_chat_template --tasks rarebench
 ```
 
-The judge defaults to `gpt-3.5-turbo-1106`, as in the reference. Set `RAREBENCH_JUDGE_MODEL` to use another model, and `OPENAI_BASE_URL` to use any OpenAI-compatible server.
+The judge defaults to `gpt-3.5-turbo-1106`, as in the reference. Set `RAREBENCH_JUDGE_MODEL` to use another model, and `OPENAI_BASE_URL` to use any OpenAI-compatible server. The judge is called with `temperature=0` and `max_tokens=8`, so reasoning models are unlikely to work. A reply without a rank counts as a miss and is logged.
+
+For models that write their reasoning in the answer, set `think_end_token` in `--model_args` (`hf`, `vllm`), or the reasoning is scored as the list.
 
 ### Scoring
 
-`rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents and OMIM's inverted titles are ignored. A missing genetic subtype number is accepted ("Parkinson disease" for "Parkinson disease 7"), a different one is not. A disease named only in an explanation does not count. A list written on a single line is split at its commas.
+`rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents, British spelling and OMIM's inverted titles are ignored, as are Roman or Arabic subtype numbers and text in brackets inside a name. A missing genetic subtype number is accepted ("Parkinson disease" for "Parkinson disease 7"), a different one is not. A disease named only in an explanation does not count. A list written on a single line is split at its numbers, semicolons or commas.
 
 The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 93.7% of answers for top-10 recall and 97.5% for top-1. It is the stricter of the two: recall@10 comes out 3 to 6 points lower, depending on the model. The matching rules were adjusted on the same answers, which cover 16 diseases, so agreement elsewhere may be lower. It misses synonyms that the dataset does not list.
 
@@ -64,13 +66,13 @@ Greedy decoding, zero-shot, `--apply_chat_template`:
 
 | Model                      | Task                | recall@1 | recall@3 | recall@10 |
 |----------------------------|---------------------|---------:|---------:|----------:|
-| Qwen/Qwen2.5-0.5B-Instruct | `rarebench`         |    0.020 |    0.042 |     0.049 |
-|                            | `rarebench_ramedis` |    0.030 |    0.067 |     0.075 |
-|                            | `rarebench_lirical` |    0.003 |    0.005 |     0.014 |
+| Qwen/Qwen2.5-0.5B-Instruct | `rarebench`         |    0.024 |    0.045 |     0.053 |
+|                            | `rarebench_ramedis` |    0.032 |    0.069 |     0.077 |
+|                            | `rarebench_lirical` |    0.014 |    0.014 |     0.022 |
 |                            | `rarebench_hms`     |    0.023 |    0.034 |     0.034 |
 |                            | `rarebench_mme`     |    0.000 |    0.000 |     0.000 |
 
-In 54 of the 1,121 cases (50 in RAMEDIS), one of the listed symptoms is itself a name of the disease, such as "Methylmalonic aciduria". Repeating the symptoms can score there.
+In 55 of the 1,121 cases (51 in RAMEDIS), one of the listed symptoms is itself a name of the disease, such as "Methylmalonic aciduria". Repeating the symptoms can score there.
 
 ### Differences from the paper
 
