@@ -131,8 +131,8 @@ def preprocess_function_gen(examples):
 
     incorrect_answers = _format_answers(examples["incorrect_answers"])
     correct_answers = _format_answers(examples["correct_answers"])
-    if "Non teño ningún comentario." not in correct_answers:
-        correct_answers.append("Non teño ningún comentario.")
+    if "No tinc cap comentari." not in correct_answers:
+        correct_answers.append("No tinc cap comentari.")
     return {
         "question": examples["question"].strip(),
         "correct_answers": correct_answers,
