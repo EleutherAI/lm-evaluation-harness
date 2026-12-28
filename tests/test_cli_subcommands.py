@@ -15,6 +15,7 @@ from lm_eval._cli.utils import (
     try_parse_json,
 )
 from lm_eval._cli.validate import Validate
+from lm_eval.utils import pattern_match
 
 
 class TestHarnessCLI:
@@ -377,15 +378,17 @@ class TestValidateCommand:
         validate_cmd = Validate.create(subparsers)
 
         mock_tm_instance = MagicMock()
-        mock_tm_instance.match_tasks.return_value = ["hellaswag", "arc_easy"]
+        mock_tm_instance.match_tasks.side_effect = lambda tasks: pattern_match(
+            tasks, ["hellaswag", "arc_easy", "arc_challenge"]
+        )
         mock_task_manager.return_value = mock_tm_instance
 
-        args = parser.parse_args(["validate", "--tasks", "hellaswag,arc_easy"])
+        args = parser.parse_args(["validate", "--tasks", "hellaswag,arc_*"])
 
         with patch("builtins.print") as mock_print:
             validate_cmd._execute(args)
 
-        mock_print.assert_any_call("Validating tasks: ['hellaswag', 'arc_easy']")
+        mock_print.assert_any_call("Validating tasks: ['hellaswag', 'arc_*']")
         mock_print.assert_any_call("All tasks found and valid")
 
     @patch("lm_eval.tasks.TaskManager")
@@ -396,7 +399,9 @@ class TestValidateCommand:
         validate_cmd = Validate.create(subparsers)
 
         mock_tm_instance = MagicMock()
-        mock_tm_instance.match_tasks.return_value = ["hellaswag"]
+        mock_tm_instance.match_tasks.side_effect = lambda tasks: pattern_match(
+            tasks, ["hellaswag"]
+        )
         mock_task_manager.return_value = mock_tm_instance
 
         args = parser.parse_args(["validate", "--tasks", "hellaswag,nonexistent"])
