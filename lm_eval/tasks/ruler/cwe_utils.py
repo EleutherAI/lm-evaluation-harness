@@ -136,6 +136,14 @@ def sys_word_pair_random(
                 input_example, input_text, answer = generate_input_output(
                     used_words, max_seq_length
                 )
+                # Ship the one-shot example as part of the prompt. CWE is a
+                # one-shot task (paper + original RULER generator), and the
+                # sizing loop above already budgets tokens for
+                # `input_example + "\n" + input_text`; measure and send
+                # exactly that string. Previously the example was only
+                # stored in the unread `input_example` field, so the task
+                # silently ran zero-shot at a reduced context size.
+                input_text = input_example + "\n" + input_text
                 length = len(tokenizer(input_text).input_ids) + tokens_to_generate
                 assert length <= max_seq_length, f"{length} exceeds max_seq_length."
                 break
