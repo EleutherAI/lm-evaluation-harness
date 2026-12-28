@@ -101,8 +101,9 @@ class Validate(SubCommand):
 
         print(f"Validating tasks: {task_list}")
         # For now, just validate that tasks exist
-        task_names = task_manager.match_tasks(task_list)
-        task_missing = [task for task in task_list if task not in task_names]
+        task_missing = [
+            task for task in task_list if not task_manager.match_tasks([task])
+        ]
 
         if task_missing:
             missing = ", ".join(task_missing)
