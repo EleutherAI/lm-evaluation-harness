@@ -1,0 +1,33 @@
+task: corr2cause
+dataset_path: causal-nlp/corr2cause
+dataset_name: default
+dataset_kwargs:
+  revision: 42ba12c769e11ff6427c9f52d7db58e3f9bf3e53
+  data_files:
+    test: test.csv
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: |-
+  {{ input }}
+
+  Does the hypothesis necessarily follow from the premise? Answer Yes or No.
+  Answer:
+doc_to_choice: ["No", "Yes"]
+doc_to_target: label
+process_results: !function utils.process_results
+metric_list:
+  - metric: f1
+    aggregation: f1
+    higher_is_better: true
+  - metric: precision
+    aggregation: !function utils.precision
+    higher_is_better: true
+  - metric: recall
+    aggregation: !function utils.recall
+    higher_is_better: true
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
