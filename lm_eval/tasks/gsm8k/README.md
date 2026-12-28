@@ -63,3 +63,4 @@ Homepage: https://github.com/openai/grade-school-math
 
 Change log:
 - [2026-01-27] `gsm8k_cot_llama` (v4.0): set 'target_delimiter' to empty as the prompt ends with newline.
+- [2026-12-28] `gsm8k_cot` and `gsm8k_cot_zeroshot` (v4.0): preserve the final digit of strict-match answers at the end of a response. Scores may increase or decrease when the previous extraction truncated correct answers or accidentally matched incorrect answers. Period-terminated answers and flexible extraction are unchanged.
