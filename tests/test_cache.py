@@ -2,7 +2,10 @@ import os
 
 import pytest
 
+from lm_eval.api.instance import Instance
+from lm_eval.api.model import CachingLM
 from lm_eval.caching import cache
+from lm_eval.models.dummy import DummyLM
 
 
 def test_save_to_cache_creates_missing_parent_directories(tmp_path, monkeypatch):
@@ -71,3 +74,21 @@ def test_delete_cache_removes_only_own_suffix_files(tmp_path, monkeypatch):
 
     assert (tmp_path / "unrelated.txt").exists()
     assert os.listdir(tmp_path) == ["unrelated.txt"]
+
+
+def test_response_cache_writes_under_original_request_key(tmp_path):
+    class Backend(DummyLM):
+        def generate_until(self, requests, disable_tqdm=False):
+            return [req.args[1].pop("until", "default") for req in requests]
+
+    def request(**kwargs):
+        return Instance("generate_until", {}, ("prompt", kwargs), 0)
+
+    lm = CachingLM(Backend(), str(tmp_path / "responses.sqlite"))
+    try:
+        assert lm.generate_until([request()]) == ["default"]
+        batch = [request(until="A"), request(), request(until="B")]
+        assert lm.generate_until(batch) == ["A", "default", "B"]
+        assert lm.generate_until([request()]) == ["default"]
+    finally:
+        lm.dbdict.close()
