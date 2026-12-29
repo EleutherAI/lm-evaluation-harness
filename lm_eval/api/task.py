@@ -866,11 +866,25 @@ class ConfigurableTask(Task):
                 **(self.config.metadata or {}), **(self.config.dataset_kwargs or {})
             )
         else:
-            self.dataset = datasets.load_dataset(
-                path=self.DATASET_PATH,
-                name=self.DATASET_NAME,
-                **dataset_kwargs if dataset_kwargs is not None else {},
-            )
+            try:
+                self.dataset = datasets.load_dataset(
+                    path=self.DATASET_PATH,
+                    name=self.DATASET_NAME,
+                    **dataset_kwargs if dataset_kwargs is not None else {},
+                )
+            except datasets.exceptions.DatasetNotFoundError as e:
+                # e.g. miulab/tmlu (#3985): the Hub answers 401 for a
+                # private/deleted repo, which reads like a typo or an auth
+                # problem. Name the task and the likely causes instead.
+                raise RuntimeError(
+                    f"Task {self.config.task!r} cannot load its dataset "
+                    f"{self.DATASET_PATH!r} (config {self.DATASET_NAME!r}): "
+                    "the dataset does not exist on the Hugging Face Hub or "
+                    "cannot be accessed with your credentials. It may have "
+                    "been made private, gated, or deleted upstream, in "
+                    "which case this task is currently unavailable; see "
+                    "the task README for its status."
+                ) from e
 
     def has_training_docs(self) -> bool:
         return self.config.training_split is not None
