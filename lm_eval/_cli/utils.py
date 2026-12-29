@@ -216,5 +216,5 @@ class SplitArgs(argparse.Action):
         values = values or []
         assert values, f"--{self.dest} passed without any values"
         for v in values:
-            items.extend(v.split(","))
+            items.extend(item.strip() for item in v.split(",") if item.strip())
         setattr(namespace, self.dest, items)

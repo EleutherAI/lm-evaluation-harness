@@ -1,6 +1,8 @@
+import argparse
+
 import pytest
 
-from lm_eval._cli.utils import handle_cli_value_string, key_val_to_dict
+from lm_eval._cli.utils import SplitArgs, handle_cli_value_string, key_val_to_dict
 
 
 @pytest.mark.parametrize(
@@ -30,3 +32,17 @@ def test_key_val_to_dict_distinguishes_signed_integers_from_floats():
     assert type(result["top_k"]) is int
     assert type(result["max_tokens"]) is int
     assert type(result["temperature"]) is float
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        (["hellaswag,arc_easy"], ["hellaswag", "arc_easy"]),
+        (["hellaswag, arc_easy"], ["hellaswag", "arc_easy"]),
+        (["hellaswag,", "arc_easy"], ["hellaswag", "arc_easy"]),
+    ],
+)
+def test_split_args_strips_whitespace_and_empty_items(values, expected):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tasks", nargs="+", action=SplitArgs)
+    assert parser.parse_args(["--tasks", *values]).tasks == expected
