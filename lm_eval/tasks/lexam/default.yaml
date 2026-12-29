@@ -1,0 +1,17 @@
+task: lexam_mcq_4
+dataset_path: LEXam-Benchmark/LEXam
+dataset_name: mcq_4_choices
+dataset_kwargs:
+  revision: 31e57ae395f92ed7284a4c28d278c55da892b898
+test_split: test
+num_fewshot: 0
+output_type: multiple_choice
+doc_to_text: !function utils.doc_to_text
+doc_to_choice: [A, B, C, D]
+doc_to_target: gold
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
