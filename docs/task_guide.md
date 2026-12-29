@@ -53,7 +53,7 @@ Scoring details:
 - **metric_list** (`str`, *optional*, defaults to None) — A list of metrics to use for evaluation. See docs for expected format.
 - **output_type** (`str`, *optional*, defaults to "generate_until") — Selects the type of model output for the given task. Options are `generate_until`, `loglikelihood`, `loglikelihood_rolling`, and `multiple_choice`.
 - **generation_kwargs** (`dict`, *optional*) — Auxiliary arguments for the `generate` function from HF transformers library. Advanced keyword arguments may not be supported for non-HF LM classes.
-- **repeats** (`int`, *optional*, defaults to 1) — Number of repeated runs through model for each sample. Can be used for cases such as self-consistency.
+- **repeats** (`int`, *optional*, defaults to 1) — Number of responses to request per model input. For generation tasks, the default filter selects the first response. See [repeated generations in sample logs](#repeated-generations-in-sample-logs).
 - **filter_list** (`Union[str, list]`, *optional*) — List of filters to postprocess model outputs. See below for further detail on the filter API.
 - **should_decontaminate** (`bool`, *optional*, defaults to False) - Whether to decontaminate or not.
 - **doc_to_decontamination_query** (`str`, *optional*) — Query for decontamination if `should_decontaminate` is True. If `should_decontaminate` is True but `doc_to_decontamination_query` is `None`, `doc_to_decontamination_query` will follow `doc_to_text`.
@@ -79,6 +79,21 @@ Our filters, after completing a pipeline, must return a `List[<expected return t
 **End Aside**
 
 A full list of supported filter operations can be found in `lm_eval/filters/__init__.py`. Contributions of new filter types are welcome!
+
+### Repeated generations in sample logs
+
+For a `generate_until` task with `repeats: 3` and no `filter_list`, the default pipeline (`none`) applies `take_first`.
+Increasing `repeats` alone does not enable sampling, so greedy decoding may return the same answer each time.
+If three responses to `2 + 3` are `4`, `5`, and `5`, the default filter selects `4`. To score the most frequent answer, apply `majority_vote` before `take_first` as shown below.
+With `--log_samples --output_path ./results`, the corresponding row in `samples_*.jsonl` includes the following fields.
+
+```json
+{"filter": "none", "resps": [["4", "5", "5"]], "filtered_resps": ["4"]}
+```
+
+The outer lists group responses by request. For this single-request example, read `resps[0]` to get all three answers.
+With `--predict_only`, filters still run and both response fields are saved. The `bypass` metric indicates that scoring was skipped.
+With multiple pipelines, each document has one row per pipeline. Use `filter` to distinguish rows that share the same `doc_id` and `resps`.
 
 ### Multiple Filter Pipelines
 

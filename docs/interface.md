@@ -136,7 +136,7 @@ lm-eval run --config my_config.yaml --tasks mmlu
 
 | Argument | Short | Description |
 |----------|-------|-------------|
-| `--predict_only` | `-x` | Save predictions only, skip metric computation. Implies `--log_samples`. |
+| `--predict_only` | `-x` | Skip scoring and save predictions. Implies `--log_samples`. Filters still run. See [repeated generations in sample logs](task_guide.md#repeated-generations-in-sample-logs). |
 | `--seed` | | Random seeds as single integer or comma-separated list for `python,numpy,torch,fewshot`. Default: `0,1234,1234,1234`. Use `None` to skip. Example: `--seed 42` or `--seed 0,None,8,52`. |
 | `--trust_remote_code` | | Allow executing remote code from HuggingFace Hub. |
 | `--confirm_run_unsafe_code` | | Confirm understanding of risks for tasks executing arbitrary Python. |
