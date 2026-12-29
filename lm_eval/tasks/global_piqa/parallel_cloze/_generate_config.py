@@ -40,7 +40,7 @@ if __name__ == "__main__":
                 "group": f"{PREFACE}",
                 "task": [{"task": format_subset(s), "task_alias": s} for s in subsets],
                 "aggregate_metric_list": [
-                    {"metric": m, "aggregation": "mean", "weight_by_size": True}
+                    {"metric": m, "aggregation": "mean", "weight_by_size": False}
                     for m in ["acc", "acc_norm", "acc_bytes"]
                 ],
             },

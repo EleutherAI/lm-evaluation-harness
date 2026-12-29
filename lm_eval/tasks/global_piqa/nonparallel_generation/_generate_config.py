@@ -9,7 +9,7 @@ class IndentedDumper(yaml.Dumper):
         return super().increase_indent(flow, False)
 
 
-PREFACE = "global_piqa_nonparallel_cloze"
+PREFACE = "global_piqa_nonparallel_generation"
 
 
 def format_subset(subset: str, preface: str = PREFACE) -> str:
@@ -45,7 +45,7 @@ if __name__ == "__main__":
                     {
                         "metric": "exact_match",
                         "aggregation": "mean",
-                        "weight_by_size": True,
+                        "weight_by_size": False,
                     }
                 ],
             },
