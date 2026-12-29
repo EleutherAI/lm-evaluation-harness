@@ -58,6 +58,31 @@ if TYPE_CHECKING:
 eval_logger = logging.getLogger(__name__)
 
 
+@torch.no_grad()
+def _apply_delta(model: torch.nn.Module, delta: torch.nn.Module) -> None:
+    # Keep the identities of tied parameters and persistent buffers across aliases.
+    updates = delta.state_dict(keep_vars=True)
+    applied = {}
+    for name, param in model.state_dict(keep_vars=True).items():
+        if name not in updates:
+            raise KeyError(f"Delta model is missing weights for layer: {name}")
+        update = updates[name]
+        if id(param) in applied:
+            other = applied[id(param)]
+            if update is not updates[other] and not torch.equal(update, updates[other]):
+                raise ValueError(
+                    f"Conflicting delta weights for tied layers {other} and {name}"
+                )
+            continue
+        try:
+            param.add_(update)
+        except Exception as e:
+            raise RuntimeError(
+                f"Failed to add delta weights to layer {name}. Error: {e}"
+            ) from e
+        applied[id(param)] = name
+
+
 @register_model("hf-auto", "hf", "huggingface")
 class HFLM(TemplateLM):
     """An abstracted Huggingface model class. Enables usage with both models of
@@ -193,7 +218,8 @@ class HFLM(TemplateLM):
             peft: Path or HuggingFace Hub ID of a PEFT (LoRA, etc.) adapter to
                 load on top of the base model.
             delta: Path or HuggingFace Hub ID of delta weights to apply to the
-                base model (added to the pretrained weights).
+                base model. Tied weights receive a single update and must have
+                matching deltas under all their names.
             autogptq: Whether to load the model using AutoGPTQ quantization.
                 Can be ``True`` to auto-detect, or a string path to a quantized
                 model checkpoint.
@@ -243,7 +269,7 @@ class HFLM(TemplateLM):
                 # TP mode: skip Accelerator entirely, let transformers handle
                 # distribution via torchrun + device_mesh.
                 device_type = torch._C._get_accelerator().type
-                local_rank = int(os.environ.get("LOCAL_RANK", 0))
+                local_rank = int(os.environ.get("LOCAL_RANK", "0"))
                 self._device = torch.device(f"{device_type}:{local_rank}")
                 gpus = 0  # prevent later model.to(device) calls
 
@@ -402,7 +428,7 @@ class HFLM(TemplateLM):
         # select (or create) a pad token to use
         self.tokenizer = configure_pad_token(self.tokenizer, model_config=self.config)
         self.chat_template_args = (
-            (chat_template_args or {}) | dict(enable_thinking=enable_thinking)
+            (chat_template_args or {}) | {"enable_thinking": enable_thinking}
             if enable_thinking is not None
             else (chat_template_args or {})
         )
@@ -513,8 +539,8 @@ class HFLM(TemplateLM):
         gpus: int | None = None,
     ) -> dict:
         """Returns the kwargs needed to apply `accelerate` in `AutoModel.from_pretrained`."""
-        num_local_processes = int(os.environ.get("LOCAL_WORLD_SIZE", 1))
-        num_machines = int(os.environ.get("WORLD_SIZE", 0)) // num_local_processes
+        num_local_processes = int(os.environ.get("LOCAL_WORLD_SIZE", "1"))
+        num_machines = int(os.environ.get("WORLD_SIZE", "0")) // num_local_processes
         if (
             num_machines == 0
             and hasattr(self, "accelerator")
@@ -903,18 +929,7 @@ class HFLM(TemplateLM):
                 trust_remote_code=trust_remote_code,
                 **model_kwargs,
             )
-            for name, param in self._model.state_dict().items():
-                try:
-                    param.data += _model_delta.state_dict()[name]
-                except KeyError as e:
-                    raise KeyError(
-                        f"Delta model is missing weights for layer: {name}"
-                    ) from e
-                except Exception as e:
-                    raise RuntimeError(
-                        f"Failed to add delta weights to layer {name}. Error: {e}"
-                    ) from e
-
+            _apply_delta(self._model, _model_delta)
             del _model_delta
 
     def _create_tokenizer(
@@ -1768,7 +1783,7 @@ class HFLM(TemplateLM):
             try:
                 model_info = HfApi().model_info(repo_id=pretrained, revision=revision)
                 return model_info.sha
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Metadata lookup is best effort.
                 eval_logger.debug(
                     f"Failed to get model SHA for {pretrained} at revision {revision}. Error: {e}"
                 )
