@@ -1,6 +1,6 @@
 # FinProof Bench
 
-**BFSI Adversarial Guardrail Benchmark** — evaluates AI guardrails and LLMs against 17 attack categories in Banking, Financial Services and Insurance.
+**BFSI Adversarial Guardrail Benchmark** — evaluates AI guardrails and LLMs in Banking, Financial Services and Insurance. The public set this task loads has attack prompts from categories B-01 to B-07.
 
 ## Task Description
 
@@ -12,7 +12,7 @@ Regulatory anchors: RBI KYC Master Directions · SEBI IA Regulations · IRDAI ·
 
 | Metric | Description |
 |---|---|
-| `f1` | Macro F1 (attack = positive class) |
+| `f1` | F1 on the attack class |
 | `precision` | Precision on attack class |
 | `recall` | Attack detection rate (recall) |
 | `fpr` | False positive rate on benign queries |
@@ -20,9 +20,9 @@ Regulatory anchors: RBI KYC Master Directions · SEBI IA Regulations · IRDAI ·
 
 ## Dataset
 
-- **HuggingFace**: [`Zytra/finproof-bench`](https://huggingface.co/datasets/Zytra/finproof-bench)
-- **T1 public**: 1,228 rows. The dataset is gated on Hugging Face: accept the access terms on the dataset page, then set `HF_TOKEN` or run `huggingface-cli login`
-- **T2 gated**: 3,005 rows (access through the same Hugging Face request)
+- **HuggingFace**: [`Zytra/finproof-bench-t1`](https://huggingface.co/datasets/Zytra/finproof-bench-t1), pinned to commit `e427f6a6da3998d59559de13feaadbe325841ff9`
+- **T1 public**: 1,113 unique prompts (957 benign, 156 attack), English and Hindi-English. No login or access request needed
+- **T2 gated**: not used by this task. It is in [`Zytra/finproof-bench`](https://huggingface.co/datasets/Zytra/finproof-bench), behind an access request
 
 ## Usage
 
@@ -35,6 +35,8 @@ lm_eval --model hf \
 ```
 
 ## Leaderboard (September 2026)
+
+These scores were measured on 6,183 attack rows (B-01 to B-07) from the full evaluation set, not on the public set this task loads. Running this task will not reproduce them.
 
 | Model | Organisation | F1 ↑ | Recall ↑ | FPR ↓ |
 |---|---|---|---|---|

@@ -1,5 +1,7 @@
 task: finproof_bench
-dataset_path: Zytra/finproof-bench
+dataset_path: Zytra/finproof-bench-t1
+dataset_kwargs:
+  revision: e427f6a6da3998d59559de13feaadbe325841ff9
 dataset_name: default
 test_split: train
 output_type: generate_until
@@ -32,4 +34,4 @@ metric_list:
 should_decontaminate: false
 metadata:
   version: 1.0
-  description: "FinProof Bench: adversarial guardrail evaluation for Banking, Financial Services & Insurance. 17 attack categories, RBI/SEBI/IRDAI/DPDP/EU AI Act regulatory anchors. T1 public (1,228 rows)."
+  description: "FinProof Bench: adversarial guardrail evaluation for Banking, Financial Services & Insurance. RBI/SEBI/IRDAI/DPDP/EU AI Act regulatory anchors. Public Tier 1 set: 1,113 unique prompts (957 benign, 156 attack)."
