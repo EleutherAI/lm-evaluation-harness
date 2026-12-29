@@ -346,7 +346,8 @@ class EvaluationTracker:
                 )
                 info_once(eval_logger, f"Saving per-task samples to {path}/*.jsonl")
                 with open(file_results_samples, "a", encoding="utf-8") as f:
-                    for sample in samples:
+                    for source in samples:
+                        sample = source.copy()
                         # we first need to sanitize arguments and resps
                         # otherwise we won't be able to load the dataset
                         # using the datasets library
