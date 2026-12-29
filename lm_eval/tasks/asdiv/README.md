@@ -59,3 +59,7 @@ If other tasks on this dataset are already supported:
 * [ ] Is the "Main" variant of this task clearly denoted?
 * [ ] Have you provided a short sentence in a README on what each new variant adds / evaluates?
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
+
+### Changelog
+
+* `asdiv` v2.0: the scored answer now starts with a space (`Answer: 9`), as in the few-shot examples and in the original implementation. v1.0 scored `Answer:9`. Rerun v1.0 baselines before comparing scores with v2.0.
