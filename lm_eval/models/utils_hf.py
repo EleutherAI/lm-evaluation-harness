@@ -140,13 +140,14 @@ def truncate_at_special_stop(
     own stop sequence. Stop sequences made of special tokens (e.g. `<|im_end|>`) are
     dropped by `skip_special_tokens=True` and cannot be found in the decoded text.
     """
+    cut = len(tokens)
     for sequence in stop_sequences:
         ids = tokenizer.encode(sequence, add_special_tokens=False)
         hidden = sequence not in tokenizer.decode(ids, skip_special_tokens=True)
         # a sequence outside the vocabulary is encoded to unknown tokens: nothing to cut
         if hidden and sequence in tokenizer.decode(ids):
-            for i in range(len(tokens)):
+            for i in range(cut):
                 if tokens[i : i + len(ids)] == ids:
-                    tokens = tokens[:i]
+                    cut = i
                     break
-    return tokens
+    return tokens[:cut]
