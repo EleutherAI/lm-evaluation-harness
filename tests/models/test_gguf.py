@@ -1,4 +1,5 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from lm_eval.api.instance import Instance
@@ -249,6 +250,121 @@ class GGUFLMTest(unittest.TestCase):
             lm = GGUFLM(base, parallel=1)
             self.assertEqual(lm.completions_url, expected)
             self.assertEqual(lm.server_url, "http://localhost:8080")
+
+    def test_detect_total_slots_valid_boundaries(self):
+        for slots in (1, 4):
+            with (
+                self.subTest(slots=slots),
+                patch("lm_eval.models.gguf.requests.get") as get,
+            ):
+                get.return_value = FakeResponse({"total_slots": slots})
+                lm = GGUFLM(base_url)
+                detected = lm._detect_total_slots()
+                self.assertIs(type(detected), int)
+                self.assertEqual(detected, slots)
+                parallel = lm._resolve_parallel()
+                self.assertIs(type(parallel), int)
+                self.assertEqual(parallel, slots)
+
+    def test_invalid_slot_metadata(self):
+        invalid_counts = (None, True, False, 0, -1, 2.5, 4.0, "4", [], {})
+        replies = [None, [], "unavailable", 4, True, {}]
+        replies.extend({"total_slots": count} for count in invalid_counts)
+        for props in replies:
+            with (
+                self.subTest(props=props),
+                patch("lm_eval.models.gguf.requests.get") as get,
+            ):
+                get.return_value = FakeResponse(props)
+                lm = GGUFLM(base_url)
+                self.assertIsNone(lm._detect_total_slots())
+                parallel = lm._resolve_parallel()
+                self.assertIs(type(parallel), int)
+                self.assertEqual(parallel, 1)
+
+    def test_invalid_json_falls_back_to_serial(self):
+        with patch("lm_eval.models.gguf.requests.get") as get:
+            get.return_value.json.side_effect = ValueError("invalid JSON")
+            self.assertEqual(GGUFLM(base_url)._resolve_parallel(), 1)
+
+    def test_detected_slots_configure_scoring_pool(self):
+        fake_post, calls = make_fake_server(
+            token_logprobs={ord("a"): -0.5, ord("b"): -2.0}
+        )
+        with (
+            patch(
+                "lm_eval.models.gguf.requests.get",
+                return_value=FakeResponse({"total_slots": 4}),
+            ),
+            patch("lm_eval.models.gguf.requests.post", side_effect=fake_post),
+            patch(
+                "lm_eval.models.gguf.ThreadPoolExecutor",
+                autospec=True,
+                side_effect=ThreadPoolExecutor,
+            ) as pool,
+        ):
+            scores = GGUFLM(base_url).loglikelihood(
+                llm_instances([("x", "a"), ("y", "b")]), disable_tqdm=True
+            )
+        pool.assert_called_once_with(max_workers=4)
+        self.assertCountEqual([c["id_slot"] for c in calls["completions"]], [0, 1])
+        self.assertEqual(scores, [(-0.5, True), (-2.0, True)])
+
+    def _mock_unavailable_props(self, model=None):
+        def fake_get(url, params=None, **kwargs):
+            self.assertEqual(url, f"{base_url}/props")
+            self.assertEqual((params or {}).get("model"), model)
+            return FakeResponse(None)
+
+        return patch("lm_eval.models.gguf.requests.get", side_effect=fake_get)
+
+    def test_serial_fallback_is_cached_across_requests(self):
+        lm = GGUFLM(base_url)
+        fake_post, calls = make_fake_server()
+        with (
+            self._mock_unavailable_props() as get,
+            patch("lm_eval.models.gguf.requests.post", side_effect=fake_post),
+            patch("lm_eval.models.gguf.ThreadPoolExecutor") as pool,
+        ):
+            scores = lm.loglikelihood(
+                llm_instances([("x", "a"), ("y", "b")]), disable_tqdm=True
+            )
+            generated = lm.generate_until(
+                llm_instances([("x", {"until": "stop"})], "generate_until"),
+                disable_tqdm=True,
+            )
+        self.assertEqual(scores, [(-1.0, True), (-1.0, True)])
+        self.assertEqual([c.get("id_slot") for c in calls["completions"]], [0, 0, None])
+        self.assertEqual(generated, ["generated text until stop"])
+        get.assert_called_once()
+        pool.assert_not_called()
+
+    def test_generation_probes_model_and_falls_back_to_serial(self):
+        lm = GGUFLM(base_url, model="alias")
+        fake_post, _ = make_fake_server()
+        requests = llm_instances(
+            [("x", {"until": "a"}), ("y", {"until": "b"})], "generate_until"
+        )
+        with (
+            self._mock_unavailable_props(model="alias") as get,
+            patch("lm_eval.models.gguf.requests.post", side_effect=fake_post),
+            patch("lm_eval.models.gguf.ThreadPoolExecutor") as pool,
+            self.assertLogs("lm_eval.models.gguf", level="DEBUG") as logs,
+        ):
+            generated = lm.generate_until(requests, disable_tqdm=True)
+        self.assertEqual(
+            generated, ["generated text until a", "generated text until b"]
+        )
+        levels = {record.levelname for record in logs.records}
+        self.assertIn("DEBUG", levels)
+        self.assertNotIn("INFO", levels)
+        get.assert_called_once()
+        pool.assert_not_called()
+
+    def test_explicit_parallel_skips_props(self):
+        with patch("lm_eval.models.gguf.requests.get") as get:
+            self.assertEqual(GGUFLM(base_url, parallel=3)._resolve_parallel(), 3)
+            get.assert_not_called()
 
 
 if __name__ == "__main__":
