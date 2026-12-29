@@ -1,6 +1,7 @@
 import logging
 import threading
 import time
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -110,8 +111,12 @@ class GGUFLM(LM):
                 f"{self.server_url}/props", params=params, timeout=10
             )
             response.raise_for_status()
-            total_slots = response.json().get("total_slots")
-            if isinstance(total_slots, int) and total_slots > 0:
+            props = response.json()
+            if not isinstance(props, Mapping):
+                return None
+            total_slots = props.get("total_slots")
+            # An exact type check excludes JSON booleans, since bool subclasses int.
+            if type(total_slots) is int and total_slots > 0:
                 return total_slots
         except (RequestException, ValueError) as e:
             logger.debug("Could not query /props for slot count: %s", e)
@@ -129,6 +134,10 @@ class GGUFLM(LM):
                         "Auto-detected %s llama.cpp server slots; issuing up to %s concurrent requests. Override with `parallel=<N>`.",
                         total_slots,
                         total_slots,
+                    )
+                else:
+                    logger.debug(
+                        "No valid slot count from /props. Using serial requests for this instance."
                     )
         return self._resolved_parallel
 
