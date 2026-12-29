@@ -43,7 +43,7 @@ if __name__ == "__main__":
                     {
                         "metric": "exact_match",
                         "aggregation": "mean",
-                        "weight_by_size": True,
+                        "weight_by_size": False,
                     }
                 ],
             },
