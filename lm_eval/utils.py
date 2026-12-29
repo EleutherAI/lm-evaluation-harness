@@ -920,8 +920,8 @@ def set_torch_seed(seed: int):
 
 
 def random_name_id() -> str:
-    """Generate a random 8-character alphanumeric ID."""
-    import random
+    """Generate an 8-character ID without advancing the evaluation RNG."""
     import string
+    from random import SystemRandom
 
-    return "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+    return "".join(SystemRandom().choices(string.ascii_lowercase + string.digits, k=8))
