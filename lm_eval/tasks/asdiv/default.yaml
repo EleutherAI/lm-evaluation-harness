@@ -3,7 +3,8 @@ dataset_path: EleutherAI/asdiv
 output_type: loglikelihood
 validation_split: validation
 doc_to_text: "{{body}}\nQuestion:{{question}}\nAnswer:"
-doc_to_target: "{{answer.split(' (')[0]}}"
+doc_to_target: "{{' ' + answer.split(' (')[0]}}"
+target_delimiter: ""
 should_decontaminate: true
 doc_to_decontamination_query: "{{body}} {{question}}"
 metric_list:
@@ -11,4 +12,4 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 1.0
+  version: 2.0
