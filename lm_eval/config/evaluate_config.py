@@ -31,6 +31,54 @@ DICT_KEYS = [
 DEFAULT_SEED = [0, 1234, 1234, 1234]
 
 
+class DuplicateConfigKeyError(ValueError):
+    """A run config declares the same option twice in one mapping."""
+
+
+class _ConfigLoader(yaml.SafeLoader):
+    """Record duplicate declarations before PyYAML expands merge keys."""
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self._keys: dict[yaml.MappingNode, dict[tuple[str, bool], yaml.error.Mark]] = {}
+        self.duplicate: str | None = None
+
+    def compose_node(self, parent, index):
+        # PyYAML passes index=None for keys and the key node for values.
+        if (
+            self.duplicate
+            or not isinstance(parent, yaml.MappingNode)
+            or index is not None
+        ):
+            return super().compose_node(parent, index)
+
+        # An alias resolves to its anchor node, so save the actual key position.
+        mark = self.peek_event().start_mark
+        key = super().compose_node(parent, index)
+        # SafeLoader treats plain '=' as a string and plain '<<' as a merge
+        # directive. A quoted '<<' is a distinct, ordinary string key.
+        merge = key.tag == "tag:yaml.org,2002:merge"
+        if key.tag in (self.DEFAULT_SCALAR_TAG, "tag:yaml.org,2002:value"):
+            # SafeLoader also accepts strings written as !!str {=: seed}.
+            try:
+                name = self.construct_scalar(key)
+            except yaml.constructor.ConstructorError:
+                return key  # Leave malformed keys to normal construction.
+        elif merge and isinstance(key, yaml.ScalarNode):
+            name = key.value
+        else:
+            return key
+
+        seen = self._keys.setdefault(parent, {})
+        first = seen.setdefault((name, merge), mark)
+        if first is not mark:
+            self.duplicate = (
+                f"duplicate key {name!r} at line {mark.line + 1}, column {mark.column + 1} "
+                f"(first defined at line {first.line + 1}, column {first.column + 1})"
+            )
+        return key
+
+
 @dataclass(slots=True)
 class EvaluatorConfig:
     """Configuration for language model evaluation runs.
@@ -261,7 +309,11 @@ class EvaluatorConfig:
             raise FileNotFoundError(f"Config file not found: {_config_path.resolve()}")
 
         try:
-            yaml_data = yaml.safe_load(_config_path.read_text())
+            loader = _ConfigLoader(_config_path.read_text())
+            try:
+                yaml_data = loader.get_single_data()
+            finally:
+                loader.dispose()
         except yaml.YAMLError as e:
             raise ValueError(f"Invalid YAML in {_config_path}: {e}") from e
         except (OSError, UnicodeDecodeError) as e:
@@ -270,6 +322,12 @@ class EvaluatorConfig:
         if not isinstance(yaml_data, dict):
             raise TypeError(
                 f"YAML root must be a mapping in {_config_path.resolve()}, got {type(yaml_data).__name__}"
+            )
+
+        # Keep syntax, constructor and root-type errors ahead of duplicates.
+        if loader.duplicate:
+            raise DuplicateConfigKeyError(
+                f"Invalid YAML in {_config_path}: {loader.duplicate}"
             )
 
         return yaml_data

@@ -100,7 +100,14 @@ For loading config files in Python, see the [Python API Guide](python-api.md#usi
 
 ## Validation
 
-Validate your configuration before running:
+Define each option only once per YAML mapping, including nested settings such as `gen_kwargs`.
+The error reports both locations of a repeated key, even if a CLI flag would override it.
+To change the seed for one run, keep a single `seed` in the file and pass `--seed 42` on the command line.
+
+When combining YAML anchors, use one merge key with a list, such as `<<: [*preferred, *defaults]`.
+If the mappings share an anchor, precedence can vary by PyYAML version. To ensure a particular value, set it explicitly in the receiving mapping.
+
+These commands check that the requested tasks exist.
 
 ```bash
 # Check that tasks exist
