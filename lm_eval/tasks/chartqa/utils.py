@@ -35,6 +35,17 @@ def _matches_label(answer: str, target: str) -> bool:
     return target.strip().lower() in (answer, answer.removesuffix("."))
 
 
+def _strip_label_formatting(text: str) -> str:
+    # Keep punctuation inside labels such as "A_B" and "Bridgestone (Japan)".
+    text = text.strip()
+    if text.startswith(("*", "_")) and text.endswith(text[0]):
+        text = text.strip(text[0]).strip()
+    text = text.rstrip("*").strip()  # Chart footnotes, e.g. "Rabbit**".
+    if "," in text and re.fullmatch(r"\[[^\[\]]+\]", text):
+        text = text[1:-1].strip()
+    return text
+
+
 class RelaxedCorrectness:
     """Relaxed correctness metrics.
 
@@ -188,6 +199,15 @@ class ExplicitPromptRelaxedCorrectness(RelaxedCorrectness):
         )
         # Brackets and punctuation can be part of the chart label itself.
         if answer and any(_matches_label(answer, target) for target in targets):
+            return 1.0
+        # A sentence period can follow the closing Markdown, e.g. "**U.S.**.".
+        plain = _strip_label_formatting(
+            answer[:-1] if answer.endswith(("*.", "_.", "].")) else answer
+        )
+        if plain and any(
+            label and _matches_label(plain, label)
+            for label in map(_strip_label_formatting, targets)
+        ):
             return 1.0
         answer = re.sub(r"[*_\[\]\(\)]", "", answer)
         if not answer:

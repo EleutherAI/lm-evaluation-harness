@@ -49,4 +49,4 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
-* Version 0.1 counts literal final answers that match chart labels containing punctuation or brackets before removing formatting.
+* Version 0.1 checks literal final answers before removing formatting. The relaxed metrics also accept outer Markdown emphasis, omitted list brackets and trailing footnote stars.

@@ -40,3 +40,42 @@ def test_chartqa_anywhere_fallback_only_without_final_answer():
     assert anywhere_accuracy(["Yes"], ["It was yes.\nFinal Answer: No"]) == {
         "anywhere_accuracy": 0.0
     }
+
+
+@pytest.mark.parametrize(
+    ("label", "answer"),
+    [
+        ("U.S.", "**U.S.**"),
+        ("U.S.", "**U.S.**."),
+        ("Bridgestone (Japan)", "__Bridgestone (Japan)__."),
+        (
+            "[Germany, Bolivia, Dominican Republic]",
+            "Germany, Bolivia, Dominican Republic",
+        ),
+        ("Facebook Messenger*", "Facebook Messenger"),
+        ("Rabbit**", "Rabbit"),
+        ("[France, Italy]*", "France, Italy"),
+    ],
+)
+def test_chartqa_relaxed_label_formatting(label, answer):
+    prediction = f"Final Answer: {answer}"
+    assert exact_match([label], [prediction]) == {"exact_match": 0.0}
+    assert relaxed_accuracy([label], [prediction]) == {"relaxed_accuracy": 1.0}
+    assert anywhere_accuracy([label], [prediction]) == {"anywhere_accuracy": 1.0}
+
+
+@pytest.mark.parametrize(
+    ("label", "answer"),
+    [
+        ("A_B", "AB"),
+        ("A*B", "AB"),
+        ("f(x)", "fx"),
+        ("***", "."),
+        ("[100,101]", "100,102"),
+        ("[A], [B]", "A, B"),
+    ],
+)
+def test_chartqa_formatting_does_not_change_label_meaning(label, answer):
+    prediction = f"Final Answer: {answer}"
+    assert relaxed_accuracy([label], [prediction]) == {"relaxed_accuracy": 0.0}
+    assert anywhere_accuracy([label], [prediction]) == {"anywhere_accuracy": 0.0}
