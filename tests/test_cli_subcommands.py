@@ -1045,6 +1045,64 @@ class TestMergeDictAction:
 class TestEvaluatorConfigPrecedence:
     """Test EvaluatorConfig merging precedence: CLI args > YAML config > built-in defaults."""
 
+    @pytest.mark.parametrize(
+        ("source", "key"),
+        [
+            ("seed: 17\n'seed': 99", "seed"),
+            ("&name seed: 17\n*name: 99", "seed"),
+            ("seed: 17\n!!str {=: seed}: 99", "seed"),
+            ("gen_kwargs: {top_p: 0.9}\ngen_kwargs: {temperature: 0}", "gen_kwargs"),
+            ("<<: {seed: 17}\n<<: {batch_size: 1}", "<<"),
+        ],
+    )
+    def test_duplicate_yaml_key_rejected_before_cli_override(
+        self, tmp_path, source, key
+    ):
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        path = tmp_path / "config.yaml"
+        path.write_text(source)
+        with pytest.raises(ValueError) as error:
+            EvaluatorConfig.from_cli(argparse.Namespace(config=str(path), seed=0))
+        assert str(error.value) == (
+            f"Invalid YAML in {path}: duplicate key {key!r} at line 2, column 1 "
+            "(first defined at line 1, column 1)"
+        )
+
+    def test_duplicate_nested_yaml_key(self, tmp_path):
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        path = tmp_path / "config.yaml"
+        path.write_text("gen_kwargs: {temperature: 0, temperature: 1}\n")
+        with pytest.raises(ValueError, match="duplicate key 'temperature'") as error:
+            EvaluatorConfig.from_config(path)
+        with patch.dict("os.environ"), pytest.raises(SystemExit) as cli_exit:
+            Run._execute(argparse.Namespace(config=str(path)))
+        assert cli_exit.value.code == str(error.value)
+
+    def test_duplicate_does_not_hide_yaml_syntax_error(self, tmp_path):
+        from yaml.parser import ParserError
+
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        path = tmp_path / "config.yaml"
+        path.write_text("seed: 1\nseed: [")
+        with pytest.raises(ValueError, match="Invalid YAML") as error:
+            EvaluatorConfig.from_config(path)
+        assert isinstance(error.value.__cause__, ParserError)
+
+    def test_yaml_merge_allows_explicit_override(self, tmp_path):
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "model_args: &defaults {temperature: 0, top_p: 0.9}\n"
+            "gen_kwargs: {<<: [*defaults, {top_p: 0.2}], temperature: 1}\n"
+        )
+        config = EvaluatorConfig.from_config(path)
+        assert config.model_args == {"temperature": 0, "top_p": 0.9}
+        assert config.gen_kwargs == {"temperature": 1, "top_p": 0.9}
+
     def test_cli_overrides_yaml_overrides_defaults(self, tmp_path):
         """Test full precedence chain: CLI args > YAML config > built-in defaults."""
         from argparse import Namespace
