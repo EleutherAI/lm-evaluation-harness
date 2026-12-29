@@ -141,7 +141,6 @@ def _fix_fracs(string):
 
 def _str_is_int(x: str) -> bool:
     try:
-        x = _strip_properly_formatted_commas(x)
         x = float(x)
         return abs(x - round(x)) <= 1e-7
     except Exception:  # noqa
@@ -149,7 +148,6 @@ def _str_is_int(x: str) -> bool:
 
 
 def _str_to_int(x: str) -> bool:
-    x = x.replace(",", "")
     if "_" in x:
         # Due to base
         x = x.split("_")[0]
@@ -168,14 +166,11 @@ def _inject_implicit_mixed_number(step: str):
 
 
 def _strip_properly_formatted_commas(expr: str):
-    # We want to be careful because we don't want to strip tuple commas
-    p1 = re.compile(r"(\d)(,)(\d\d\d)($|\D)")
-    while True:
-        next_expr = p1.sub("\\1\\3\\4", expr)
-        if next_expr == expr:
-            break
-        expr = next_expr
-    return next_expr
+    # Only strip thousands separators if the entire answer is a grouped number.
+    number = expr.replace("{,}", ",")
+    if re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?(?:[eE][+-]?\d+)?", number):
+        return number.replace(",", "")
+    return expr
 
 
 def _remove_right_units(expr):
@@ -427,6 +422,7 @@ def normalize_answer_string(expr: str) -> str:
     expr = _inject_implicit_mixed_fraction(expr)
     expr = expr.replace(" ", "")
 
+    expr = _strip_properly_formatted_commas(expr)
     if _str_is_int(expr):
         expr = str(_str_to_int(expr))
 
@@ -435,12 +431,7 @@ def normalize_answer_string(expr: str) -> str:
 
 def is_digit(s):
     try:
-        if "{,}" in str(s):
-            num = float(str(s).replace("{,}", ""))
-            return True, num
-
-        num = float(str(s).replace(",", ""))
-        return True, num
+        return True, float(str(s))
     except ValueError:
         return False, None
 
@@ -604,6 +595,11 @@ def math_equal(
             for pred, ref in zip(pred_rows, ref_rows, strict=True)
         )
 
+    # The LaTeX parser can silently accept just the first item of a list.
+    for expr in (prediction, reference):
+        if "," in expr and all(is_digit(part)[0] for part in expr.split(",")):
+            return False
+
     return symbolic_equal(prediction, reference, tolerance, timeout)
 
 
@@ -710,24 +706,15 @@ def time_limit(seconds: float):
 
 def format_intervals(prediction):
     patterns = {
-        "Interval(": r"^Interval\((.*)\)$",
-        "Interval.Ropen(": r"^Interval\.Ropen\((.*)\)$",
-        "Interval.Lopen(": r"^Interval\.Lopen\((.*)\)$",
-        "Interval.open(": r"^Interval\.open\((.*)\)$",
+        r"^Interval\((.*)\)$": "[]",
+        r"^Interval\.Ropen\((.*)\)$": "[)",
+        r"^Interval\.Lopen\((.*)\)$": "(]",
+        r"^Interval\.open\((.*)\)$": "()",
     }
 
-    for key, pattern in patterns.items():
+    for pattern, (left, right) in patterns.items():
         match = re.match(pattern, prediction)
         if match:
-            inner_content = match.group(1)
-
-            if key == "Interval(":  # Intarval(a, b) == [a, b]
-                return f"[{inner_content}]"
-            elif key == "Interval.Ropen(":  # Intarval.Ropen(a, b) == [a, b)
-                return f"[{inner_content})"
-            elif key == "Interval.Lopen(":  # Intarval.Lopen(a, b) == (a, b]
-                return f"({inner_content}]"
-            elif key == "Interval.open(":  # Intarval.open(a, b) == (a, b)
-                return f"({inner_content})"
+            return f"{left}{match.group(1)}{right}"
 
     return prediction
