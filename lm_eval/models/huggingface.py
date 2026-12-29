@@ -45,6 +45,7 @@ from lm_eval.models.utils_hf import (
     get_dtype,
     pad_and_concat,
     stop_sequences_criteria,
+    truncate_at_special_stop,
 )
 
 
@@ -1684,6 +1685,9 @@ class HFLM(TemplateLM):
                 # discard context + left-padding toks if using causal decoder-only LM
                 if self.backend == "causal":
                     cont_toks = cont_toks[context_enc.shape[1] :]
+                    cont_toks = truncate_at_special_stop(
+                        cont_toks, until, self.tokenizer
+                    )
 
                 # Handle integer think_end_token: find last occurrence and strip tokens after it
                 if isinstance(self.think_end_token, int):

@@ -176,7 +176,7 @@ class HabanaLM(HFLM):
             dtype=self.mixed_precision_dtype,
             enabled=self.mixed_precision_dtype is not None,
         ):
-            return self.model.generate(
+            output = self.model.generate(
                 input_ids=context,
                 max_new_tokens=max_gen_toks,
                 pad_token_id=self.tokenizer.pad_token_id,
@@ -185,3 +185,10 @@ class HabanaLM(HFLM):
                 lazy_mode=self.lazy_mode,
                 **generation_kwargs,
             )
+        if self.lazy_mode:
+            # drop the bucket padding, generated tokens must directly follow the context
+            context_length = bucket_length - padding_length
+            output = torch.cat(
+                [output[:, :context_length], output[:, bucket_length:]], dim=1
+            )
+        return output

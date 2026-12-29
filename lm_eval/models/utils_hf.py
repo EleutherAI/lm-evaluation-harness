@@ -127,3 +127,27 @@ def stop_sequences_criteria(
             ],
         ]
     )
+
+
+def truncate_at_special_stop(
+    tokens: list[int],
+    stop_sequences: list[str],
+    tokenizer: transformers.PreTrainedTokenizer,
+) -> list[int]:
+    """Cut generated token ids at the first stop sequence that decoding would hide.
+
+    A batch is generated until all of its rows are done, so a row can continue after its
+    own stop sequence. Stop sequences made of special tokens (e.g. `<|im_end|>`) are
+    dropped by `skip_special_tokens=True` and cannot be found in the decoded text.
+    """
+    cut = len(tokens)
+    for sequence in stop_sequences:
+        ids = tokenizer.encode(sequence, add_special_tokens=False)
+        hidden = sequence not in tokenizer.decode(ids, skip_special_tokens=True)
+        # a sequence outside the vocabulary is encoded to unknown tokens: nothing to cut
+        if hidden and sequence in tokenizer.decode(ids):
+            for i in range(cut):
+                if tokens[i : i + len(ids)] == ids:
+                    cut = i
+                    break
+    return tokens[:cut]
