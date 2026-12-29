@@ -128,7 +128,7 @@ When subclassing `TemplateAPI`, you can override these arguments in your `__init
 
 ## Example Implementation: OpenAI API
 
-The `OpenAICompletionsAPI` and `OpenAIChatCompletion` ([here](https://github.com/EleutherAI/lm-evaluation-harness/blob/main/lm_eval/models/openai_completions.py) classes demonstrate how to implement API models using the `TemplateAPI` class. Here's a breakdown of the key components:
+The [OpenAI adapters](../lm_eval/models/openai_completions.py) show how to implement API models using `TemplateAPI`. The first two snippets are excerpts. You can run steps 3 and 4 together offline.
 
 ### 1. Subclassing and Initialization
 
@@ -161,38 +161,42 @@ def api_key(self):
 
 ### 3. Creating the Payload
 
+You can check what your adapter sends before making a request. With `lm_eval[api]` installed, build a Chat Completions payload locally. This example uses a model ID from the [PopNow chat reference](https://popnow.ai/docs/chat). Both slashes belong to the model ID.
+
 ```python
-def _create_payload(
-    self,
-    messages: Union[List[List[int]], List[dict], List[str], str],
-    generate=False,
-    gen_kwargs: Optional[dict] = None,
-    **kwargs,
-) -> dict:
-    if generate:
-        # ... (implementation for generation)
-    else:
-        # ... (implementation for log likelihood)
+from lm_eval.api.registry import get_model
+from lm_eval.models.api_models import TemplateAPI
+
+
+model_id = "mistral/large-4.0/chat"
+adapter = get_model("local-chat-completions").create_from_arg_obj({"model": model_id})
+assert isinstance(adapter, TemplateAPI)
+messages = [{"role": "user", "content": "Name a color."}]
+payload = adapter._create_payload(
+    messages,
+    generate=True,
+    gen_kwargs={"max_gen_toks": 16, "until": ["\n"]},
+)
+assert payload["model"] == model_id
+assert payload["messages"] == messages
+assert payload["max_tokens"] == 16
+assert payload["stop"] == ["\n"]
 ```
+
+`_create_payload` maps the harness options `max_gen_toks` and `until` to the API fields `max_tokens` and `stop`. When adapting a different server, compare these fields with the parameters it accepts.
 
 ### 4. Parsing API Responses
 
-```python
-@staticmethod
-def parse_logprobs(
-    outputs: Union[Dict, List[Dict]],
-    tokens: List[List[int]] = None,
-    ctxlens: List[int] = None,
-    **kwargs,
-) -> List[Tuple[float, bool]]:
-    # ... (implementation)
+Pass a sample response to the same adapter. For a chat request, `parse_generations` reads `message.content` from each choice and returns a list of strings.
 
-@staticmethod
-def parse_generations(outputs: Union[Dict, List[Dict]], **kwargs) -> List[str]:
-    # ... (implementation)
+```python
+response = {
+    "choices": [{"index": 0, "message": {"role": "assistant", "content": "Blue"}}]
+}
+assert adapter.parse_generations(response) == ["Blue"]
 ```
 
-The requests are initiated in the `model_call` or the `amodel_call` methods.
+These checks need neither a server nor an API key. During evaluation, `model_call` or `amodel_call` handles the HTTP request. For loglikelihood tasks, use a completion adapter that can parse token probabilities with `parse_logprobs`.
 
 ## Implementing Your Own API Model
 
