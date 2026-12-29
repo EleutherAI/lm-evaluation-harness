@@ -7,8 +7,14 @@ training_split: train
 validation_split: validation
 output_type: generate_until
 doc_to_text: "multirc question: {{question}} answer: {{answer}} paragraph: {{paragraph}}"
+target_delimiter: ""
 doc_to_target: label
 doc_to_choice: "{% set group_id = idx.question|string %}{{[group_id+'_False', group_id+'_True']}}"
+fewshot_config:
+  # Only demonstrations append an answer. Keep the evaluation prompt unchanged.
+  doc_to_text: "multirc question: {{question}} answer: {{answer}} paragraph: {{paragraph.rstrip()}}"
+  target_delimiter: " "
+  doc_to_choice: ['False', 'True']
 generation_kwargs:
   until:
     - "</s>"
@@ -20,4 +26,4 @@ metric_list:
     aggregation: !function t5_utils.agg_em
     higher_is_better: true
 metadata:
-  version: 0.0
+  version: 1.0

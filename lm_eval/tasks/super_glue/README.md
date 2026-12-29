@@ -84,6 +84,7 @@ If other tasks on this dataset are already supported:
 
 ### Changelog
 
+* `super_glue-multirc-t5-prompt` v1.0 (2026-12-30): few-shot examples now show `False` or `True` without the question ID, separated from the paragraph by one space. Zero-shot prompts and exact-match grouping are unchanged.
 * `multirc` v3.0 (2026-12-09, PR #4229): fixed inverted gold labels. Before 3.0, a correct candidate answer was scored against "Is the answer correct? no" and an incorrect one against "Is the answer correct? yes", so a model was rewarded for the wrong judgement.
   * Cause: the dataset label is `1` when the candidate answer is correct and it indexes `doc_to_choice`, but the choices were listed `yes` then `no`. They are now listed `no` then `yes`.
   * Effect: every `multirc` score from lm_eval v0.4.0 up to (not including) task version 3.0 is inverted. The corrected score is `1 - acc`. Do not mix pre-3.0 and 3.0 numbers in a comparison.
