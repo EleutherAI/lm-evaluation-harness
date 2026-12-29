@@ -957,18 +957,17 @@ class MegatronLMEval(LM):
 
         for chunk in chunks:
             inps = []
-            ctxlens = []
-            contlens = []
 
             for _, context_enc, continuation_enc in chunk:
-                # Truncate to max length
-                inp = (context_enc + continuation_enc)[-(self.max_length) :]
-                ctxlen = len(context_enc) - max(
-                    0, len(context_enc) + len(continuation_enc) - self.max_length
-                )
-                ctxlens.append(ctxlen)
-                contlens.append(len(continuation_enc))
-                inps.append(inp)
+                if len(continuation_enc) > self.max_length:
+                    raise ValueError(
+                        f"Continuation length ({len(continuation_enc)}) exceeds "
+                        f"max_length ({self.max_length})"
+                    )
+                # The last target needs no input position. Shift before truncating
+                # so even a full-window continuation keeps its first predictor.
+                context_enc = context_enc or [self.prefix_token_id]
+                inps.append((context_enc + continuation_enc[:-1])[-self.max_length :])
 
             # Pad sequences
             max_len = max(len(inp) for inp in inps)
@@ -992,32 +991,22 @@ class MegatronLMEval(LM):
             # Compute log probabilities
             log_probs = torch.nn.functional.log_softmax(logits.float(), dim=-1)
 
-            for i, (ctxlen, contlen) in enumerate(zip(ctxlens, contlens, strict=True)):
-                # Get padding length
-                pad_len = max_len - len(inps[i])
-
-                # Compute log probability of continuation
+            for i, (cache_key, _, continuation_enc) in enumerate(chunk):
+                # Left padding aligns the last target with the last logit in each row.
+                start_idx = max_len - len(continuation_enc)
                 cont_log_probs = []
                 greedy_tokens = []
 
-                start_idx = pad_len + ctxlen - 1
-                end_idx = pad_len + ctxlen + contlen - 1
-
-                for j in range(start_idx, end_idx):
-                    next_token = input_ids[i, j + 1].item()
+                for j, next_token in enumerate(continuation_enc, start=start_idx):
                     cont_log_probs.append(log_probs[i, j, next_token].item())
                     greedy_tokens.append(torch.argmax(log_probs[i, j]).item())
 
                 logprob = sum(cont_log_probs)
-
-                # Check if greedy
-                actual_tokens = input_ids[i, start_idx + 1 : end_idx + 1].cpu().tolist()
-                is_greedy = greedy_tokens == actual_tokens
+                is_greedy = greedy_tokens == continuation_enc
 
                 answer = (logprob, is_greedy)
                 res.append(answer)
 
-                cache_key = chunk[i][0]
                 if cache_key is not None:
                     self.cache_hook.add_partial("loglikelihood", cache_key, answer)
 
