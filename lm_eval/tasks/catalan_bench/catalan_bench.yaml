@@ -28,4 +28,4 @@ task:
     - terretaqa
     - cieacova
 metadata:
-  version: 2.5
+  version: 2.6
