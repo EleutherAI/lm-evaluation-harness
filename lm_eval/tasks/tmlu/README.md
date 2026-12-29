@@ -1,5 +1,11 @@
 # TMLU
 
+> **Currently unavailable:** the upstream dataset `miulab/tmlu` returns HTTP 401
+> on the Hugging Face Hub (private or deleted, not gated), and no public mirror
+> exists, so all `tmlu_*` tasks fail to load. This is tracked in
+> [#3985](https://github.com/EleutherAI/lm-evaluation-harness/issues/3985);
+> the tasks will work again if the dataset is restored or a mirror is adopted.
+
 ### Paper
 
 Title: `Measuring Taiwanese Mandarin Language Understanding`
