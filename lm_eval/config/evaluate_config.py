@@ -422,11 +422,10 @@ class EvaluatorConfig:
 
         # Normalize tasks to a list
         # We still allow tasks in the form task1,task2
-        task_list = (
-            self.tasks.split(",")
-            if isinstance(self.tasks, str)
-            else [t for task in self.tasks for t in task.split(",")]
-        )
+        tasks = [self.tasks] if isinstance(self.tasks, str) else self.tasks
+        task_list = [t.strip() for task in tasks for t in task.split(",") if t.strip()]
+        if not task_list:
+            raise ValueError("Need to specify task to evaluate.")
 
         # Handle directory input — but only if the name is not already a registered task.
         # A local directory whose name matches a registered task (e.g. an output folder
