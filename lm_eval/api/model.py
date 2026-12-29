@@ -300,6 +300,7 @@ class CachingLM:
         def _fn(requests: list["Instance"]) -> list["Instance"]:
             res = []
             remaining_reqs = []
+            pending = []
             warned = False
             # figure out which ones are cached and which ones are new
             eval_logger.info(
@@ -315,33 +316,26 @@ class CachingLM:
                             f"Arguments to lm.generate_until() '{req.args[1]}' include non-deterministic sampling. Caching will not be performed for such requests."
                         )
                         warned = True
-                    res.append(None)
-                    remaining_reqs.append(req)
                 elif hsh in self.dbdict:
                     ob = self.dbdict[hsh]
 
                     assert ob is not None
 
                     res.append(ob)
-                else:
-                    res.append(None)
-                    remaining_reqs.append(req)
+                    continue
+
+                # Backends can consume arguments in place during inference.
+                pending.append((len(res), hsh))
+                remaining_reqs.append(req)
+                res.append(None)
             eval_logger.info(
                 f"Cached requests: {len(requests) - len(remaining_reqs)}, Requests remaining: {len(remaining_reqs)}"
             )
             # actually run the LM on the requests that do not have cached results
             rem_res = getattr(self.lm, attr)(remaining_reqs) if remaining_reqs else []
 
-            # stick the new ones back into the list and also cache any of the new ones
-            resptr = 0
-            for req, r in zip(remaining_reqs, rem_res, strict=True):
-                while res[resptr] is not None:
-                    resptr += 1
-
-                res[resptr] = r
-
-                # caching
-                hsh = hash_args(attr, req.args)
+            for (index, hsh), r in zip(pending, rem_res, strict=True):
+                res[index] = r
                 self.dbdict[hsh] = r
             self.dbdict.commit()
 
