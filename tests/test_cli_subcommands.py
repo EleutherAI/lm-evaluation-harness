@@ -455,6 +455,31 @@ class TestEvaluatorConfigTaskLoading:
         mock_tm_instance.match_tasks.assert_any_call(["arc_easy"])
         mock_tm_instance.match_tasks.assert_any_call(["winogrande"])
 
+    @pytest.mark.parametrize(
+        "tasks", ["hellaswag, arc_easy,", ["hellaswag", " arc_easy", ""]]
+    )
+    @patch("lm_eval.tasks.TaskManager")
+    def test_process_tasks_strips_whitespace_and_empty_names(
+        self, mock_task_manager, tasks
+    ):
+        """Test process_tasks ignores spaces and empty names (from YAML)."""
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        mock_task_manager.return_value.match_tasks.side_effect = lambda x: x
+
+        cfg = EvaluatorConfig(tasks=tasks)
+        cfg.process_tasks()
+
+        assert cfg.tasks == ["hellaswag", "arc_easy"]
+
+    @pytest.mark.parametrize("tasks", ["", ",", []])
+    def test_process_tasks_without_names(self, tasks):
+        """Test process_tasks raises when no task name is left."""
+        from lm_eval.config.evaluate_config import EvaluatorConfig
+
+        with pytest.raises(ValueError, match="Need to specify task"):
+            EvaluatorConfig(tasks=tasks).process_tasks()
+
     @patch("lm_eval.tasks.TaskManager")
     def test_process_tasks_string_comma_separated(self, mock_task_manager):
         """Test process_tasks splits comma-separated string (from YAML)."""
