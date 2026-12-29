@@ -31,10 +31,6 @@ JUDGE_PROMPT = (
     "Standard diagnosis: {reference}\n"
 )
 
-# The reference judges with GPT-3.5 Turbo by default. Set RAREBENCH_JUDGE_MODEL to
-# change it, and OPENAI_BASE_URL to use any OpenAI-compatible server.
-JUDGE_MODEL = "gpt-3.5-turbo-1106"
-
 MAX_RANK = 10
 MAX_ANSWER_WORDS = 20
 MAX_ANSWER_CHARS = 500
@@ -107,6 +103,11 @@ _ROMAN = {
     "xiii": "13",
     "xiv": "14",
     "xv": "15",
+    "xvi": "16",
+    "xvii": "17",
+    "xviii": "18",
+    "xix": "19",
+    "xx": "20",
 }
 _ROMAN_PATTERN = "|".join(sorted(_ROMAN, key=len, reverse=True))
 
@@ -128,13 +129,14 @@ def _normalize(text):
         ),
         text,
     )
-    # "Carbamoyl phosphate synthetase I deficiency", but not "X-linked".
+    # "Carbamoyl phosphate synthetase I deficiency", but not "X-linked" or "group I".
     text = re.sub(
-        rf"\b({_ROMAN_PATTERN})\b(?! linked| chromosom)",
+        rf"(?<!\bgroup )\b({_ROMAN_PATTERN})\b(?! linked| chromosom)",
         lambda match: _ROMAN[match[1]],
         text,
     )
     text = re.sub(r"\btype (?=\d)", "", text)
+    text = re.sub(r"\b(disorder|disease|syndrome)s\b", r"\1", text)
     # British spelling.
     return text.replace("ae", "e").replace("oe", "e")
 
@@ -144,8 +146,9 @@ _QUALIFIER = re.compile(
     r"^(?:\d+[a-z]*|susceptibility to|somatic|mosaic|digenic)$", re.IGNORECASE
 )
 # Fragments left by splitting a name on "/" that are not a disease on their own.
-# "PCD" for primary carnitine deficiency nearly always means primary ciliary dyskinesia.
-_GENERIC = {"familial", "cardiomyopathy", "beta", "nail type", "pcd"}
+# "PCD" for primary carnitine deficiency nearly always means primary ciliary dyskinesia,
+# and "IVA" for isovaleric acidemia is also a subtype number.
+_GENERIC = {"familial", "cardiomyopathy", "beta", "nail type", "pcd", "iva"}
 # The number of a genetic subtype, e.g. "Parkinson disease 7".
 _SUBTYPE = re.compile(r"\s\d+[a-z]*$")
 # Words that turn the name after them into another diagnosis, e.g. "eosinophilic
@@ -174,6 +177,13 @@ def _aliases(disease_names):
                     aliases.add(_normalize(" ".join([*order, pieces[0]])))
             else:
                 aliases.add(_normalize(", ".join(pieces)))
+    # "MCADD" is also written "MCAD deficiency".
+    if any(alias.endswith(" deficiency") for alias in aliases):
+        aliases |= {
+            f"{alias[:-1]} deficiency"
+            for alias in aliases
+            if re.fullmatch(r"[a-z]{2,5}d", alias) and alias not in _GENERIC
+        }
     # A single word is not enough: "Thrombocytopenia 3" would accept a mere symptom.
     without_subtype = {_SUBTYPE.sub("", alias) for alias in aliases}
     # Two endings used for the same disease. Only on the full name: "glutaric aciduria"
@@ -185,6 +195,8 @@ def _aliases(disease_names):
     return {alias for alias in aliases if len(alias) >= 3 and alias not in _GENERIC}
 
 
+# "Here are the top 10 diagnoses:"
+_INTRODUCTION = r"(?:diagnos|condition|cause|likely|possib|\blist|following|\btop\b|here (?:are|is)).*:\W*$"
 _NUMBER = r"\W*(?:(?:rank|diagnosis)\s*)?\d+\s*(?:[.):]|[-–—]\s)"
 
 
@@ -203,11 +215,14 @@ def _ranked_answers(response):
         lines = re.split(r"\s(?=\d{1,2}[.)]\s)", lines[0])
     numbered = [line for line in lines if re.match(_NUMBER, line, re.IGNORECASE)]
     if numbered:
-        # Numbered points under a diagnosis are indented and are not diagnoses.
+        # Indented lines that count from 1 again are points under a diagnosis.
         limit = len(numbered[0]) - len(numbered[0].lstrip()) + 1
-        lines = [x for x in numbered if len(x) - len(x.lstrip()) <= limit]
-    elif len(lines) > 1 and lines[0].rstrip(" *").endswith(":"):
-        lines = lines[1:]  # "Here are the top 10 diagnoses:"
+        indented = [x for x in numbered if len(x) - len(x.lstrip()) > limit]
+        if any(re.match(r"\W*1\b", line) for line in indented):
+            numbered = [line for line in numbered if line not in indented]
+        lines = numbered
+    elif len(lines) > 1 and re.search(_INTRODUCTION, lines[0], re.IGNORECASE):
+        lines = lines[1:]
     answers = []
     for line in lines:
         line = re.sub(rf"^{_NUMBER}", "", line, flags=re.IGNORECASE)
@@ -216,11 +231,14 @@ def _ranked_answers(response):
         # Keep the diagnosis and drop the explanation, which can name other diseases:
         # "**Disease**: explanation" or "Disease - explanation".
         bold = re.match(r"\*\*(.+?)\*\*", line)
-        answers.append(bold.group(1) if bold else re.split(r":| [-–—] ", line)[0])
+        answers.append(bold.group(1) if bold else re.split(r":|—| [-–] ", line)[0])
     if len(answers) == 1:
-        # Not at two parts: "Tyrosinemia, type I" is one name.
+        # "Tyrosinemia, type I" and "Citrullinemia, type II, adult-onset" are one name.
         parts = re.split(r";\s*|,(?!\d)\s*", answers[0])
-        answers = parts if len(parts) > 2 else answers
+        one_name = len(parts) <= 4 and re.search(
+            r", (?:type\b|\d+[a-z]?(?:,|$))", answers[0], re.IGNORECASE
+        )
+        answers = parts if len(parts) > 2 and not one_name else answers
     # Longer text is a sentence or a list of symptoms, not a diagnosis.
     return [
         answer
@@ -238,6 +256,14 @@ def _spellings(answer):
     """
     answer = re.sub(r"[(\[](type\b[^)\]]*)[)\]]", r"\1", answer, flags=re.IGNORECASE)
     brackets = r"[(\[]([^)\]]*)[)\]]"
+    # "Glutaric acidemia (GA) type II" must keep its number next to the name.
+    answer = re.sub(
+        rf"\s*{brackets}(?=,? (?:type\b|\d|(?:{_ROMAN_PATTERN})\b))",
+        "",
+        answer,
+        flags=re.IGNORECASE,
+    )
+    answer = re.sub(r"\d+(?:\.\d+)?\s*%", "", answer)
     outside = re.sub(brackets, " ", answer)
     return [_normalize(x) for x in (answer, outside, *re.findall(brackets, answer))]
 
@@ -283,8 +309,15 @@ def _judge_client():
 
 
 def _judge(prediction, reference):
+    # There is no default: OpenAI shut down the reference's gpt-3.5-turbo-1106.
+    model = os.getenv("RAREBENCH_JUDGE_MODEL")
+    if not model:
+        raise ValueError(
+            "Set RAREBENCH_JUDGE_MODEL to the model that judges the "
+            "rarebench *_llm_judged tasks."
+        )
     response = _judge_client().chat.completions.create(
-        model=os.getenv("RAREBENCH_JUDGE_MODEL", JUDGE_MODEL),
+        model=model,
         messages=[
             {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
             {
@@ -294,8 +327,7 @@ def _judge(prediction, reference):
                 ),
             },
         ],
-        temperature=0.0,
-        max_tokens=8,
+        seed=42,
     )
     return response.choices[0].message.content or ""
 
@@ -306,7 +338,9 @@ def process_results_llm_judged(doc, results):
     if not prediction.strip():
         return _recall_at_k(None)
     reply = _judge(prediction, doc_to_target(doc))
-    says_no = re.match(r"\W*no\b(?!\. ?\d)", reply, re.IGNORECASE)
+    reply = reply.split("</think>")[-1]
+    # "3 (No other match)" is a rank, "None of the 10" is not.
+    says_no = re.match(r"\D*(?:\b(?:no|not|none)\b|否)", reply, re.IGNORECASE)
     match = None if says_no else re.search(r"(?<![\d-])(?:10|[1-9])\b(?!-)", reply)
     if not says_no and not match:
         eval_logger.warning("The judge gave no rank, counted as a miss: %r", reply)

@@ -29,7 +29,7 @@ Dataset: https://huggingface.co/datasets/chenxz/RareBench (Apache-2.0, pinned to
 #### Groups
 
 * `rarebench`: all public cases, scored offline by matching disease names. This is the main variant.
-* `rarebench_llm_judged`: the same cases, scored by an LLM judge as in the reference implementation. Needs `OPENAI_API_KEY`.
+* `rarebench_llm_judged`: the same cases, scored by an LLM judge as in the reference implementation. Needs the `openai` package, `OPENAI_API_KEY` and `RAREBENCH_JUDGE_MODEL`.
 
 Group scores weight every case equally. Phenylketonuria alone is 148 of the 624 RAMEDIS cases, so read the four sources separately too.
 
@@ -50,15 +50,15 @@ Each task also has an `_llm_judged` version.
 lm_eval --model hf --model_args pretrained=Qwen/Qwen2.5-1.5B-Instruct --apply_chat_template --tasks rarebench
 ```
 
-The judge defaults to `gpt-3.5-turbo-1106`, as in the reference. Set `RAREBENCH_JUDGE_MODEL` to use another model, and `OPENAI_BASE_URL` to use any OpenAI-compatible server. The judge is called with `temperature=0` and `max_tokens=8`, so reasoning models are unlikely to work. A reply without a rank counts as a miss and is logged.
+For the judged variant, set `RAREBENCH_JUDGE_MODEL` to the judge, and `OPENAI_BASE_URL` to use any OpenAI-compatible server. There is no default, because OpenAI has shut down the reference's judge, `gpt-3.5-turbo-1106`. Scores from different judges are not directly comparable. The judge runs after all answers are generated, so try `--limit 1` first. A reply without a rank counts as a miss and is logged.
 
 For models that write their reasoning in the answer, set `think_end_token` in `--model_args` (`hf`, `vllm`), or the reasoning is scored as the list.
 
 ### Scoring
 
-`rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents, British spelling and OMIM's inverted titles are ignored, as are Roman or Arabic subtype numbers and text in brackets inside a name. A missing genetic subtype number is accepted ("Parkinson disease" for "Parkinson disease 7"), a different one is not. A disease named only in an explanation does not count. A list written on a single line is split at its numbers, semicolons or commas.
+`rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents, British spelling and OMIM's inverted titles are ignored, as are Roman or Arabic subtype numbers and text in brackets inside a name. A missing genetic subtype number is accepted ("Parkinson disease" for "Parkinson disease 7"), unless a single word would be left ("Tyrosinemia" for "Tyrosinemia type I"). A different number after the name is not accepted, but one given only in an abbreviation, "Glutaric acidemia (GA-II)", is overlooked. A disease named only in an explanation does not count. A list written on a single line is split at its numbers, semicolons or commas.
 
-The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 93.7% of answers for top-10 recall and 97.5% for top-1. It is the stricter of the two: recall@10 comes out 3 to 6 points lower, depending on the model. The matching rules were adjusted on the same answers, which cover 16 diseases, so agreement elsewhere may be lower. It misses synonyms that the dataset does not list.
+The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 93.7% of answers for top-10 recall and 97.5% for top-1. It is the stricter of the two: recall@10 comes out 3 to 6 points lower, depending on the model. The matching rules were adjusted on the same answers, which cover 16 diseases, so agreement elsewhere may be lower. It misses synonyms that the dataset does not list. Broad names in the dataset also accept related diseases: "Methylmalonic acidemia" accepts "Methylmalonic acidemia with homocystinuria".
 
 ### Results
 
@@ -66,9 +66,9 @@ Greedy decoding, zero-shot, `--apply_chat_template`:
 
 | Model                      | Task                | recall@1 | recall@3 | recall@10 |
 |----------------------------|---------------------|---------:|---------:|----------:|
-| Qwen/Qwen2.5-0.5B-Instruct | `rarebench`         |    0.024 |    0.045 |     0.053 |
+| Qwen/Qwen2.5-0.5B-Instruct | `rarebench`         |    0.023 |    0.045 |     0.053 |
 |                            | `rarebench_ramedis` |    0.032 |    0.069 |     0.077 |
-|                            | `rarebench_lirical` |    0.014 |    0.014 |     0.022 |
+|                            | `rarebench_lirical` |    0.011 |    0.014 |     0.022 |
 |                            | `rarebench_hms`     |    0.023 |    0.034 |     0.034 |
 |                            | `rarebench_mme`     |    0.000 |    0.000 |     0.000 |
 
