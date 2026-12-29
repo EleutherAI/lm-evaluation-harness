@@ -48,3 +48,5 @@ If other tasks on this dataset are already supported:
 * [ ] Have you noted which, if any, published evaluation setups are matched by this variant?
 
 ### Changelog
+
+* Version 0.1 checks literal final answers before removing formatting. The relaxed metrics also accept outer Markdown emphasis, omitted list brackets and trailing footnote stars.
