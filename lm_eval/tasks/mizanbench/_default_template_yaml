@@ -1,4 +1,4 @@
-dataset_path: MizanBench/ArabRLVR-Test
+dataset_path: MizanBench/MizanBench-v2
 dataset_name: default
 output_type: generate_until
 test_split: test
@@ -9,11 +9,11 @@ generation_kwargs:
   until: []
   do_sample: false
   temperature: 0.0
-  max_gen_toks: 1024
+  max_gen_toks: 2048
 process_results: !function utils.process_results
 metric_list:
   - metric: exact_pass
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 1.1
+  version: 2.0
