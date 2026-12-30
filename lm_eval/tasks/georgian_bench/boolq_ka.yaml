@@ -1,0 +1,16 @@
+tag: georgian_bench
+task: boolq_ka
+dataset_path: tbilisi-ai-lab/boolq-ka
+output_type: multiple_choice
+validation_split: validation
+doc_to_text: "{{passage_ka}}\nკითხვა: {{question_ka}}\nA. არა\nB. დიახ\nპასუხი:"
+doc_to_target: "{{answer|int}}"
+doc_to_choice: ["A", "B"]
+should_decontaminate: true
+doc_to_decontamination_query: passage_ka
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

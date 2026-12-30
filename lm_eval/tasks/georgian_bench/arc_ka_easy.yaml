@@ -1,0 +1,19 @@
+tag: georgian_bench
+task: arc_ka_easy
+dataset_path: tbilisi-ai-lab/ai2_arc-ka
+dataset_name: ARC-Easy
+output_type: multiple_choice
+training_split: train
+validation_split: validation
+test_split: test
+doc_to_text: "კითხვა: {{question_ka}}\n{% for c in choices_ka.text %}{{ 'ABCDE'[loop.index0] }}. {{ c }}\n{% endfor %}პასუხი:"
+doc_to_target: "{{choices_ka.label.index(answerKey)}}"
+doc_to_choice: "{{['A', 'B', 'C', 'D', 'E'][:choices_ka.text|length]}}"
+should_decontaminate: true
+doc_to_decontamination_query: question_ka
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

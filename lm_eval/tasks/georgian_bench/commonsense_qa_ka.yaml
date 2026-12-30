@@ -1,0 +1,16 @@
+tag: georgian_bench
+task: commonsense_qa_ka
+dataset_path: tbilisi-ai-lab/commonsense_qa-ka
+output_type: multiple_choice
+validation_split: validation
+doc_to_text: "კითხვა: {{question_ka.strip()}}\n{% for c in choices_ka.text %}{{ 'ABCDE'[loop.index0] }}. {{ c }}\n{% endfor %}პასუხი:"
+doc_to_target: "{{choices_ka.label.index(answerKey)}}"
+doc_to_choice: "{{['A', 'B', 'C', 'D', 'E'][:choices_ka.text|length]}}"
+should_decontaminate: true
+doc_to_decontamination_query: question_ka
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0

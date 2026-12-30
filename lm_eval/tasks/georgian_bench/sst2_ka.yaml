@@ -1,0 +1,14 @@
+tag: georgian_bench
+task: sst2_ka
+dataset_path: tbilisi-ai-lab/sst2-ka
+output_type: multiple_choice
+validation_split: validation
+doc_to_text: "{{sentence_ka}}\nკითხვა: ეს წინადადება დადებითია თუ უარყოფითი?\nA. უარყოფითი\nB. დადებითი\nპასუხი:"
+doc_to_target: label
+doc_to_choice: ["A", "B"]
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
