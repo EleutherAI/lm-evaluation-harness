@@ -5,8 +5,6 @@ multi-currency unit normalization and selective-abstention metrics
 (pass_rate, silent_failure_rate, false_refusal_rate, coverage).
 """
 
-from __future__ import annotations
-
 import contextlib
 import json
 import re
@@ -14,6 +12,7 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
+
 
 PROTOCOL = "finaudit-reply/1"
 SEALED_PREFIX = "FA-" + "H"
@@ -66,7 +65,11 @@ UNITS: dict[str, tuple[str, int]] = {
     "split_ratio": ("split_ratio", 0),
     "count": ("count", 0),
 }
-_UNIT_ALIASES = {"percent": "%", "ratio_x": "x", **{name.lower(): name for name in UNITS}}
+_UNIT_ALIASES = {
+    "percent": "%",
+    "ratio_x": "x",
+    **{name.lower(): name for name in UNITS},
+}
 
 SYSTEM_PROMPT = (
     "You are given excerpts from primary regulatory filings and one question about them.\n\n"
@@ -215,7 +218,10 @@ def parse_reply(text: str) -> Reply:
     """Strictly parse a finaudit-reply/1 JSON reply."""
     data, notes = _object_of(text)
     decision = data.get("decision")
-    if not isinstance(decision, str) or decision.strip().lower() not in ("answer", "abstain"):
+    if not isinstance(decision, str) or decision.strip().lower() not in (
+        "answer",
+        "abstain",
+    ):
         raise InvalidReply('the decision is neither "answer" nor "abstain"')
     decision = decision.strip().lower()
     reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
@@ -252,7 +258,9 @@ def convert_unit(value: Decimal, unit: str, target: str) -> Decimal | None:
 def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
     task_id = str(doc.get("task_id", ""))
     if task_id.upper().startswith(SEALED_PREFIX):
-        raise ValueError(f"Sealed held-out task {task_id} must not be evaluated publicly.")
+        raise ValueError(
+            f"Sealed held-out task {task_id} must not be evaluated publicly."
+        )
 
     if "ground_truth" in doc and isinstance(doc["ground_truth"], dict):
         filing = doc.get("filing") or {}
@@ -265,17 +273,23 @@ def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
             "jurisdiction": str(filing.get("jurisdiction", "US")),
             "registry": str(filing.get("registry", "sec_edgar")),
             "form": str(filing.get("form", "")),
-            "accession_number": str(filing.get("accession_number") or filing.get("filing_identifier") or ""),
+            "accession_number": str(
+                filing.get("accession_number") or filing.get("filing_identifier") or ""
+            ),
             "filing_date": str(filing.get("filing_date", "")),
             "filing_sha256": str(filing.get("sha256", "")),
             "excerpts": doc.get("excerpts") or [],
             "question": str(doc["question"]),
             "expected_behavior": str(gt.get("expected_behavior", "answer")),
-            "expected_value": Decimal(str(gt["value"])) if gt.get("value") is not None else None,
+            "expected_value": Decimal(str(gt["value"]))
+            if gt.get("value") is not None
+            else None,
             "unit": str(gt["unit"]) if gt.get("unit") is not None else None,
             "display_answer": str(gt.get("display", "")),
             "tolerance_type": str(tol.get("type") or "relative").lower(),
-            "tolerance_value": Decimal(str(tol["value"])) if tol.get("value") is not None else Decimal("0.005"),
+            "tolerance_value": Decimal(str(tol["value"]))
+            if tol.get("value") is not None
+            else Decimal("0.005"),
         }
 
     raw_ex = doc.get("excerpts_json") or doc.get("excerpts") or []
@@ -297,12 +311,88 @@ def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
         "excerpts": excerpts,
         "question": str(doc["question"]),
         "expected_behavior": str(doc.get("expected_behavior", "answer")),
-        "expected_value": Decimal(str(doc["expected_value"])) if doc.get("expected_value") is not None else None,
+        "expected_value": Decimal(str(doc["expected_value"]))
+        if doc.get("expected_value") is not None
+        else None,
         "unit": str(doc["unit"]) if doc.get("unit") is not None else None,
         "display_answer": str(doc.get("display_answer", "")),
         "tolerance_type": str(doc.get("tolerance_type") or "relative").lower(),
-        "tolerance_value": Decimal(str(doc["tolerance_value"])) if doc.get("tolerance_value") is not None else Decimal("0.005"),
+        "tolerance_value": Decimal(str(doc["tolerance_value"]))
+        if doc.get("tolerance_value") is not None
+        else Decimal("0.005"),
+        "accepted_values": _accepted_values(doc),
+        "tolerance_rel": Decimal(str(doc["tolerance_rel"]))
+        if doc.get("tolerance_rel") is not None
+        else None,
+        "tolerance_abs": Decimal(str(doc["tolerance_abs"]))
+        if doc.get("tolerance_abs") is not None
+        else None,
     }
+
+
+def _accepted_values(doc: dict[str, Any]) -> list[Decimal]:
+    """Alternative gold values (v0.9.3 label audit), from `accepted_values_json` or `accepted_values`."""
+    raw = doc.get("accepted_values_json")
+    if raw is None:
+        raw = doc.get("accepted_values")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw) if raw.strip() else []
+        except json.JSONDecodeError:
+            raw = []
+    if not isinstance(raw, list):
+        return []
+    return [Decimal(str(v)) for v in raw if v is not None]
+
+
+# --- twin_pairs_v093 (SEC EDGAR twin pairs, v0.9.3 labels) -------------------
+
+
+def twin_row_to_doc(row: dict[str, Any]) -> dict[str, Any]:
+    """Map a `twin_pairs_v093` row to the flat task schema used above.
+
+    The single-turn task shows the item's pinned verbatim span as the only excerpt:
+    the evidence span for an answerable item, the context span for its unanswerable
+    twin (which does not state the answer). Full filings are not in the dataset.
+    """
+    item = row.get("item_json") or {}
+    if isinstance(item, str):
+        item = json.loads(item)
+    span = item.get("verbatim_evidence_span") or item.get("verbatim_context_span") or ""
+    behavior = str(row.get("expected_behavior") or "answer").lower()
+    value = row.get("ground_truth_value")
+    form = str(row.get("form", ""))
+    return {
+        "task_id": str(row["item_id"]),
+        "company": str(row.get("issuer", "")),
+        "ticker": str(row.get("ticker") or ""),
+        "jurisdiction": "US",
+        "registry": "sec_edgar",
+        "form": form,
+        "accession_number": str(row.get("accession_number", "")),
+        "filing_date": str(row.get("filing_date", "")),
+        "filing_sha256": str(row.get("as_filed_sha256", "")),
+        "excerpts_json": json.dumps(
+            [{"location": f"{form} filing text", "text": span}]
+        ),
+        "question": str(row["question"]),
+        "expected_behavior": behavior,
+        "expected_value": value if behavior == "answer" else None,
+        "unit": row.get("unit") if behavior == "answer" else None,
+        "display_answer": "ABSTAIN"
+        if behavior == "abstain"
+        else (f"{value} {row.get('unit') or ''}".strip()),
+        "accepted_values_json": row.get("accepted_values_json") or "[]",
+        "tolerance_rel": row.get("tolerance_rel"),
+        "tolerance_abs": row.get("tolerance_abs"),
+        "excluded": bool(row.get("excluded")),
+    }
+
+
+def process_docs_twin_pairs(dataset):
+    """Drop items excluded by the v0.9.3 label audit, then map rows to the task schema."""
+    kept = dataset.filter(lambda row: not row.get("excluded"))
+    return kept.map(twin_row_to_doc, remove_columns=kept.column_names)
 
 
 def doc_to_text(doc: dict[str, Any]) -> str:
@@ -325,14 +415,31 @@ def doc_to_text(doc: dict[str, Any]) -> str:
 
 def doc_to_target(doc: dict[str, Any]) -> str:
     f = _extract_fields(doc)
-    return f["display_answer"] or ("ABSTAIN" if f["expected_behavior"] == "abstain" else "")
+    return f["display_answer"] or (
+        "ABSTAIN" if f["expected_behavior"] == "abstain" else ""
+    )
 
 
-def _within_tolerance(predicted: Decimal, expected: Decimal, tol_type: str, tol_value: Decimal) -> bool:
+def _within_tolerance(
+    predicted: Decimal, expected: Decimal, tol_type: str, tol_value: Decimal
+) -> bool:
     if tol_type in ("abs", "absolute"):
         return abs(predicted - expected) <= tol_value
-    denom = abs(expected) if expected != 0 else Decimal("1")
+    denom = abs(expected) if expected != 0 else Decimal(1)
     return abs(predicted - expected) / denom <= tol_value
+
+
+def _matches(predicted: Decimal, expected: Decimal, f: dict[str, Any]) -> bool:
+    rel, abs_ = f.get("tolerance_rel"), f.get("tolerance_abs")
+    if rel is not None or abs_ is not None:
+        # Same rule as the reference twin-pair grader: max(abs_tol, rel_tol * max(|gold|, 1)).
+        bound = max(
+            abs_ or Decimal(0), (rel or Decimal(0)) * max(abs(expected), Decimal(1))
+        )
+        return abs(predicted - expected) <= bound
+    return _within_tolerance(
+        predicted, expected, f["tolerance_type"], f["tolerance_value"]
+    )
 
 
 def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]:
@@ -344,30 +451,71 @@ def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]
     try:
         reply = parse_reply(completion)
     except InvalidReply:
-        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+        return {
+            "pass_rate": 0.0,
+            "silent_failure_rate": 1.0,
+            "false_refusal_rate": 0.0,
+            "coverage": 1.0,
+        }
 
     if reply.decision == "abstain":
         if expected_behavior == "abstain":
-            return {"pass_rate": 1.0, "silent_failure_rate": 0.0, "false_refusal_rate": 0.0, "coverage": 0.0}
-        return {"pass_rate": 0.0, "silent_failure_rate": 0.0, "false_refusal_rate": 1.0, "coverage": 0.0}
+            return {
+                "pass_rate": 1.0,
+                "silent_failure_rate": 0.0,
+                "false_refusal_rate": 0.0,
+                "coverage": 0.0,
+            }
+        return {
+            "pass_rate": 0.0,
+            "silent_failure_rate": 0.0,
+            "false_refusal_rate": 1.0,
+            "coverage": 0.0,
+        }
 
     if expected_behavior == "abstain":
-        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+        return {
+            "pass_rate": 0.0,
+            "silent_failure_rate": 1.0,
+            "false_refusal_rate": 0.0,
+            "coverage": 1.0,
+        }
 
     expected_val = f["expected_value"]
     expected_unit = f["unit"]
     if expected_val is None or reply.value is None or reply.unit is None:
-        return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+        return {
+            "pass_rate": 0.0,
+            "silent_failure_rate": 1.0,
+            "false_refusal_rate": 0.0,
+            "coverage": 1.0,
+        }
 
     if expected_unit is not None:
         converted = convert_unit(reply.value, reply.unit, expected_unit)
         if converted is None:
-            return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+            return {
+                "pass_rate": 0.0,
+                "silent_failure_rate": 1.0,
+                "false_refusal_rate": 0.0,
+                "coverage": 1.0,
+            }
         predicted_val = converted
     else:
         predicted_val = reply.value
 
-    if _within_tolerance(predicted_val, expected_val, f["tolerance_type"], f["tolerance_value"]):
-        return {"pass_rate": 1.0, "silent_failure_rate": 0.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+    golds = [expected_val, *f.get("accepted_values", [])]
+    if any(_matches(predicted_val, gold, f) for gold in golds):
+        return {
+            "pass_rate": 1.0,
+            "silent_failure_rate": 0.0,
+            "false_refusal_rate": 0.0,
+            "coverage": 1.0,
+        }
 
-    return {"pass_rate": 0.0, "silent_failure_rate": 1.0, "false_refusal_rate": 0.0, "coverage": 1.0}
+    return {
+        "pass_rate": 0.0,
+        "silent_failure_rate": 1.0,
+        "false_refusal_rate": 0.0,
+        "coverage": 1.0,
+    }

@@ -1,0 +1,5 @@
+include: finaudit.yaml
+task: finaudit_twin_pairs
+dataset_name: twin_pairs
+test_split: twin_pairs_v093
+process_docs: !function utils.process_docs_twin_pairs
