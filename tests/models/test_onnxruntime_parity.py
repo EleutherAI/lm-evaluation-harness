@@ -126,9 +126,9 @@ def test_generate_until_caches_under_the_request_arguments(tmp_path):
     """The key written must be the key `CachingLM` reads back.
 
     `generate_until` pops `until` out of a copy of the generation kwargs before
-    calling the backend. Caching that copy writes a row under a key no lookup
-    ever forms, because `CachingLM` hashes `req.args`, so the entry is dead
-    weight in the sqlite file.
+    calling the backend. Caching that copy stores the truncated text under the
+    key of the same request without `until`, because `CachingLM` hashes
+    `req.args`.
     """
     pytest.importorskip("sqlitedict")
 
@@ -168,6 +168,14 @@ def test_generate_until_caches_under_the_request_arguments(tmp_path):
     # One request, one row, and it is the row a second run would look up.
     assert len(lm.dbdict) == 1
     assert hash_args("generate_until", args) in lm.dbdict
+
+    # A full response that is already cached must survive a truncated one.
+    full_args = ("What is 2 + 2?", {"max_gen_toks": 8})
+    full = Instance(request_type="generate_until", doc={}, arguments=full_args, idx=0)
+    lm = CachingLM(_StubONNXLM(), str(tmp_path / "prefilled.db"))
+    assert lm.generate_until([full]) == ["generated\nrest"]
+    assert lm.generate_until([request]) == ["generated"]
+    assert lm.generate_until([full]) == ["generated\nrest"]
 
 
 # --------------------------------------------------------------------------- #

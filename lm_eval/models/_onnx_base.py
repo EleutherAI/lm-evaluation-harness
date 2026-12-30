@@ -302,7 +302,8 @@ class _ONNXLMBase(TemplateLM, abc.ABC):
             # Cache under the request's own arguments, as every other backend
             # does. `CachingLM` reads entries back with
             # `hash_args("generate_until", req.args)`, so a key built from the
-            # copy that `until` was popped out of can never match a lookup.
+            # copy without `until` belongs to a different request, one that
+            # should get the untruncated text.
             self.cache_hook.add_partial("generate_until", (context, request_args), text)
 
         return results
