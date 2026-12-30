@@ -12,6 +12,7 @@ from lm_eval.api.registry import register_model
 from lm_eval.models.huggingface import HFLM
 from lm_eval.models.utils import (
     Collator,
+    Grouper,
     flatten_image_list,
     handle_stop_sequences,
     replace_placeholders,
@@ -289,7 +290,7 @@ class HFMultimodalLM(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         images: list[list],  # TODO: images are pil.Image at the moment, update typehint
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
@@ -442,7 +443,7 @@ class HFMultimodalLM(HFLM):
             tuple[tuple[None, str, str], list[int], list[int], list[int]]
         ],  # TODO: update typehint to be correct
         disable_tqdm: bool = False,
-        override_bs: int = None,
+        override_bs: int | None = None,
     ) -> list[tuple[float, bool]]:
         res = []
 
@@ -625,10 +626,20 @@ class HFMultimodalLM(HFLM):
     def generate_until(
         self, requests: list[Instance], disable_tqdm: bool = False
     ) -> list[str]:
-        if requests and len(requests[0].args) < 3:
-            # Fall back to non-multimodal generation.
-            return super().generate_until(requests=requests, disable_tqdm=disable_tqdm)
+        # The evaluator can combine two-argument text requests with three-argument
+        # image requests, even when the model batch size is one.
+        grouper = Grouper(requests, lambda req: len(req.args) >= 3)
+        results = {}
+        for has_aux, group in grouper.get_grouped().items():
+            generate = (
+                self._generate_until_multimodal if has_aux else super().generate_until
+            )
+            results[has_aux] = generate(requests=group, disable_tqdm=disable_tqdm)
+        return grouper.get_original(results)
 
+    def _generate_until_multimodal(
+        self, requests: list[Instance], disable_tqdm: bool
+    ) -> list[str]:
         res = []
 
         def _collate(x):
@@ -690,7 +701,7 @@ class HFMultimodalLM(HFLM):
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004 - preserve the existing exception type
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             if "max_gen_toks" in kwargs.keys():
