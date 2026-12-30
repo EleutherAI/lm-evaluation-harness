@@ -4,7 +4,7 @@ import logging
 import os
 import signal
 import uuid
-from typing import Any, Dict
+from typing import Any
 
 
 # check if jsonschema is installed
@@ -93,7 +93,7 @@ def uuid_check(value):
 
 
 def schema_conform_with_format_checker(
-    instance: Dict[str, Any], schema: Dict[str, Any]
+    instance: dict[str, Any], schema: dict[str, Any]
 ) -> bool:
     """
     Validate a JSON instance against a schema with enhanced format checking.
@@ -109,7 +109,7 @@ def schema_conform_with_format_checker(
     try:
         validator.validate(instance)
     except ValidationError as e:
-        raise ValidationError(e.message)
+        raise ValidationError(e.message) from e
     return True
 
 
@@ -146,7 +146,7 @@ def schema_compliance(references: list[str], predictions: list[str]) -> bool:
         # hanging the evaluation forever.
         eval_logger.error(f"Error: {e}; treating as non-compliant")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         eval_logger.error(f"Error: {e}")
         return False
 
