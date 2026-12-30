@@ -16,6 +16,7 @@ The datasets included in SpanishBench that have been made public in previous pub
 |:-------------:|:-----:|:-------------:|:-----:|
 | Belebele_es | Reading Comprehension | [The Belebele Benchmark: a Parallel Reading Comprehension Dataset in 122 Language Variants](https://arxiv.org/abs/2308.16884) | https://huggingface.co/datasets/facebook/belebele |
 | Cocoteros_es | Commonsense Reasoning | [COCOTEROS: A Spanish Corpus with Contextual Knowledge for Natural Language Generation](https://besaya.infor.uva.es/sepln24/paper04.pdf) | https://huggingface.co/datasets/gplsi/cocoteros |
+| EQ-Bench_es | Emotional Intelligence | [EQ-Bench: An Emotional Intelligence Benchmark for Large Language Models](https://arxiv.org/abs/2312.06281) | https://huggingface.co/datasets/BSC-LT/EQ-bench_es |
 | EsCoLA | Linguistic Acceptability | [EsCoLA: Spanish Corpus of Linguistic Acceptability](https://aclanthology.org/2024.lrec-main.554/) | https://huggingface.co/datasets/nbel/EsCoLA |
 | FLORES_es | Translation | [The FLORES-101  Evaluation Benchmark for Low-Resource and Multilingual Machine Translation](https://arxiv.org/abs/2106.03193) | https://huggingface.co/datasets/facebook/flores |
 | MGSM_es | Math | [Language Models are Multilingual Chain-of-Thought Reasoners](https://arxiv.org/abs/2210.03057) | https://huggingface.co/datasets/juletxara/mgsm |
@@ -80,24 +81,25 @@ The following tasks evaluate tasks on SpanishBench dataset using various scoring
   - `belebele_spa_Latn`
   - `cocoteros_es`
   - `copa_es`
+  - `eqbench_es`
   - `escola`
   - `flores_es`
-  - `flores_es-ca`
-  - `flores_es-de`
-  - `flores_es-en`
-  - `flores_es-eu`
-  - `flores_es-fr`
-  - `flores_es-gl`
-  - `flores_es-it`
-  - `flores_es-pt`
-  - `flores_ca-es`
-  - `flores_de-es`
-  - `flores_en-es`
-  - `flores_eu-es`
-  - `flores_fr-es`
-  - `flores_gl-es`
-  - `flores_it-es`
-  - `flores_pt-es`
+  - `spanish_bench_flores_es-ca`
+  - `spanish_bench_flores_es-de`
+  - `spanish_bench_flores_es-en`
+  - `spanish_bench_flores_es-eu`
+  - `spanish_bench_flores_es-fr`
+  - `spanish_bench_flores_es-gl`
+  - `spanish_bench_flores_es-it`
+  - `spanish_bench_flores_es-pt`
+  - `spanish_bench_flores_ca-es`
+  - `spanish_bench_flores_de-es`
+  - `spanish_bench_flores_en-es`
+  - `spanish_bench_flores_eu-es`
+  - `spanish_bench_flores_fr-es`
+  - `spanish_bench_flores_gl-es`
+  - `spanish_bench_flores_it-es`
+  - `spanish_bench_flores_pt-es`
   - `mgsm_direct_es_spanish_bench` (`spanish_bench` is due to an existing open issue in the original task)
   - `openbookqa_es`
   - `paws_es_spanish_bench` (`spanish_bench` is due to an existing open issue in the original task)
