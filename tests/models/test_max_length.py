@@ -111,6 +111,19 @@ class TestResolveMaxLength:
         """A backend may not have loaded a config at all."""
         assert resolve_max_length(None, _tokenizer(4096), default=DEFAULT) == 4096
 
+    @pytest.mark.parametrize(
+        ("decoder_limit", "expected"), [(None, 2048), (1024, 1024), (4096, 2048)]
+    )
+    def test_encoder_decoder_fallback(self, decoder_limit, expected):
+        """Only a shared limit can cap the fallback, and it cannot raise it."""
+        config = _config(
+            model_type="encoder-decoder",
+            encoder=_config(max_position_embeddings=1024),
+            decoder=_config(max_position_embeddings=decoder_limit),
+        )
+        assert resolve_max_length(config, default=2048) == expected
+        assert resolve_max_length(config, default=512) == 512
+
 
 class TestHFLMMaxLength:
     """Pin ``HFLM.max_length`` to the shared resolver.
@@ -142,6 +155,23 @@ class TestHFLMMaxLength:
     def test_top_level_config(self):
         """Text-only configs keep resolving from the top level."""
         assert self._max_length(_config(max_position_embeddings=4096), 2048) == 4096
+
+    @pytest.mark.parametrize("tokenizer_limit", [TOKENIZER_INFINITY, 1024])
+    def test_shared_bert_encoder_decoder_limit(self, tokenizer_limit):
+        """BERT2BERT stores its position limits on the two component configs."""
+        config = transformers.EncoderDecoderConfig.from_encoder_decoder_configs(
+            transformers.BertConfig(max_position_embeddings=512),
+            transformers.BertConfig(max_position_embeddings=512),
+        )
+        assert self._max_length(config, tokenizer_limit) == 512
+
+    def test_encoder_decoder_keeps_smaller_tokenizer_limit(self):
+        """RoBERTa reserves two position IDs, leaving 512 for input tokens."""
+        config = transformers.EncoderDecoderConfig.from_encoder_decoder_configs(
+            transformers.RobertaConfig(max_position_embeddings=514, pad_token_id=1),
+            transformers.RobertaConfig(max_position_embeddings=514, pad_token_id=1),
+        )
+        assert self._max_length(config, 512) == 512
 
     def test_real_gemma3_config(self):
         """Pin the fix against a real ``Gemma3Config``.
