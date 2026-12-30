@@ -331,7 +331,7 @@ def _extract_fields(doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def _accepted_values(doc: dict[str, Any]) -> list[Decimal]:
-    """Alternative gold values (v0.9.3 label audit), from `accepted_values_json` or `accepted_values`."""
+    """Alternative gold values (v0.9.4 label audit), from `accepted_values_json` or `accepted_values`."""
     raw = doc.get("accepted_values_json")
     if raw is None:
         raw = doc.get("accepted_values")
@@ -345,11 +345,11 @@ def _accepted_values(doc: dict[str, Any]) -> list[Decimal]:
     return [Decimal(str(v)) for v in raw if v is not None]
 
 
-# --- twin_pairs_v093 (SEC EDGAR twin pairs, v0.9.3 labels) -------------------
+# --- twin_pairs_v094 (SEC EDGAR twin pairs, v0.9.4 labels) -------------------
 
 
 def twin_row_to_doc(row: dict[str, Any]) -> dict[str, Any]:
-    """Map a `twin_pairs_v093` row to the flat task schema used above.
+    """Map a `twin_pairs_v094` row to the flat task schema used above.
 
     The single-turn task shows the item's pinned verbatim span as the only excerpt:
     the evidence span for an answerable item, the context span for its unanswerable
@@ -390,7 +390,7 @@ def twin_row_to_doc(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def process_docs_twin_pairs(dataset):
-    """Drop items excluded by the v0.9.3 label audit, then map rows to the task schema."""
+    """Drop items excluded by the v0.9.4 label audit, then map rows to the task schema."""
     kept = dataset.filter(lambda row: not row.get("excluded"))
     return kept.map(twin_row_to_doc, remove_columns=kept.column_names)
 

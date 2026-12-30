@@ -27,7 +27,7 @@ doc_to_text = _UTILS.doc_to_text
 process_results = _UTILS.process_results
 
 TASK_DIR = Path(__file__).resolve().parents[1] / "lm_eval" / "tasks" / "finaudit"
-EXPECTED_HF_REV = "a54c7edeb7a968d4750b60073795771455463241"
+EXPECTED_HF_REV = "e84fc0beaa71f13f64dce668f552db15c946e25d"
 
 
 def _sample_answer_doc(**overrides):
@@ -230,7 +230,7 @@ def test_multi_currency_unit_conversion_and_rejection():
     assert out["silent_failure_rate"] == 1.0
 
 
-# --- twin_pairs_v093 (v0.9.3 labels) -----------------------------------------
+# --- twin_pairs_v094 (v0.9.4 labels) -----------------------------------------
 
 
 def _twin_row(**overrides):
@@ -275,11 +275,11 @@ def _reply(value, unit="USD_millions"):
     )
 
 
-def test_twin_yaml_pins_v093_split_and_revision():
+def test_twin_yaml_pins_v094_split_and_revision():
     text = (TASK_DIR / "finaudit_twin_pairs.yaml").read_text(encoding="utf-8")
     assert "include: finaudit.yaml" in text
     assert "dataset_name: twin_pairs" in text
-    assert "test_split: twin_pairs_v093" in text
+    assert "test_split: twin_pairs_v094" in text
     assert "process_docs: !function utils.process_docs_twin_pairs" in text
 
 

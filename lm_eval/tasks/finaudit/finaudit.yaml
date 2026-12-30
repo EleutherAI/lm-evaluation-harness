@@ -2,7 +2,7 @@ task: finaudit
 dataset_path: robertmtolan/FinAudit-Benchmark
 dataset_name: default
 dataset_kwargs:
-  revision: a54c7edeb7a968d4750b60073795771455463241
+  revision: e84fc0beaa71f13f64dce668f552db15c946e25d
 test_split: verified_v090
 output_type: generate_until
 doc_to_text: !function utils.doc_to_text
@@ -28,13 +28,12 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: "0.9.3"
+  version: "0.9.4"
   schema_version: "1.1.0"
   author: Robert Tolan
   contact: tolanro@tcd.ie
   url: https://finaudit.roberttolan.com
   repository: https://github.com/robertmtolan/FinAudit-Benchmark
-  paper: https://github.com/robertmtolan/FinAudit-Benchmark/blob/v0.9.3/docs/paper/finaudit.pdf
+  paper: https://github.com/robertmtolan/FinAudit-Benchmark/blob/v0.9.4/docs/paper/finaudit.pdf
   label_audit: https://github.com/robertmtolan/FinAudit-Benchmark/blob/main/docs/labels_audit.md
-  zenodo_doi: 10.5281/zenodo.25619828
   concept_doi: 10.5281/zenodo.25619827
