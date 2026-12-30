@@ -115,7 +115,7 @@ def schema_conform_with_format_checker(
 
 def _reject_non_json_number(value: str):
     # Python's decoder accepts NaN and infinities by default, unlike RFC 8259.
-    raise ValueError(f"Invalid JSON number: {value}")
+    raise json.JSONDecodeError(f"Invalid JSON number {value}", value, 0)
 
 
 def schema_compliance(references: list[str], predictions: list[str]) -> bool:
