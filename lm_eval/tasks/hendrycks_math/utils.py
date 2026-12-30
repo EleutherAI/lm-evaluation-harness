@@ -1,5 +1,3 @@
-from typing import Dict, List
-
 import datasets
 
 
@@ -15,13 +13,57 @@ def process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
     return dataset.map(_process_doc)
 
 
-def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
+def _extract_answer(prediction: str) -> str:
+    r"""Extract the mathematical answer from a model prediction string.
+
+    Handles three common answer-delimiting conventions:
+    1. Inline math: ``$...$``  (original behaviour)
+    2. Display math: ``\[...\]``  (fixes #2552 — was silently ignored)
+    3. No delimiter: the full prediction string is used as-is
+
+    The outermost delimiters are stripped so that the inner expression is
+    passed directly to ``is_equiv`` / ``remove_boxed``.
+    """
+    text = prediction
+
+    # 1. Display math \[...\] — must be checked before inline $ so that a
+    #    response like "... Thus \[ \boxed{42} \]" is handled correctly.
+    start = text.find("\\[")
+    end = text.rfind("\\]")
+    if start != -1 and end != -1 and end > start:
+        return text[start + 2 : end].strip()
+
+    # 2. Inline math $...$
+    indices = [pos for pos, char in enumerate(text) if char == "$"]
+    if len(indices) >= 2:
+        return text[indices[0] + 1 : indices[-1]]
+
+    # 3. No delimiter — return the full string
+    return text
+
+
+def _unbox_answer(answer: str) -> str:
+    r"""Return the contents of the last ``\boxed`` expression in ``answer``.
+
+    The gold answer is unboxed in the same way. If there is no box, or it is
+    malformed, ``answer`` is returned unchanged.
+    """
+    boxed = last_boxed_only_string(answer)
+    if boxed is None:
+        return answer
+    try:
+        return remove_boxed(boxed)
+    except AssertionError:
+        return answer
+
+
+def process_results(doc: dict, results: list[str]) -> dict[str, int]:
     retval = 0
-    indices = [pos for pos, char in enumerate(results[0]) if char == "$"]
-    if len(indices) <= 1:
+    answer = _extract_answer(results[0])
+    # the box may sit outside the math delimiters, e.g. "$x=1$, so \\boxed{42}"
+    if "\\boxed" not in answer and "\\boxed" in results[0]:
         answer = results[0]
-    else:
-        answer = results[0][indices[0] + 1 : indices[-1]]
+    answer = _unbox_answer(answer)
 
     if is_equiv(answer, remove_boxed(last_boxed_only_string(doc["solution"]))):
         retval = 1
@@ -46,7 +88,7 @@ def is_equiv(str1, str2, verbose=False):
         if verbose:
             print(ss1, ss2)
         return ss1 == ss2
-    except Exception:
+    except Exception:  # noqa: BLE001
         return str1 == str2
 
 
@@ -86,12 +128,7 @@ def last_boxed_only_string(string):
                 break
         i += 1
 
-    if right_brace_idx is None:
-        retval = None
-    else:
-        retval = string[idx : right_brace_idx + 1]
-
-    return retval
+    return None if right_brace_idx is None else string[idx : right_brace_idx + 1]
 
 
 def fix_fracs(string):
@@ -134,7 +171,7 @@ def fix_a_slash_b(string):
     try:
         a = int(a)
         b = int(b)
-        assert string == "{}/{}".format(a, b)
+        assert string == f"{a}/{b}"
         new_string = "\\frac{" + str(a) + "}{" + str(b) + "}"
         return new_string
     except AssertionError:
@@ -208,9 +245,8 @@ def strip_string(string):
         string = "0" + string
 
     # to consider: get rid of e.g. "k = " or "q = " at beginning
-    if len(string.split("=")) == 2:
-        if len(string.split("=")[0]) <= 2:
-            string = string.split("=")[1]
+    if len(string.split("=")) == 2 and len(string.split("=")[0]) <= 2:
+        string = string.split("=")[1]
 
     # fix sqrt3 --> sqrt{3}
     string = fix_sqrt(string)
