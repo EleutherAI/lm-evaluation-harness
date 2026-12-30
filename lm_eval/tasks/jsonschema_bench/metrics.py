@@ -4,7 +4,7 @@ import logging
 import os
 import signal
 import uuid
-from typing import Any, Dict
+from typing import Any
 
 
 # check if jsonschema is installed
@@ -93,7 +93,7 @@ def uuid_check(value):
 
 
 def schema_conform_with_format_checker(
-    instance: Dict[str, Any], schema: Dict[str, Any]
+    instance: dict[str, Any], schema: dict[str, Any]
 ) -> bool:
     """
     Validate a JSON instance against a schema with enhanced format checking.
@@ -109,8 +109,13 @@ def schema_conform_with_format_checker(
     try:
         validator.validate(instance)
     except ValidationError as e:
-        raise ValidationError(e.message)
+        raise ValidationError(e.message) from e
     return True
+
+
+def _reject_non_json_number(value: str):
+    # Python's decoder accepts NaN and infinities by default, unlike RFC 8259.
+    raise json.JSONDecodeError(f"Invalid JSON number {value}", value, 0)
 
 
 def schema_compliance(references: list[str], predictions: list[str]) -> bool:
@@ -125,8 +130,11 @@ def schema_compliance(references: list[str], predictions: list[str]) -> bool:
 
     json_schema = json.loads(reference.strip())
     try:
-        json_obj = json.loads(prediction.strip().strip("```").strip("json"))
-    except json.JSONDecodeError:
+        json_obj = json.loads(
+            prediction.strip().strip("`").strip("json"),
+            parse_constant=_reject_non_json_number,
+        )
+    except ValueError:
         return False
 
     try:
@@ -138,7 +146,7 @@ def schema_compliance(references: list[str], predictions: list[str]) -> bool:
         # hanging the evaluation forever.
         eval_logger.error(f"Error: {e}; treating as non-compliant")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         eval_logger.error(f"Error: {e}")
         return False
 
@@ -151,7 +159,10 @@ def json_validity(references: list[str], predictions: list[str]) -> bool:
     )
     prediction = predictions[0]  # Since predictions is a list of lists
     try:
-        json.loads(prediction.strip().strip("```").strip("json").strip())
-    except json.JSONDecodeError:
+        json.loads(
+            prediction.strip().strip("`").strip("json").strip(),
+            parse_constant=_reject_non_json_number,
+        )
+    except ValueError:
         return False
     return True

@@ -18,7 +18,7 @@ metric_list:
     aggregation: mean
     higher_is_better: True
 metadata:
-  version: 0.2
+  version: 0.3
 fewshot_split: null
 num_fewshot: 2
 fewshot_config:
