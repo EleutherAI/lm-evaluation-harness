@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from lm_eval.api.group import AggMetricConfig, Group
-from lm_eval.api.metrics import mean
+from lm_eval.api.metrics import mean, median, wilson_score_interval
 from lm_eval.api.task import Task
 from lm_eval.evaluator_utils import (
     ResultAcc,
@@ -444,3 +444,245 @@ class TestGroupAggregationWarnings:
             and "missing" in r.message.lower()
         ]
         assert len(group_warnings) == 0
+
+
+# ---------------------------------------------------------------------------
+# Boundary reporting: all-0 / all-1 score vectors
+# ---------------------------------------------------------------------------
+
+
+class TestBoundaryReporting:
+    """A task scored 0 (or 1) on every document has zero sample variance, so its
+    stderr is 0.0 at any sample size. The aggregation reports a Wilson interval
+    beside it so the sample size stays visible.
+    """
+
+    def test_all_zero_task_reports_a_boundary_interval(self):
+        task = MockTask("t1", agg={"acc": mean}, n_eval_docs=25)
+        acc = {"t1": _make_acc(task, {("acc", "none"): [0.0] * 25})}
+
+        result = _process_results(acc, groups={}, bootstrap_iters=1000)
+
+        assert result.metrics["t1"]["acc_stderr,none"] == 0.0
+        assert result.metrics["t1"]["acc_boundary_ci95,none"] == pytest.approx(
+            (0.0, 0.13319), abs=1e-5
+        )
+
+    def test_boundary_interval_narrows_with_more_documents(self):
+        small = MockTask("small", agg={"acc": mean}, n_eval_docs=25)
+        large = MockTask("large", agg={"acc": mean}, n_eval_docs=5000)
+        acc = {
+            "small": _make_acc(small, {("acc", "none"): [0.0] * 25}),
+            "large": _make_acc(large, {("acc", "none"): [0.0] * 5000}),
+        }
+
+        result = _process_results(acc, groups={}, bootstrap_iters=1000)
+
+        # Identical stderr, very different evidence — which is the whole point.
+        assert result.metrics["small"]["acc_stderr,none"] == 0.0
+        assert result.metrics["large"]["acc_stderr,none"] == 0.0
+        assert (
+            result.metrics["large"]["acc_boundary_ci95,none"][1]
+            < result.metrics["small"]["acc_boundary_ci95,none"][1]
+        )
+
+    def test_mixed_task_reports_no_boundary_interval(self):
+        task = MockTask("t1", agg={"acc": mean}, n_eval_docs=4)
+        acc = {"t1": _make_acc(task, {("acc", "none"): [1.0, 0.0, 1.0, 0.0]})}
+
+        result = _process_results(acc, groups={}, bootstrap_iters=1000)
+
+        assert "acc_boundary_ci95,none" not in result.metrics["t1"]
+
+    def test_no_boundary_interval_when_stderr_is_disabled(self):
+        # bootstrap_iters=0 means the run opted out of stderr entirely; adding an
+        # interval there would report uncertainty the user asked not to compute.
+        task = MockTask("t1", agg={"acc": mean}, n_eval_docs=25)
+        acc = {"t1": _make_acc(task, {("acc", "none"): [0.0] * 25})}
+
+        result = _process_results(acc, groups={}, bootstrap_iters=0)
+
+        assert result.metrics["t1"]["acc_stderr,none"] == "N/A"
+        assert "acc_boundary_ci95,none" not in result.metrics["t1"]
+
+    def test_no_boundary_interval_for_a_non_mean_aggregation(self):
+        # The interval bounds a proportion. The median of the same 0/1 vector is a
+        # different statistic, so claiming the interval for it would be wrong.
+        task = MockTask("t1", agg={"acc": median}, n_eval_docs=25)
+        acc = {"t1": _make_acc(task, {("acc", "none"): [0.0] * 25})}
+
+        result = _process_results(acc, groups={}, bootstrap_iters=100)
+
+        assert "acc_boundary_ci95,none" not in result.metrics["t1"]
+
+    def test_one_subtask_off_the_boundary_keeps_the_interval_off_the_group(self):
+        # The group inherits an interval only when every leaf is on the same
+        # boundary (see TestGroupBoundaryInterval); a mixed leaf disqualifies it.
+        # Group aggregation also discovers filters by the exact "<metric>," prefix,
+        # so the leaf's extra key must not be picked up as a metric of its own or
+        # weighted into the group score.
+        t1 = MockTask("t1", agg={"acc": mean}, n_eval_docs=25)
+        t2 = MockTask("t2", agg={"acc": mean}, n_eval_docs=25)
+        group = Group(name="g", aggregate_metric_list=[AggMetricConfig(metric="acc")])
+        group.add(t1)
+        group.add(t2)
+        acc = {
+            "t1": _make_acc(t1, {("acc", "none"): [0.0] * 25}),
+            "t2": _make_acc(t2, {("acc", "none"): [1.0, 0.0] * 12 + [1.0]}),
+        }
+
+        result = _process_results(acc, groups={"g": group}, bootstrap_iters=1000)
+
+        assert "acc_boundary_ci95,none" in result.metrics["t1"]
+        assert not any("boundary" in key for key in result.metrics["g"])
+        assert result.metrics["g"]["acc,none"] == pytest.approx(0.26)
+
+
+class TestGroupBoundaryInterval:
+    """A group whose every leaf sits on the same boundary gets its own interval.
+
+    The leaf rows already carry one (see `_compute_task_aggregations`). The group
+    pools their evidence, so it is the row where the bound is tightest, and it was
+    the one row publishing `0.0 +- 0.0000` with nothing beside it.
+    """
+
+    # The seven leaderboard_math_*_hard sizes, which is where this shows up in the
+    # published result files.
+    MATH_HARD_SIZES = (307, 123, 132, 280, 154, 193, 135)
+
+    def _group_of(self, scores: list[list[float]], weight_by_size: bool = True):
+        """Build a group of one leaf per score vector and run the pipeline."""
+        group = Group(
+            name="g",
+            aggregate_metric_list=[
+                AggMetricConfig(metric="acc", weight_by_size=weight_by_size)
+            ],
+        )
+        acc = {}
+        for i, items in enumerate(scores):
+            task = MockTask(f"t{i}", agg={"acc": mean}, n_eval_docs=len(items))
+            group.add(task)
+            acc[f"t{i}"] = _make_acc(task, {("acc", "none"): items})
+        return _process_results(acc, groups={"g": group}, bootstrap_iters=1000)
+
+    def test_group_of_all_zero_subtasks_gets_the_pooled_interval(self):
+        result = self._group_of([[0.0] * n for n in self.MATH_HARD_SIZES])
+
+        assert result.metrics["g"]["acc,none"] == 0.0
+        assert result.metrics["g"]["acc_stderr,none"] == 0.0
+        assert result.metrics["g"]["acc_boundary_ci95,none"] == pytest.approx(
+            wilson_score_interval(0, sum(self.MATH_HARD_SIZES))
+        )
+
+    def test_the_group_bound_is_tighter_than_every_subtask_bound(self):
+        # The point of reporting it on the group: the group pools the evidence, so
+        # it is where the bound is narrowest. A group looser than its own parts
+        # would mean the n is not being summed.
+        result = self._group_of([[0.0] * n for n in self.MATH_HARD_SIZES])
+
+        _, group_upper = result.metrics["g"]["acc_boundary_ci95,none"]
+        subtask_uppers = [
+            result.metrics[f"t{i}"]["acc_boundary_ci95,none"][1]
+            for i in range(len(self.MATH_HARD_SIZES))
+        ]
+        assert group_upper < min(subtask_uppers)
+
+    def test_group_of_all_one_subtasks_gets_a_lower_bound(self):
+        result = self._group_of([[1.0] * n for n in (250, 250)])
+
+        lower, upper = result.metrics["g"]["acc_boundary_ci95,none"]
+        assert upper == 1.0
+        assert (lower, upper) == pytest.approx(wilson_score_interval(500, 500))
+
+    def test_no_interval_when_a_single_subtask_is_off_the_boundary(self):
+        # One leaf with a real spread means the concatenated vector is not
+        # degenerate, so there is nothing to bound.
+        result = self._group_of([[0.0] * 300, [0.0] * 299 + [1.0]])
+
+        assert "acc_boundary_ci95,none" not in result.metrics["g"]
+        assert "acc_boundary_ci95,none" in result.metrics["t0"]
+
+    def test_no_interval_when_subtasks_sit_on_opposite_boundaries(self):
+        # Each leaf is degenerate on its own, but together they are a 50/50 vector.
+        # Both leaves keep their own interval; the group gets none.
+        result = self._group_of([[0.0] * 100, [1.0] * 100])
+
+        assert result.metrics["g"]["acc,none"] == pytest.approx(0.5)
+        assert "acc_boundary_ci95,none" not in result.metrics["g"]
+        assert "acc_boundary_ci95,none" in result.metrics["t0"]
+        assert "acc_boundary_ci95,none" in result.metrics["t1"]
+
+    def test_interval_does_not_depend_on_the_weighting_scheme(self):
+        # On the boundary every item is the same value, so the weighted and the
+        # unweighted group mean coincide and the same bound describes both.
+        weighted = self._group_of([[0.0] * n for n in (307, 123)], weight_by_size=True)
+        unweighted = self._group_of(
+            [[0.0] * n for n in (307, 123)], weight_by_size=False
+        )
+
+        expected = wilson_score_interval(0, 430)
+        assert weighted.metrics["g"]["acc_boundary_ci95,none"] == pytest.approx(
+            expected
+        )
+        assert unweighted.metrics["g"]["acc_boundary_ci95,none"] == pytest.approx(
+            expected
+        )
+
+    def test_nested_group_pools_the_leaves_not_the_child_groups(self):
+        inner = Group(
+            name="inner", aggregate_metric_list=[AggMetricConfig(metric="acc")]
+        )
+        outer = Group(
+            name="outer", aggregate_metric_list=[AggMetricConfig(metric="acc")]
+        )
+        acc = {}
+        for i, n in enumerate((100, 200)):
+            task = MockTask(f"t{i}", agg={"acc": mean}, n_eval_docs=n)
+            inner.add(task)
+            acc[f"t{i}"] = _make_acc(task, {("acc", "none"): [0.0] * n})
+        outer.add(inner)
+
+        result = _process_results(
+            acc, groups={"inner": inner, "outer": outer}, bootstrap_iters=1000
+        )
+
+        expected = wilson_score_interval(0, 300)
+        assert result.metrics["inner"]["acc_boundary_ci95,none"] == pytest.approx(
+            expected
+        )
+        assert result.metrics["outer"]["acc_boundary_ci95,none"] == pytest.approx(
+            expected
+        )
+
+    def test_no_interval_without_a_stderr_to_qualify_it(self):
+        # bootstrap_iters=0 leaves the leaves without an interval of their own, and
+        # the group must not invent one.
+        group = Group(name="g", aggregate_metric_list=[AggMetricConfig(metric="acc")])
+        task = MockTask("t0", agg={"acc": mean}, n_eval_docs=25)
+        group.add(task)
+        acc = {"t0": _make_acc(task, {("acc", "none"): [0.0] * 25})}
+
+        result = _process_results(acc, groups={"g": group}, bootstrap_iters=0)
+
+        assert "acc_boundary_ci95,none" not in result.metrics["g"]
+
+    def test_no_interval_when_the_leaf_aggregation_is_not_a_mean(self):
+        # The leaf gets no interval for a median, so neither does the group: the
+        # group inherits the qualification rather than re-deriving it.
+        group = Group(name="g", aggregate_metric_list=[AggMetricConfig(metric="acc")])
+        task = MockTask("t0", agg={"acc": median}, n_eval_docs=25)
+        group.add(task)
+        acc = {"t0": _make_acc(task, {("acc", "none"): [0.0] * 25})}
+
+        result = _process_results(acc, groups={"g": group}, bootstrap_iters=1000)
+
+        assert "acc_boundary_ci95,none" not in result.metrics["g"]
+
+    def test_the_interval_key_is_not_aggregated_as_a_metric_of_its_own(self):
+        # Filter discovery matches the exact "<metric>," prefix. The interval key
+        # must stay out of the group's metric set and out of sample_count.
+        result = self._group_of([[0.0] * n for n in (100, 200)])
+
+        assert "acc_boundary_ci95_stderr,none" not in result.metrics["g"]
+        assert "acc_boundary_ci95,none" not in result.metrics["g"]["sample_count"]
+        assert set(result.metrics["g"]["sample_count"]) == {"acc,none"}
