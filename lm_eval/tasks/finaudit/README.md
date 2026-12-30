@@ -35,7 +35,7 @@ FinAudit-Benchmark evaluates financial AI systems on SHA-256-pinned primary regu
 ### Tasks
 
 - `finaudit`: Audited v0.9.0 split (`verified_v090`, 12 tasks: 10 numeric, 2 abstention) across six accounting failure modes.
-- `finaudit_public_preview`: Public global corpus preview split (`public_corpus_v1_preview`, 93 tasks across 9 jurisdictions: 60 numeric, 16 abstention).
+- `finaudit_public_preview`: Public global corpus preview split (`public_corpus_v1_preview`, 93 tasks across 9 jurisdictions: 74 numeric, 19 abstention).
 - `finaudit_twin_pairs`: SEC EDGAR twin-pair corpus with v0.9.3 labels (`twin_pairs` config, `twin_pairs_v093` split: 182 items from 91 pairs, 179 scored; 91 answerable, 88 abstention). Items excluded by the v0.9.3 label audit are skipped, and corrected items are graded against every value in `accepted_values_json`. Each prompt shows the item's pinned verbatim span as the only excerpt: the evidence span for the answerable item, the context span for its unanswerable twin. This is a single-turn, given-span variant. The paper's twin-pair results come from a tool-using agent harness over full filings and are not comparable to scores from this task.
 
 A separate private held-out split is maintained offline and excluded from public distribution.
