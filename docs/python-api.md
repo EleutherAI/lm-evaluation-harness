@@ -193,41 +193,52 @@ The `evaluate()` function provides lower-level control, accepting pre-built task
 
 ```python
 import lm_eval
-from lm_eval.tasks import TaskManager, get_task_dict
 from lm_eval.models.huggingface import HFLM
+from lm_eval.tasks import TaskManager
+
 
 # Initialize model
 lm = HFLM(pretrained="gpt2", batch_size=16)
 
 # Build task dictionary
 task_manager = TaskManager(include_path="/path/to/custom/tasks")
-task_dict = get_task_dict(
-    ["hellaswag", "my_custom_task"],
-    task_manager
-)
+task_dict = task_manager.load(["hellaswag", "my_custom_task"])
 
 # Run evaluation
 results = lm_eval.evaluate(
     lm=lm,
     task_dict=task_dict,
-    num_fewshot=5,
     limit=100,
 )
 ```
 
+`evaluate()` expects task objects to be configured before it is called. To set
+one `num_fewshot` value across tasks at runtime, use `simple_evaluate()` instead.
+
 ### Mixed Task Sources
 
-```python
-from lm_eval.tasks import get_task_dict
+You can combine a built-in task, a task from `include_path`, and an inline task
+configuration. Here, each line of `qa.jsonl` is a JSON object with `question`
+and `answer` strings.
 
-# Combine different task sources
-task_dict = get_task_dict(
+```python
+from lm_eval.tasks import TaskManager
+
+
+task_manager = TaskManager(include_path="/path/to/custom/tasks")
+task_dict = task_manager.load(
     [
-        "mmlu",                           # Stock task name
-        "my_custom_task",                 # From include_path
-        {"task": "inline_task", ...},     # Inline config dict
-    ],
-    task_manager
+        "hellaswag",
+        "my_custom_task",
+        {
+            "task": "inline_task",
+            "dataset_path": "json",
+            "dataset_kwargs": {"data_files": {"test": "qa.jsonl"}},
+            "test_split": "test",
+            "doc_to_text": "question",
+            "doc_to_target": "answer",
+        },
+    ]
 )
 ```
 

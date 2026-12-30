@@ -169,3 +169,12 @@ def test_is_equiv_indexed_roots_through_pipeline(pred, gold):
 
 def test_is_equiv_shorthand_still_works():
     assert is_equiv(normalize("\\sqrt8"), normalize("2\\sqrt{2}"))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["(-3/2,0)", "(2,-3,-1)", "[0,1)", "\\begin{pmatrix}1\\\\2\\end{pmatrix}"],
+)
+def test_putnam_answer_identical_to_gold_matches(answer):
+    putnam_utils = pytest.importorskip("lm_eval.tasks.putnam_axiom.utils")
+    assert putnam_utils.is_equiv(answer, answer)
