@@ -979,13 +979,75 @@ class HFLM(TemplateLM):
             )
 
     def _detect_batch_size(self, requests: Sequence | None = None, pos: int = 0):
+        is_generate = False
+        gen_probe_kwargs: dict[str, Any] = {}
+        seq2seq_expand = 1
         if requests:
-            _, context_enc, continuation_enc = requests[pos]
-            max_length = len(
-                (context_enc + continuation_enc)[-(self.max_length + 1) :][:-1]
-            )
-            max_context_enc = len(context_enc[-(self.max_length + 1) :])
-            max_cont_enc = len(continuation_enc[-(self.max_length + 1) :])
+            item = requests[pos]
+            if len(item) == 2 and isinstance(item[1], dict):
+                is_generate = True
+                context, gen_kwargs = item
+                kwargs = normalize_gen_kwargs(gen_kwargs, self.max_gen_toks)
+                max_gen_toks = kwargs.pop("max_gen_toks")
+                prompt_len = len(self.tok_encode(context))
+                raw_max_length = kwargs.pop("max_length", None)
+                if self.backend == "causal":
+                    max_ctx_len = self.max_length - max_gen_toks
+                    assert max_ctx_len > 0, (
+                        f"Invalid configuration: requested max tokens to generate ({max_gen_toks}) must be less than model's maximum sequence length ({self.max_length})."
+                    )
+                    ctx_len = min(prompt_len, max_ctx_len)
+                    target_len = (
+                        int(raw_max_length)
+                        if raw_max_length is not None
+                        else ctx_len + max_gen_toks
+                    )
+                    max_length = max(min(target_len, self.max_length), 2)
+                    max_context_enc = max_length
+                    max_cont_enc = max_length
+                else:
+                    ctx_len = min(prompt_len, self.max_length)
+                    max_context_enc = max(ctx_len, 1)
+                    target_len = (
+                        int(raw_max_length)
+                        if raw_max_length is not None
+                        else ctx_len + max_gen_toks
+                    )
+                    max_cont_enc = max(min(target_len, self.max_length), 1)
+                    max_length = max_cont_enc
+
+                do_sample = bool(kwargs.get("do_sample", False))
+                gen_probe_kwargs["do_sample"] = do_sample
+                if do_sample:
+                    temp = kwargs.get("temperature")
+                    gen_probe_kwargs["temperature"] = (
+                        float(temp) if temp is not None and float(temp) > 0 else 1.0
+                    )
+                gen_cfg = getattr(self.model, "generation_config", None)
+                num_beams = kwargs.get("num_beams")
+                if num_beams is not None and int(num_beams) > 1:
+                    gen_probe_kwargs["num_beams"] = int(num_beams)
+                num_return_sequences = kwargs.get("num_return_sequences")
+                if num_return_sequences is not None and int(num_return_sequences) > 1:
+                    gen_probe_kwargs["num_return_sequences"] = int(num_return_sequences)
+                eff_beams = (
+                    int(num_beams)
+                    if num_beams is not None
+                    else int(getattr(gen_cfg, "num_beams", None) or 1)
+                )
+                eff_ret_seqs = (
+                    int(num_return_sequences)
+                    if num_return_sequences is not None
+                    else int(getattr(gen_cfg, "num_return_sequences", None) or 1)
+                )
+                seq2seq_expand = max(1, eff_beams, eff_ret_seqs)
+            else:
+                _, context_enc, continuation_enc = item
+                max_length = len(
+                    (context_enc + continuation_enc)[-(self.max_length + 1) :][:-1]
+                )
+                max_context_enc = len(context_enc[-(self.max_length + 1) :])
+                max_cont_enc = len(continuation_enc[-(self.max_length + 1) :])
         else:
             max_length = self.max_length
             max_context_enc = max_length
@@ -994,6 +1056,40 @@ class HFLM(TemplateLM):
         # if OOM, then halves batch_size and tries again
         @find_executable_batch_size(starting_batch_size=self.max_batch_size)
         def forward_batch(batch_size: int):
+            if is_generate:
+                if self.backend == "causal":
+                    token_id = (
+                        0 if getattr(self.tokenizer, "pad_token_id", None) == 1 else 1
+                    )
+                    test_batch = torch.full(
+                        (batch_size, max_length - 1),
+                        token_id,
+                        dtype=torch.long,
+                        device=self.device,
+                    )
+                    attn_mask = torch.ones_like(test_batch)
+                    self._model_generate(
+                        context=test_batch,
+                        attention_mask=attn_mask,
+                        max_length=max_length,
+                        stop=[],
+                        **gen_probe_kwargs,
+                    )
+                    return batch_size
+                probe_bs = batch_size * seq2seq_expand
+                test_batch = torch.ones(
+                    (probe_bs, max_context_enc), dtype=torch.long, device=self.device
+                )
+                batched_conts = torch.ones(
+                    (probe_bs, max_cont_enc), dtype=torch.long, device=self.device
+                )
+                self._model_call(
+                    test_batch,
+                    attn_mask=test_batch,
+                    labels=batched_conts,
+                )
+                return batch_size
+
             if self.backend == "seq2seq":
                 length = max(max_context_enc, max_cont_enc)
                 batched_conts = torch.ones(
@@ -1174,6 +1270,7 @@ class HFLM(TemplateLM):
         stopping_criteria = stop_sequences_criteria(
             self.tokenizer, stop, context.shape[1], context.shape[0]
         )
+        generation_kwargs.setdefault("max_new_tokens", None)
         with torch.autocast(
             device_type=self.device.type,
             dtype=self.mixed_precision_dtype,
@@ -1315,6 +1412,8 @@ class HFLM(TemplateLM):
         return loglikelihoods
 
     def _batch_scheduler(self, pos, n_reordered_requests):
+        if pos == 0:
+            self.batch_sizes = {}
         sched = pos // int(len(n_reordered_requests) / self.batch_schedule)
         if sched in self.batch_sizes:
             return self.batch_sizes[sched]
@@ -1579,6 +1678,46 @@ class HFLM(TemplateLM):
     def generate_until(
         self, requests: list[Instance], disable_tqdm: bool = False
     ) -> list[str]:
+        if self.batch_size == "auto" and self.world_size > 1:
+            if not requests:
+                self.all_gather(torch.tensor([self.max_batch_size], device=self.device))
+                return []
+            gen_cfg = getattr(self.model, "generation_config", None)
+            cfg_beams = int(getattr(gen_cfg, "num_beams", None) or 1)
+            cfg_ret_seqs = int(getattr(gen_cfg, "num_return_sequences", None) or 1)
+
+            def _probe_cost(req_args: tuple[str, dict]) -> int:
+                ctx, gen_kw = req_args
+                norm = normalize_gen_kwargs(gen_kw, self.max_gen_toks)
+                raw_max_len = norm.get("max_length")
+                total_len = min(
+                    int(raw_max_len)
+                    if raw_max_len is not None
+                    else len(self.tok_encode(ctx)) + norm["max_gen_toks"],
+                    self.max_length,
+                )
+                beams = (
+                    int(norm["num_beams"])
+                    if norm.get("num_beams") is not None
+                    else cfg_beams
+                )
+                ret_seqs = (
+                    int(norm["num_return_sequences"])
+                    if norm.get("num_return_sequences") is not None
+                    else cfg_ret_seqs
+                )
+                return max(1, beams, ret_seqs) * max(total_len, 1)
+
+            worst_req = [max((reg.args for reg in requests), key=_probe_cost)]
+            batch_size = self._detect_batch_size(worst_req, pos=0)
+            batch_fn = None
+        else:
+            batch_size = self.batch_size if self.batch_size != "auto" else 0
+            batch_fn = self._batch_scheduler if self.batch_size == "auto" else None
+
+        if not requests:
+            return []
+
         res = []
 
         def _collate(req: tuple[str, dict]):
@@ -1596,26 +1735,6 @@ class HFLM(TemplateLM):
             total=len(requests),
             disable=(disable_tqdm or (self.rank != 0)),
             desc="Running generate_until requests",
-        )
-        adaptive_batch_size = None
-        if self.batch_size == "auto":
-            # using rolling window with maximum context
-            print("Passed argument batch_size = auto. Detecting largest batch size")
-            batch_size = self._detect_batch_size()
-            print(f"Determined Largest batch size: {batch_size}")
-            adaptive_batch_size = batch_size
-        # for each different set of kwargs, we execute all requests, by batch.
-        batch_size = (
-            self.batch_size
-            if self.batch_size != "auto"
-            else adaptive_batch_size
-            if adaptive_batch_size is not None
-            else 0
-        )
-        batch_fn = (
-            self._batch_scheduler
-            if self.batch_size == "auto" and not adaptive_batch_size
-            else None
         )
 
         # we group requests by their generation_kwargs,
