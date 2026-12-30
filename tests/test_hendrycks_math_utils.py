@@ -1,7 +1,7 @@
-"""Tests for Hendrycks Math answer extraction (utils.py).
+r"""Tests for Hendrycks Math answer extraction (utils.py).
 
 Regression for #2552: the original extraction only handled inline $...$
-delimiters; model responses using display math \\[...\\] were silently
+delimiters; model responses using display math \[...\] were silently
 treated as having no delimiter, causing the full verbatim response string
 to be compared against the ground-truth boxed answer — almost always wrong.
 """
@@ -83,6 +83,27 @@ class TestProcessResults(unittest.TestCase):
         doc = self._doc("... \\boxed{42}")
         result = process_results(doc, ["Thus the answer is \\[ \\boxed{42} \\]"])
         self.assertEqual(result["exact_match"], 1)
+
+    def test_inline_math_boxed_correct(self):
+        doc = self._doc("... \\boxed{42}")
+        result = process_results(doc, ["The answer is $\\boxed{42}$."])
+        self.assertEqual(result["exact_match"], 1)
+
+    def test_boxed_with_nested_braces(self):
+        doc = self._doc("... \\boxed{\\frac{1}{2}}")
+        result = process_results(doc, ["\\[ \\boxed{\\frac{1}{2}} \\]"])
+        self.assertEqual(result["exact_match"], 1)
+
+    def test_last_boxed_wins_across_display_blocks(self):
+        doc = self._doc("... \\boxed{42}")
+        result = process_results(doc, ["\\[ x = 7 \\] so \\[ \\boxed{42} \\]"])
+        self.assertEqual(result["exact_match"], 1)
+
+    def test_malformed_box_does_not_raise(self):
+        doc = self._doc("... \\boxed{42}")
+        for prediction in ["$\\boxed{42$", "$\\fbox{42}$", "$\\boxed$"]:
+            result = process_results(doc, [prediction])
+            self.assertEqual(result["exact_match"], 0)
 
     def test_wrong_answer_no_match(self):
         doc = self._doc("... \\boxed{42}")

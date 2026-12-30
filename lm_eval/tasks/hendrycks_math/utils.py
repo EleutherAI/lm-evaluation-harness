@@ -16,11 +16,11 @@ def process_docs(dataset: datasets.Dataset) -> datasets.Dataset:
 
 
 def _extract_answer(prediction: str) -> str:
-    """Extract the mathematical answer from a model prediction string.
+    r"""Extract the mathematical answer from a model prediction string.
 
     Handles three common answer-delimiting conventions:
     1. Inline math: ``$...$``  (original behaviour)
-    2. Display math: ``\\[...\\]``  (fixes #2552 — was silently ignored)
+    2. Display math: ``\[...\]``  (fixes #2552 — was silently ignored)
     3. No delimiter: the full prediction string is used as-is
 
     The outermost delimiters are stripped so that the inner expression is
@@ -44,9 +44,24 @@ def _extract_answer(prediction: str) -> str:
     return text
 
 
+def _unbox_answer(answer: str) -> str:
+    r"""Return the contents of the last ``\boxed`` expression in ``answer``.
+
+    The gold answer is unboxed in the same way. If there is no box, or it is
+    malformed, ``answer`` is returned unchanged.
+    """
+    boxed = last_boxed_only_string(answer)
+    if boxed is None:
+        return answer
+    try:
+        return remove_boxed(boxed)
+    except AssertionError:
+        return answer
+
+
 def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
     retval = 0
-    answer = _extract_answer(results[0])
+    answer = _unbox_answer(_extract_answer(results[0]))
 
     if is_equiv(answer, remove_boxed(last_boxed_only_string(doc["solution"]))):
         retval = 1
