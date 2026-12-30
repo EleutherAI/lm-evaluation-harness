@@ -83,22 +83,22 @@ The following tasks evaluate tasks on BasqueBench dataset using various scoring 
   - `eus_reading`
   - `eus_trivia`
   - `flores_eu`
-  - `flores_eu-ca`
-  - `flores_eu-de`
-  - `flores_eu-en`
-  - `flores_eu-es`
-  - `flores_eu-fr`
-  - `flores_eu-gl`
-  - `flores_eu-it`
-  - `flores_eu-pt`
-  - `flores_ca-eu`
-  - `flores_de-eu`
-  - `flores_en-eu`
-  - `flores_es-eu`
-  - `flores_fr-eu`
-  - `flores_gl-eu`
-  - `flores_it-eu`
-  - `flores_pt-eu`
+  - `basque_bench_flores_eu-ca`
+  - `basque_bench_flores_eu-de`
+  - `basque_bench_flores_eu-en`
+  - `basque_bench_flores_eu-es`
+  - `basque_bench_flores_eu-fr`
+  - `basque_bench_flores_eu-gl`
+  - `basque_bench_flores_eu-it`
+  - `basque_bench_flores_eu-pt`
+  - `basque_bench_flores_ca-eu`
+  - `basque_bench_flores_de-eu`
+  - `basque_bench_flores_en-eu`
+  - `basque_bench_flores_es-eu`
+  - `basque_bench_flores_fr-eu`
+  - `basque_bench_flores_gl-eu`
+  - `basque_bench_flores_it-eu`
+  - `basque_bench_flores_pt-eu`
   - `mgsm_direct_eu`
   - `mgsm_native_cot_eu`
   - `paws_eu`

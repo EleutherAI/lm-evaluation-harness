@@ -29,11 +29,11 @@ The datasets included in CatalanBench that have been made public in previous pub
  | EsCoLA | Linguistic Acceptability | [EsCoLA: Spanish Corpus of Linguistic Acceptability](https://aclanthology.org/2024.lrec-main.554/) |
 | COPA-ca | Commonsense Reasoning | [Building a Data Infrastructure for a Mid-Resource Language: The Case of Catalan](https://aclanthology.org/2024.lrec-main.231/) | https://huggingface.co/datasets/projecte-aina/COPA-ca |
 | CoQCat | Question Answering | [Building a Data Infrastructure for a Mid-Resource Language: The Case of Catalan](https://aclanthology.org/2024.lrec-main.231/) | https://huggingface.co/datasets/projecte-aina/CoQCat |
+| EQ-Bench_ca | Emotional Intelligence | [EQ-Bench: An Emotional Intelligence Benchmark for Large Language Models](https://arxiv.org/abs/2312.06281) | https://huggingface.co/datasets/BSC-LT/EQ-bench_ca |
 | FLORES_ca | Translation | [The FLORES-101  Evaluation Benchmark for Low-Resource and Multilingual Machine Translation](https://arxiv.org/abs/2106.03193) | https://huggingface.co/datasets/facebook/flores |
 | PAWS-ca | Paraphrasing | [Building a Data Infrastructure for a Mid-Resource Language: The Case of Catalan](https://aclanthology.org/2024.lrec-main.231/) | https://huggingface.co/datasets/projecte-aina/PAWS-ca |
 | TE-ca | Natural Language Inference | [Building a Data Infrastructure for a Mid-Resource Language: The Case of Catalan](https://aclanthology.org/2024.lrec-main.231/) | https://huggingface.co/datasets/projecte-aina/teca |
 | TruthfulQA_va | Truthfulness | TruthfulQA: Measuring How Models Mimic Human Falsehoods: The case of Valencian | https://huggingface.co/datasets/gplsi/truthfulqa_va |
-| VeritasQA_ca | Truthfulness | VeritasQA: A Truthfulness Benchmark Aimed at Multilingual Transferability | TBA |
 | WNLI-ca | Natural Language Inference | [Building a Data Infrastructure for a Mid-Resource Language: The Case of Catalan](https://aclanthology.org/2024.lrec-main.231/) | https://huggingface.co/datasets/projecte-aina/wnli-ca |
 | XNLI-ca | Natural Language Inference | [Building a Data Infrastructure for a Mid-Resource Language: The Case of Catalan](https://aclanthology.org/2024.lrec-main.231/) | https://huggingface.co/datasets/projecte-aina/xnli-ca |
 | XNLI-va | Natural Language Inference | Building a Data Infrastructure for a Mid-Resource Language: The Case of Valencian | https://huggingface.co/datasets/gplsi/xnli_va |
@@ -101,36 +101,34 @@ The following tasks evaluate tasks on CatalanBench dataset using various scoring
   - `cocoteros_va`
   - `copa_ca`
   - `coqcat`
+  - `eqbench_ca`
   - `flores_ca`
-  - `flores_ca-de`
-  - `flores_ca-en`
-  - `flores_ca-es`
-  - `flores_ca-eu`
-  - `flores_ca-fr`
-  - `flores_ca-gl`
-  - `flores_ca-it`
-  - `flores_ca-pt`
-  - `flores_de-ca`
-  - `flores_en-ca`
-  - `flores_es-ca`
-  - `flores_eu-ca`
-  - `flores_fr-ca`
-  - `flores_gl-ca`
-  - `flores_it-ca`
-  - `flores_pt-ca`
+  - `catalan_bench_flores_ca-de`
+  - `catalan_bench_flores_ca-en`
+  - `catalan_bench_flores_ca-es`
+  - `catalan_bench_flores_ca-eu`
+  - `catalan_bench_flores_ca-fr`
+  - `catalan_bench_flores_ca-gl`
+  - `catalan_bench_flores_ca-it`
+  - `catalan_bench_flores_ca-pt`
+  - `catalan_bench_flores_de-ca`
+  - `catalan_bench_flores_en-ca`
+  - `catalan_bench_flores_es-ca`
+  - `catalan_bench_flores_eu-ca`
+  - `catalan_bench_flores_fr-ca`
+  - `catalan_bench_flores_gl-ca`
+  - `catalan_bench_flores_it-ca`
+  - `catalan_bench_flores_pt-ca`
   - `mgsm_direct_ca`
   - `openbookqa_ca`
   - `parafraseja`
   - `paws_ca`
-  - `phrases_ca`
+  - `phrases_va`
   - `piqa_ca`
   - `siqa_ca`
   - `teca`
   - `terretaqa`
   - `truthfulqa_va`
-  - `veritasqa_gen_ca`
-  - `veritasqa_mc1_ca`
-  - `veritasqa_mc2_ca`
   - `wnli_ca`
   - `xnli_ca`
   - `xnli_va`

@@ -8,9 +8,10 @@ The datasets included in PortugueseBench are:
 
 | Task          | Category       | Paper title          | Homepage  |
 |:-------------:|:-----:|:-------------:|:-----:|
-| Belebele_es | Reading Comprehension | [The Belebele Benchmark: a Parallel Reading Comprehension Dataset in 122 Language Variants](https://arxiv.org/abs/2308.16884) | https://huggingface.co/datasets/facebook/belebele |
-| FLORES_es | Translation | [The FLORES-101  Evaluation Benchmark for Low-Resource and Multilingual Machine Translation](https://arxiv.org/abs/2106.03193) | https://huggingface.co/datasets/facebook/flores |
+| Belebele_pt | Reading Comprehension | [The Belebele Benchmark: a Parallel Reading Comprehension Dataset in 122 Language Variants](https://arxiv.org/abs/2308.16884) | https://huggingface.co/datasets/facebook/belebele |
+| FLORES_pt | Translation | [The FLORES-101  Evaluation Benchmark for Low-Resource and Multilingual Machine Translation](https://arxiv.org/abs/2106.03193) | https://huggingface.co/datasets/facebook/flores |
 | ASSIN | Natural Language Inference + Paraphrasing | [Avaliando a similaridade semântica entre frases curtas através de uma abordagem híbrida](https://aclanthology.org/W17-6612/) | https://huggingface.co/datasets/nilc-nlp/assin |
+| ASSIN 2 | Natural Language Inference + Semantic Textual Similarity | [The ASSIN 2 Shared Task: A Quick Overview](https://doi.org/10.1007/978-3-030-41505-1_39) | https://huggingface.co/datasets/nilc-nlp/assin2 |
 
 
 ### Citation
@@ -61,24 +62,26 @@ The datasets included in PortugueseBench are:
 The following tasks evaluate tasks on PortugueseBench dataset using various scoring methods.
   - `assin_paraphrase`
   - `assin_entailment`
+  - `assin2_rte`
+  - `assin2_sts`
   - `belebele_por_Latn`
   - `flores_pt`
-  - `flores_pt-ca`
-  - `flores_pt-de`
-  - `flores_pt-en`
-  - `flores_pt-es`
-  - `flores_pt-eu`
-  - `flores_pt-fr`
-  - `flores_pt-gl`
-  - `flores_pt-it`
-  - `flores_ca-pt`
-  - `flores_de-pt`
-  - `flores_en-pt`
-  - `flores_es-pt`
-  - `flores_eu-pt`
-  - `flores_fr-pt`
-  - `flores_gl-pt`
-  - `flores_it-pt`
+  - `portuguese_bench_flores_pt-ca`
+  - `portuguese_bench_flores_pt-de`
+  - `portuguese_bench_flores_pt-en`
+  - `portuguese_bench_flores_pt-es`
+  - `portuguese_bench_flores_pt-eu`
+  - `portuguese_bench_flores_pt-fr`
+  - `portuguese_bench_flores_pt-gl`
+  - `portuguese_bench_flores_pt-it`
+  - `portuguese_bench_flores_ca-pt`
+  - `portuguese_bench_flores_de-pt`
+  - `portuguese_bench_flores_en-pt`
+  - `portuguese_bench_flores_es-pt`
+  - `portuguese_bench_flores_eu-pt`
+  - `portuguese_bench_flores_fr-pt`
+  - `portuguese_bench_flores_gl-pt`
+  - `portuguese_bench_flores_it-pt`
 
 Some of these tasks are taken from benchmarks already available in LM Evaluation Harness. These are:
 - `belebele_por_Latn`: Belebele Portuguese

@@ -9,7 +9,7 @@ The new evaluation datasets included in GalicianBench are:
 |:-------------:|:-----:|:-----:|
 | Belebele_gl | Reading Comprehension | https://huggingface.co/datasets/proxectonos/belebele_gl |
 | GalCoLA | Linguistic Acceptability | https://huggingface.co/datasets/proxectonos/galcola |
-| MGSM_ca | Math | https://huggingface.co/datasets/proxectonos/mgsm_gl |
+| MGSM_gl | Math | https://huggingface.co/datasets/proxectonos/mgsm_gl |
 | Parafrases_gl | Paraphrasing | https://huggingface.co/datasets/proxectonos/parafrases_gl |
 | PAWS-gl | Paraphrasing | https://huggingface.co/datasets/proxectonos/PAWS-gl |
 | OpenBookQA_gl | Question Answering | https://huggingface.co/datasets/proxectonos/openbookqa_gl |
@@ -74,22 +74,22 @@ The datasets included in GalicianBench that have been made public in previous pu
 The following tasks evaluate tasks on GalicianBench dataset using various scoring methods.
   - `belebele_glg_Latn`
   - `flores_gl`
-  - `flores_gl-ca`
-  - `flores_gl-de`
-  - `flores_gl-en`
-  - `flores_gl-es`
-  - `flores_gl-eu`
-  - `flores_gl-fr`
-  - `flores_gl-it`
-  - `flores_gl-pt`
-  - `flores_ca-gl`
-  - `flores_de-gl`
-  - `flores_en-gl`
-  - `flores_es-gl`
-  - `flores_eu-gl`
-  - `flores_fr-gl`
-  - `flores_it-gl`
-  - `flores_pt-gl`
+  - `galician_bench_flores_gl-ca`
+  - `galician_bench_flores_gl-de`
+  - `galician_bench_flores_gl-en`
+  - `galician_bench_flores_gl-es`
+  - `galician_bench_flores_gl-eu`
+  - `galician_bench_flores_gl-fr`
+  - `galician_bench_flores_gl-it`
+  - `galician_bench_flores_gl-pt`
+  - `galician_bench_flores_ca-gl`
+  - `galician_bench_flores_de-gl`
+  - `galician_bench_flores_en-gl`
+  - `galician_bench_flores_es-gl`
+  - `galician_bench_flores_eu-gl`
+  - `galician_bench_flores_fr-gl`
+  - `galician_bench_flores_it-gl`
+  - `galician_bench_flores_pt-gl`
   - `galcola`
   - `summarization_gl`
   - `parafrases_gl`
