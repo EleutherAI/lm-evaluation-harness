@@ -557,13 +557,14 @@ def resolve_max_length(
 ) -> int:
     """Resolve a model's maximum context length from its config and tokenizer.
 
-    Sources are consulted in order: the nested ``text_config``, the top-level
-    config, the tokenizer's ``model_max_length``, then ``default``.
+    Use the nested ``text_config`` when available, otherwise the top-level
+    config. Composite configs may expose a modality encoder's positional
+    limit at the top level (e.g. ``MusicFlamingoConfig`` reports 1200 there
+    while its text model handles 32768).
 
-    ``text_config`` is checked first because composite configs may expose a
-    modality encoder's positional limit at the top level, which is not the text
-    model's context length (e.g. ``MusicFlamingoConfig`` reports 1200 there while
-    its text model handles 32768).
+    If the selected config specifies no length, use the tokenizer's
+    ``model_max_length`` or ``default``. For ``EncoderDecoderConfig``, a shared
+    encoder and decoder position limit caps this fallback.
 
     Args:
         config: The model config. Composite configs that nest the text model
@@ -580,17 +581,31 @@ def resolve_max_length(
     # Config attributes that carry a context length, in the order they are checked.
     SEQLEN_CONFIG_ATTRS = ("n_positions", "max_position_embeddings", "n_ctx")
 
+    def _config_length(cfg: PretrainedConfig | None) -> int | None:
+        for attr in SEQLEN_CONFIG_ATTRS:
+            value = getattr(cfg, attr, None)
+            if value is not None:
+                return int(value)
+        return None
+
     cfg = getattr(config, "text_config", None) or config
+    length = _config_length(cfg)
+    if length is not None:
+        return length
 
-    for attr in SEQLEN_CONFIG_ATTRS:
-        value = getattr(cfg, attr, None)
-        if value is not None:
-            return int(value)
-
+    fallback = default
     model_max_length = getattr(tokenizer, "model_max_length", None)
     if model_max_length is not None and model_max_length != TOKENIZER_INFINITY:
-        return int(model_max_length)
-    return default
+        fallback = int(model_max_length)
+
+    if getattr(cfg, "model_type", None) == "encoder-decoder":
+        encoder_length = _config_length(getattr(cfg, "encoder", None))
+        decoder_length = _config_length(getattr(cfg, "decoder", None))
+        if encoder_length is not None and encoder_length == decoder_length:
+            # Some position tables (e.g. RoBERTa) include reserved IDs.
+            return min(fallback, encoder_length)
+
+    return fallback
 
 
 def replace_placeholders(
