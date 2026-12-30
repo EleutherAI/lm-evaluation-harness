@@ -30,7 +30,7 @@ dependencies = [
     "dill",
     "word2number",
     "more_itertools",
-    "typing_extensions",
+    "typing_extensions>=4.13.0",
     "tqdm>=4.59.0"
 ]
 
