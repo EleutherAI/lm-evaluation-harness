@@ -36,6 +36,9 @@ Homepage: https://www.salesforce.com/products/einstein/ai-research/the-wikitext-
 
 * `wikitext`: measure perplexity on the Wikitext dataset, via rolling loglikelihoods.
 
+Version 3.0 corrects the word-perplexity denominator by excluding empty fields
+created by leading or trailing whitespace.
+
 ### Checklist
 
 * [x] Is the task an existing benchmark in the literature?
