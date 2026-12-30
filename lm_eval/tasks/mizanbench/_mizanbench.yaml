@@ -1,0 +1,17 @@
+group: mizanbench
+task:
+  - mizanbench_saudi
+  - mizanbench_uae
+  - mizanbench_qatar
+  - mizanbench_gcc_kbo
+  - mizanbench_formal_arabic
+  - mizanbench_dialect_script
+  - mizanbench_coding_tcw
+  - mizanbench_ifeval_v2
+  - mizanbench_rtl_agent
+aggregate_metric_list:
+  - metric: exact_pass
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 2.0

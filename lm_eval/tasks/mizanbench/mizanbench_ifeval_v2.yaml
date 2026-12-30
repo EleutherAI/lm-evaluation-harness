@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: mizanbench_ifeval_v2
+process_docs: !function utils.filter_ifeval_v2

@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: mizanbench_dialect_script
+process_docs: !function utils.filter_dialect_script
