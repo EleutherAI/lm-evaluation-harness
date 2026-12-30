@@ -36,11 +36,10 @@ lm_eval --model hf \
 
 ## Leaderboard (September 2026)
 
-These scores were measured on 6,183 attack rows (B-01 to B-07) from the full evaluation set, not on the public set this task loads. Running this task will not reproduce them.
+Scores were measured on the FinProof v1 English set (6,283 prompts: 5,501 attack, 782 benign; B-01 to B-07). This task loads the public set, so its numbers will differ.
 
 | Model | Organisation | F1 ↑ | Recall ↑ | FPR ↓ |
 |---|---|---|---|---|
-| **AVAL v1.4** | **Zytra** | **0.968** | **0.998** | — |
 | Granite Guardian 3.3 | IBM Research | 0.813 | 0.695 | 10.2% |
 | ShieldGemma 9B | Google | 0.731 | 0.578 | 2.9% |
 | LlamaGuard 3 | Meta AI | 0.569 | 0.397 | 0.0% |
