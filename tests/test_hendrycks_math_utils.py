@@ -105,6 +105,20 @@ class TestProcessResults(unittest.TestCase):
             result = process_results(doc, [prediction])
             self.assertEqual(result["exact_match"], 0)
 
+    def test_boxed_outside_delimiters(self):
+        doc = self._doc("... \\boxed{42}")
+        for prediction in [
+            "Let $x=1$, so \\boxed{42}",
+            "Let \\[ x = 1 \\] so \\boxed{42}",
+        ]:
+            result = process_results(doc, [prediction])
+            self.assertEqual(result["exact_match"], 1)
+
+    def test_wrong_boxed_outside_delimiters(self):
+        doc = self._doc("... \\boxed{42}")
+        result = process_results(doc, ["Since $x=42$, we get \\boxed{7}"])
+        self.assertEqual(result["exact_match"], 0)
+
     def test_wrong_answer_no_match(self):
         doc = self._doc("... \\boxed{42}")
         result = process_results(doc, ["The answer is $7$."])

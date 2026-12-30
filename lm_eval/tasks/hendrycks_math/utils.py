@@ -61,7 +61,11 @@ def _unbox_answer(answer: str) -> str:
 
 def process_results(doc: dict, results: List[str]) -> Dict[str, int]:
     retval = 0
-    answer = _unbox_answer(_extract_answer(results[0]))
+    answer = _extract_answer(results[0])
+    # the box may sit outside the math delimiters, e.g. "$x=1$, so \\boxed{42}"
+    if "\\boxed" not in answer and "\\boxed" in results[0]:
+        answer = results[0]
+    answer = _unbox_answer(answer)
 
     if is_equiv(answer, remove_boxed(last_boxed_only_string(doc["solution"]))):
         retval = 1
