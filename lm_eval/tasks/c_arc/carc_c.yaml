@@ -1,0 +1,3 @@
+include: carc_e.yaml
+task: carc_c
+dataset_name: ARC-Challenge
