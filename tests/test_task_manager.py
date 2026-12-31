@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 from lm_eval.tasks import TaskManager
 from lm_eval.tasks._index import Entry, Kind, TaskIndex
@@ -1253,3 +1254,55 @@ class TestIrokobenchRegistration:
                 cfg = load_yaml(entry.yaml_path, resolve_func=True)
                 aggregations = [m.get("aggregation") for m in cfg["metric_list"]]
                 assert any(callable(agg) for agg in aggregations), entry.yaml_path
+
+
+class TestDuplicateTaskConfigs:
+    """Two different configs with one task name must not silently drop one."""
+
+    @staticmethod
+    def _write(directory, filename, prompt):
+        data = directory / "data.jsonl"
+        data.write_text('{"q": "one", "a": "x"}\n{"q": "two", "a": "x"}\n')
+        path = directory / filename
+        path.write_text(
+            yaml.safe_dump(
+                {
+                    "task": "same_name",
+                    "dataset_path": "json",
+                    "dataset_kwargs": {"data_files": {"test": str(data)}},
+                    "test_split": "test",
+                    "output_type": "generate_until",
+                    "doc_to_text": prompt + " {{q}}",
+                    "doc_to_target": "{{a}}",
+                    "metric_list": [{"metric": "exact_match"}],
+                }
+            )
+        )
+        return str(path)
+
+    def test_different_configs_with_the_same_name_raise(self, tmp_path):
+        paths = [
+            self._write(tmp_path, "a.yaml", "Prompt A"),
+            self._write(tmp_path, "b.yaml", "Prompt B"),
+        ]
+        tm = TaskManager(include_defaults=False)
+        with pytest.raises(ValueError, match="two different configs use this name"):
+            tm.load(paths)
+
+    def test_same_config_twice_is_allowed(self, tmp_path):
+        path = self._write(tmp_path, "a.yaml", "Prompt A")
+        tm = TaskManager(include_defaults=False)
+        assert list(tm.load([path, path])["tasks"]) == ["same_name"]
+
+    def test_same_config_with_a_function_twice_is_allowed(self, tmp_path):
+        (tmp_path / "helpers.py").write_text("def prompt(doc):\n    return doc['q']\n")
+        path = self._write(tmp_path, "a.yaml", "Prompt A")
+        with open(path) as f:
+            text = f.read().replace(
+                "doc_to_text: Prompt A {{q}}", "doc_to_text: !function helpers.prompt"
+            )
+        assert "!function" in text
+        with open(path, "w") as f:
+            f.write(text)
+        tm = TaskManager(include_defaults=False)
+        assert list(tm.load([path, path])["tasks"]) == ["same_name"]
