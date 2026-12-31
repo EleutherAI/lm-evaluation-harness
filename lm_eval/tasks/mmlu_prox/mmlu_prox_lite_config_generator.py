@@ -53,13 +53,13 @@ if __name__ == "__main__":
 
         que_desc = lang_lib_list[3]
         with (
-            open(f"{CURRENT_DIR}/template/_lang_template_yaml", "r") as reader,
+            open(f"{CURRENT_DIR}/template/_lang_template_yaml") as reader,
             open(
                 f"{CURRENT_DIR}/{lang_abbr}/_{lang_abbr}_lite_template_yaml",
                 "w",
             ) as writer,
         ):
-            for line in reader.readlines():
+            for line in reader:
                 if "{repo_id}" in line:
                     line = line.format(repo_id=mmlu_prox_repo_id)
                 if "{lang}" in line:
@@ -80,19 +80,19 @@ if __name__ == "__main__":
         )
 
         group_name = f"mmlu_prox_lite_{lang_abbr}"
-        group_dict = dict(
-            group=group_name,
-            task=[f"{group_name}_{sbj}" for sbj in LANG_SUBJECTS[lang_abbr]],
-            aggregate_metric_list=[
-                dict(
-                    aggregation="mean",
-                    metric="exact_match",
-                    weight_by_size=True,
-                    filter_list="custom-extract",
-                )
+        group_dict = {
+            "group": group_name,
+            "task": [f"{group_name}_{sbj}" for sbj in LANG_SUBJECTS[lang_abbr]],
+            "aggregate_metric_list": [
+                {
+                    "aggregation": "mean",
+                    "metric": "exact_match",
+                    "weight_by_size": True,
+                    "filter_list": "custom-extract",
+                }
             ],
-            metadata=dict(version=0.0),
-        )
+            "metadata": {"version": 0.0},
+        }
         with open(
             f"{CURRENT_DIR}/{lang_abbr}/_{group_name}.yaml",
             "w",
@@ -108,23 +108,23 @@ if __name__ == "__main__":
 
         for sbj in lang_sbj_dict:
             with open(
-                f"{mmlu_pro_config_dir}/mmlu_pro_{sbj}.yaml", "r", encoding="utf-8"
+                f"{mmlu_pro_config_dir}/mmlu_pro_{sbj}.yaml", encoding="utf-8"
             ) as f:
                 sbj_yaml_last_line = None
-                for line in f.readlines():
+                for line in f:
                     if line.startswith("process_docs:"):
                         sbj_yaml_last_line = line.strip()
 
-            sbj_dict = dict(
-                description=que_desc.format(
+            sbj_dict = {
+                "description": que_desc.format(
                     subject=lang_sbj_dict[sbj],
                     ans_suffix=lang_lib_list[5].format("X"),
                 )
                 + "\n",
-                include=f"_{lang_abbr}_template_yaml",
-                task=f"{group_name}_{sbj}",
-                task_alias=sbj,
-            )
+                "include": f"_{lang_abbr}_template_yaml",
+                "task": f"{group_name}_{sbj}",
+                "task_alias": sbj,
+            }
 
             with open(
                 f"{CURRENT_DIR}/{lang_abbr}/{group_name}_{sbj}.yaml",
