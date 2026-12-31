@@ -11,6 +11,7 @@ from typing_extensions import TypedDict
 
 from lm_eval.api.metrics import (
     mean,
+    nanmean,
     stderr_for_metric,
 )
 from lm_eval.result_schema import EvalResults, _SampleCount, _TaskMetrics
@@ -42,15 +43,13 @@ def print_writeout(task: Task) -> None:
                 f"Task: {task}; document {inst.doc_id}; context prompt (starting on next line):\
     \n{inst.args[0]}\n(end of prompt on previous line)\ntarget string or answer choice index (starting on next line):\n{task.doc_to_target(inst.doc)}\n(end of target on previous line)"
             )
-            eval_logger.info(f"Request: {str(inst)}")
+            eval_logger.info(f"Request: {inst!s}")
             break
 
 
-def get_sample_size(task, limit: int | float | None) -> int | None:
+def get_sample_size(task, limit: float | None) -> int | None:
     if limit is not None:
-        limit = (
-            int(math.ceil(len(task.eval_docs) * limit)) if limit < 1.0 else int(limit)
-        )
+        limit = math.ceil(len(task.eval_docs) * limit) if limit < 1.0 else int(limit)
     return limit
 
 
@@ -218,8 +217,14 @@ def _compute_task_aggregations(
                 if metric in ["bleu", "chrf", "chrf++", "ter"]
                 else bootstrap_iters,
             )
+            # Missing scores do not add evidence to a singleton nanmean.
+            effective_singleton = (
+                agg_fn is nanmean and sum(not math.isnan(item) for item in items) == 1
+            )
             agg_metrics[f"{metric}_stderr,{filter_key}"] = (
-                stderr_fn(items) if (stderr_fn and len(items) > 1) else "N/A"
+                stderr_fn(items)
+                if (stderr_fn and len(items) > 1 and not effective_singleton)
+                else "N/A"
             )
         else:
             agg_metrics[f"{metric}_stderr,{filter_key}"] = "N/A"
