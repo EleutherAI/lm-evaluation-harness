@@ -352,3 +352,59 @@ def test_exact_match_ignore_punctuation_numeric_separators_are_opt_in():
 
     assert kept["exact_match"] == 0.0
     assert ignored["exact_match"] == 1.0
+
+
+MIXED_ROWS = [
+    {"q": "river?", "many": False},
+    {"q": "capital?", "many": True},
+]
+
+
+def _mixed_target_task(first_row_has_many, **config):
+    """A task where one row has one accepted answer and the other has two."""
+    from datasets import Dataset, DatasetDict
+
+    rows = sorted(MIXED_ROWS, key=lambda r: r["many"] != first_row_has_many)
+    dataset = DatasetDict(test=Dataset.from_list(rows))
+    return ConfigurableTask(
+        config={
+            "task": "mixed_targets",
+            "custom_dataset": lambda **kwargs: dataset,
+            "test_split": "test",
+            "doc_to_text": "{{q}}",
+            **config,
+        }
+    )
+
+
+@pytest.mark.parametrize("first_row_has_many", [True, False])
+def test_generate_until_targets_are_read_per_document(first_row_has_many):
+    task = _mixed_target_task(
+        first_row_has_many,
+        output_type="generate_until",
+        doc_to_target=lambda doc: ["Paris", "paris"] if doc["many"] else "Seine",
+        metric_list=[{"metric": "exact_match"}],
+    )
+    right = {"river?": "Seine", "capital?": "paris"}
+    for doc in task.test_docs():
+        assert task.process_results(doc, [right[doc["q"]]])["exact_match"] == 1.0
+        assert task.process_results(doc, ["wrong"])["exact_match"] == 0.0
+
+
+@pytest.mark.parametrize("first_row_has_many", [True, False])
+def test_multiple_choice_targets_are_read_per_document(first_row_has_many):
+    task = _mixed_target_task(
+        first_row_has_many,
+        output_type="multiple_choice",
+        doc_to_choice=["A", "B", "C"],
+        doc_to_target=lambda doc: [0, 1] if doc["many"] else 0,
+        metric_list=[{"metric": "acc"}],
+    )
+    for doc in task.test_docs():
+        picks = [
+            task.process_results(
+                doc, [(0.0 if i == pick else -9.0, False) for i in range(3)]
+            )["acc"]
+            for pick in range(3)
+        ]
+        assert picks == ([1.0, 1.0, 0.0] if doc["many"] else [1.0, 0.0, 0.0])
