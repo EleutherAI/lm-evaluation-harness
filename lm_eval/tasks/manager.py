@@ -290,6 +290,7 @@ class TaskManager:
         and as part of a group.
         """
         seen: dict[str, str] = {}  # task_name -> source name
+        standalone: dict[str, Task] = {}
         for item in built:
             if isinstance(item, Group):
                 source = item.name
@@ -297,6 +298,13 @@ class TaskManager:
             else:
                 source = item.task_name
                 task_names = [item.task_name]
+                # Asking for the same task twice is harmless. Two different
+                # configs under one name are not: only the last would be run.
+                first = standalone.setdefault(source, item)
+                if first is not item and first.dump_config() != item.dump_config():
+                    raise ValueError(
+                        f"Duplicate task '{source}': two different configs use this name"
+                    )
 
             for name in task_names:
                 if name in seen and seen[name] != source:
