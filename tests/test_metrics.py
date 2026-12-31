@@ -1,4 +1,5 @@
 import math
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -316,6 +317,40 @@ def test_bootstrap_stderr_stays_nan_when_no_replicate_is_usable(monkeypatch):
     xs = [1.0, float("nan"), 3.0]
 
     assert math.isnan(stderr_for_metric(mean, 100)(xs))
+
+
+@pytest.mark.parametrize("missing", [0, 1, 9])
+def test_nanmean_stderr_na_for_single_observed_score(monkeypatch, missing):
+    from lm_eval.evaluator_utils import _compute_task_aggregations
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+    task = SimpleNamespace(task_name="toy", aggregation=lambda: {"acc": nanmean})
+    raw = {("acc", "none"): [0.5] + [math.nan] * missing}
+    metrics, count = _compute_task_aggregations(task, raw, bootstrap_iters=100)
+    assert metrics["acc,none"] == 0.5
+    assert metrics["acc_stderr,none"] == "N/A"
+    assert count == 1 + missing
+
+
+def test_nanmean_stderr_preserves_other_missing_value_cases(monkeypatch):
+    from lm_eval.evaluator_utils import _compute_task_aggregations
+
+    monkeypatch.setenv("DISABLE_MULTIPROC", "1")
+    task = SimpleNamespace(task_name="toy", aggregation=lambda: {"acc": nanmean})
+    values = [0.0, 1.0]
+    original, _ = _compute_task_aggregations(
+        task, {("acc", "none"): values}, bootstrap_iters=100
+    )
+    padded, _ = _compute_task_aggregations(
+        task, {("acc", "none"): [math.nan, *values, math.nan]}, bootstrap_iters=100
+    )
+    all_missing, _ = _compute_task_aggregations(
+        task, {("acc", "none"): [math.nan, math.nan]}, bootstrap_iters=100
+    )
+    assert original["acc,none"] == padded["acc,none"] == 0.5
+    assert original["acc_stderr,none"] == padded["acc_stderr,none"] > 0
+    assert math.isnan(all_missing["acc,none"])
+    assert math.isnan(all_missing["acc_stderr,none"])
 
 
 if __name__ == "__main__":
