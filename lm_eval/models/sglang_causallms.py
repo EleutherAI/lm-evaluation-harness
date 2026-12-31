@@ -213,9 +213,7 @@ class SGLangLM(TemplateLM):
             # - any OOMs will happen right away rather than near the end
             return -len(_requests[0][1]), _requests[0][0]
 
-        # we group requests by their generation_kwargs,
-        # so that we don't try to execute e.g. greedy sampling and temp=0.8 sampling
-        # in the same batch.
+        # Requests in the same batch can have different stop sequences.
         re_ords = Collator(requests, _collate_gen, group_by=None)
         chunks = re_ords.get_batched(
             n=int(self.batch_size) if self.batch_size != "auto" else 0, batch_fn=None
@@ -226,15 +224,12 @@ class SGLangLM(TemplateLM):
             disable=(disable_tqdm or (self.rank != 0)),
             desc="Running generate_until requests",
         )
-        # for each different set of kwargs, we execute all requests, by batch.
         eos = self.tokenizer.decode(self.eot_token_id)
         for chunk in chunks:
-            context_and_encoding, all_gen_kwargs = zip(*chunk)
-            context, context_encoding = zip(*context_and_encoding)
-
             context_encoding_truncated = []
             sampling_params = []
-            for x, gen_kwargs in zip(context_encoding, all_gen_kwargs):
+            response_specs = []
+            for (prompt, x), gen_kwargs in chunk:
                 # unpack our keyword arguments.
                 if isinstance(gen_kwargs, dict):
                     kwargs = copy.deepcopy(gen_kwargs)  # edge case for repeats > 1
@@ -256,10 +251,17 @@ class SGLangLM(TemplateLM):
                     context_encoding_truncated.append(x[-max_ctx_len:])
                 else:
                     context_encoding_truncated.append(x)
-                # create sampling params
+                # Keep the original cache key paired with the stops for this answer.
+                response_specs.append(((prompt, gen_kwargs), until))
+                # Task stops can occur in the reasoning trace before the answer.
+                engine_stops = (
+                    handle_stop_sequences(None, eos=eos)
+                    if self.think_end_token
+                    else until
+                )
                 kwargs = self.modify_gen_kwargs(kwargs)
                 sampling_params.append(
-                    kwargs | {"max_new_tokens": max_gen_toks, "stop": until}
+                    kwargs | {"max_new_tokens": max_gen_toks, "stop": engine_stops}
                 )
             # perform batched generation
             # cont is a list of dic. See here https://github.com/sgl-project/sglang/blob/0a6f18f068e4095fc228e798454e8496c9749214/python/sglang/srt/entrypoints/engine.py#L111 .
@@ -269,16 +271,15 @@ class SGLangLM(TemplateLM):
                 sampling_params=sampling_params,
             )
 
-            # cache generations
-            for output, context in zip(cont, context):
+            for output, (cache_key, answer_stops) in zip(
+                cont, response_specs, strict=True
+            ):
                 generated_text = output.get("text", "")
                 generated_text = postprocess_generated_text(
-                    generated_text, until, self.think_end_token
+                    generated_text, answer_stops, self.think_end_token
                 )
                 res.append(generated_text)
-                self.cache_hook.add_partial(
-                    "generate_until", (context, gen_kwargs), generated_text
-                )
+                self.cache_hook.add_partial("generate_until", cache_key, generated_text)
                 pbar.update(1)
 
         pbar.close()
