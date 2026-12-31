@@ -52,12 +52,10 @@ if __name__ == "__main__":
         lang_sbj_dict = LANG_SUBJECTS[lang_abbr]
 
         que_desc = lang_lib_list[3]
+        template_name = f"_{lang_abbr}_lite_template_yaml"
         with (
             open(f"{CURRENT_DIR}/template/_lang_template_yaml") as reader,
-            open(
-                f"{CURRENT_DIR}/{lang_abbr}/_{lang_abbr}_lite_template_yaml",
-                "w",
-            ) as writer,
+            open(f"{CURRENT_DIR}/{lang_abbr}/{template_name}", "w") as writer,
         ):
             for line in reader:
                 if "{repo_id}" in line:
@@ -121,7 +119,7 @@ if __name__ == "__main__":
                     ans_suffix=lang_lib_list[5].format("X"),
                 )
                 + "\n",
-                "include": f"_{lang_abbr}_template_yaml",
+                "include": template_name,
                 "task": f"{group_name}_{sbj}",
                 "task_alias": sbj,
             }
