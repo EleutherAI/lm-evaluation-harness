@@ -252,6 +252,11 @@ class SGLangLM(TemplateLM):
                 # set the max length in tokens of inputs ("context_enc")
                 # max len for inputs = max length, minus room to generate the max new tokens
                 max_ctx_len = self.max_length - max_gen_toks
+                if max_ctx_len <= 0:
+                    raise ValueError(
+                        f"max_gen_toks={max_gen_toks} must be less than max_length={self.max_length} "
+                        "to leave room for the prompt. Reduce max_gen_toks."
+                    )
                 if len(x) > max_ctx_len:
                     context_encoding_truncated.append(x[-max_ctx_len:])
                 else:
