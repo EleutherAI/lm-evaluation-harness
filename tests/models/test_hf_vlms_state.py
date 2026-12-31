@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, PropertyMock
 
 import pytest
 
@@ -36,4 +36,18 @@ def test_missing_chat_template_restores_tokenizer():
         lm.chat_template("missing")
     assert lm.tokenizer is tokenizer
     assert lm.chat_template("known") == "template"
+    assert lm.tokenizer is tokenizer
+
+
+def test_chat_template_restores_tokenizer_on_processor_error():
+    lm = HFMultimodalLM.__new__(HFMultimodalLM)
+    tokenizer = object()
+    lm.tokenizer = tokenizer
+    lm.processor = Mock()
+    error = RuntimeError("template lookup failed")
+    type(lm.processor).chat_template = PropertyMock(side_effect=error)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        lm.chat_template(True)
+    assert exc_info.value is error
     assert lm.tokenizer is tokenizer
