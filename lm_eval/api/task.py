@@ -1550,7 +1550,7 @@ class ConfigurableTask(Task):
                     f"Sample:\n\n{doc}\n\n"
                 )
 
-            if self.multiple_target:
+            if isinstance(gold, list):
                 acc = 1.0 if pred in gold else 0.0
                 acc_norm = 1.0 if pred_norm in gold else 0.0
                 acc_bytes = 1.0 if pred_byte in gold else 0.0
@@ -1597,9 +1597,11 @@ class ConfigurableTask(Task):
                 # it assumes that doc_to_target returns a number.
                 choices = self.doc_to_choice(doc)
                 gold = choices[gold]
-            # we expect multiple_targets to be a list.
+            # decided per document: datasets can mix one and several references
+            elif isinstance(gold, list):
+                pass
             elif self.multiple_target:
-                gold = list(gold)
+                gold = [gold] if isinstance(gold, str) else list(gold)
             # TODO: handle this better
             elif type(gold) is not type(result) and not (
                 "bypass" in self._metric_fn_list.keys() or isinstance(result, list)
@@ -1608,7 +1610,7 @@ class ConfigurableTask(Task):
                 gold = type(result)(gold)
 
             for metric in self._metric_fn_list.keys():
-                if self.multiple_target:
+                if self.multiple_target or isinstance(gold, list):
                     # in the case where we have multiple targets,
                     # return true if any are true
                     # TODO: this may break for multipLe_target, non zero-or-1 metrics
