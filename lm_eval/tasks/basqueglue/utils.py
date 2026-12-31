@@ -58,23 +58,15 @@ def coref_doc_to_text(x):
 
 
 def micro_f1_score(items):
-    import evaluate
+    from sklearn.metrics import f1_score
 
-    f1_metric = evaluate.load("f1")
-    golds, preds = list(zip(*items))
-    f1_score = f1_metric.compute(references=golds, predictions=preds, average="micro")[
-        "f1"
-    ]
-    return f1_score
+    golds, preds = zip(*items, strict=True)
+    return f1_score(golds, preds, average="micro")
 
 
 def vaxx_f1_score(items):
-    import evaluate
+    from sklearn.metrics import f1_score
 
-    f1_metric = evaluate.load("f1")
-    golds, preds = list(zip(*items))
-    f1_class = f1_metric.compute(
-        references=golds, predictions=preds, labels=[0, 2], average=None
-    )["f1"]
-    f1_score = sum(f1_class) / len(f1_class)
-    return f1_score
+    golds, preds = zip(*items, strict=True)
+    # Average the against and in-favor labels, excluding neutral.
+    return f1_score(golds, preds, labels=[0, 2], average="macro", zero_division=0)
