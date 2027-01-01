@@ -3,7 +3,8 @@
 Self-contained port of the scoring used by https://github.com/djolex999/serbeval, so the
 numbers here match that project's leaderboard. Three item shapes:
 
-* MCQ: A/B/C/D, scored on the first standalone letter in the response.
+* MCQ: A/B/C/D, scored on the last line that holds only a letter, else on the first
+  standalone capital letter in the response.
 * Cloze: the model writes one inflected form. Case, outer punctuation and script
   (Cyrillic/Latin) are folded; Serbian diacritics and intra-word hyphens are NOT
   ("kuca" != "kuća", "kontakt osoba" != "kontakt-osoba").
@@ -21,6 +22,10 @@ from collections.abc import Sequence
 LETTERS = ("A", "B", "C", "D")
 BLANK = "____"
 _LETTER = re.compile(r"\b([ABCD])\b")
+# A line that holds nothing but the answer: "**D**", "b)", "Odgovor: C".
+_LETTER_LINE = re.compile(
+    r"^\W*(?:odgovor\W*)?([ABCD])\W*$", re.IGNORECASE | re.MULTILINE
+)
 
 # --- MCQ ----------------------------------------------------------------------
 
@@ -40,8 +45,12 @@ def doc_to_target(doc: dict) -> str:
 
 
 def _letter(raw: str) -> str | None:
-    # Case-sensitive on purpose: the Serbian conjunctions "a" and "i" would otherwise read
-    # as answer letters when a model explains before answering.
+    # A model that weighs the options in prose names several letters before it answers, so
+    # an answer on a line of its own wins over the first letter mentioned.
+    lines = _LETTER_LINE.findall(raw or "")
+    if lines:
+        return lines[-1].upper()
+    # Case-sensitive on purpose: the Serbian conjunction "a" would otherwise read as answer A.
     match = _LETTER.search(raw or "")
     return match.group(1) if match else None
 
