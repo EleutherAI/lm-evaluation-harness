@@ -512,19 +512,14 @@ class EvaluationTracker:
             sanitized_last_eval_date_results = re.sub(
                 r"[^\w.]", "_", latest_task_results_datetime[config_name]
             )
+            data_files = card_metadata.setdefault(config_name, {"data_files": []})[
+                "data_files"
+            ]
+            data_files.append(
+                {"split": eval_date_sanitized, "path": [str(results_filename)]}
+            )
             if eval_date_sanitized == sanitized_last_eval_date_results:
-                # Ensure that all sample results files are listed in the metadata card
-                current_details_for_task = card_metadata.get(
-                    config_name, {"data_files": []}
-                )
-                current_details_for_task["data_files"].append(
-                    {"split": eval_date_sanitized, "path": [str(results_filename)]}
-                )
-                card_metadata[config_name] = current_details_for_task
-                # If the samples results file is the newest, update the "latest" field in the metadata card
-                card_metadata[config_name]["data_files"].append(
-                    {"split": "latest", "path": [str(results_filename)]}
-                )
+                data_files.append({"split": "latest", "path": [str(results_filename)]})
 
         # Get latest results and extract info to update metadata card examples
         latest_datetime = max(latest_task_results_datetime.values())
