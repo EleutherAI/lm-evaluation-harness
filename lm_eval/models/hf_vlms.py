@@ -8,6 +8,7 @@ from tqdm import tqdm
 from transformers import BatchEncoding
 
 from lm_eval.api.instance import Instance
+from lm_eval.api.model import MultimodalChatPrompt
 from lm_eval.api.registry import register_model
 from lm_eval.models.huggingface import HFLM
 from lm_eval.models.utils import (
@@ -73,7 +74,6 @@ class HFMultimodalLM(HFLM):
         assert self.batch_size != "auto", (
             "Batch size 'auto' is not yet supported for hf-multimodal models."
         )
-        self.chat_applied: bool = False
         # TODO: phi-3.5 "image placeholders" are <image_1>, <image_2>, ... in order. how to handle this case
 
         # HF AutoModelForVision2Seq models have an `image_token_id` value in their configs
@@ -218,7 +218,7 @@ class HFMultimodalLM(HFLM):
     def apply_chat_template(
         self, chat_history: list[dict[str, str]], add_generation_prompt: bool = True
     ) -> str:
-        self.chat_applied = True
+        chat_history = [dict(message) for message in chat_history]
         if not self.interleave:
             for content in chat_history:
                 c = []
@@ -266,11 +266,13 @@ class HFMultimodalLM(HFLM):
                         f"Mismatch in image placeholder count. Expected: {expected_image_count}, Actual: {actual_image_count}"
                     )
 
-        return self.processor.apply_chat_template(
+        rendered = self.processor.apply_chat_template(
             chat_history,
+            tokenize=False,
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
+        return MultimodalChatPrompt(rendered)
 
     def chat_template(self, chat_template: bool | str = False) -> str | None:
         if hasattr(self.processor, "apply_chat_template"):
@@ -289,20 +291,20 @@ class HFMultimodalLM(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         images: list[list],  # TODO: images are pil.Image at the moment, update typehint
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
     ):  # note that this return signature differs from HFLM tok_batch_encode.
         # NOTE: here, we replace <image> tags with our model's corresponding image_token string value.
-        if not self.chat_applied:
-            # TODO<baber>: This still keeps the whitespace in the image placeholder, which is not ideal.
-            strings = [
-                replace_placeholders(
-                    string, DEFAULT_IMAGE_PLACEHOLDER, self.image_token, self.max_images
-                )
-                for string in strings
-            ]
+        strings = [
+            str(string)
+            if isinstance(string, MultimodalChatPrompt)
+            else replace_placeholders(
+                string, DEFAULT_IMAGE_PLACEHOLDER, self.image_token, self.max_images
+            )
+            for string in strings
+        ]
 
         # encode a batch of strings. converts to tensors and pads automatically, unlike tok_encode.
         old_padding_side = self.tokenizer.padding_side
@@ -442,7 +444,7 @@ class HFMultimodalLM(HFLM):
             tuple[tuple[None, str, str], list[int], list[int], list[int]]
         ],  # TODO: update typehint to be correct
         disable_tqdm: bool = False,
-        override_bs: int = None,
+        override_bs: int | None = None,
     ) -> list[tuple[float, bool]]:
         res = []
 
@@ -690,7 +692,7 @@ class HFMultimodalLM(HFLM):
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             if "max_gen_toks" in kwargs.keys():
