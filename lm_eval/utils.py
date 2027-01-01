@@ -221,6 +221,47 @@ def sanitize_list(sub):
         return str(sub)
 
 
+def _split_arg_string(args_string: str) -> list[str]:
+    """Split a comma-separated arg string, ignoring commas inside quotes or brackets.
+
+    A quote only opens a quoted span when it starts a value, i.e. right after
+    ``=`` (optionally with spaces in between). That way an apostrophe inside a
+    word, as in ``until=Bob's``, is treated as a normal character.
+    """
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    quote: str | None = None
+    escaped = False
+
+    for i, char in enumerate(args_string):
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif (
+            char in "\"'"
+            and "".join(buf).rstrip().endswith("=")
+            and char in args_string[i + 1 :]
+        ):
+            quote = char
+        elif char in "[({":
+            depth += 1
+        elif char in "])}":
+            depth = max(depth - 1, 0)
+        elif char == "," and depth == 0:
+            parts.append("".join(buf))
+            buf = []
+            continue
+        buf.append(char)
+
+    parts.append("".join(buf))
+    return [part for part in parts if part]
+
+
 def simple_parse_args_string(args_string: str | None) -> dict:
     """
     Parses something like
@@ -232,7 +273,7 @@ def simple_parse_args_string(args_string: str | None) -> dict:
     args_string = args_string.strip()
     if not args_string:
         return {}
-    arg_list = [arg for arg in args_string.split(",") if arg]
+    arg_list = _split_arg_string(args_string)
     args_dict = {
         kv[0]: handle_arg_string("=".join(kv[1:]))
         for kv in [arg.split("=") for arg in arg_list]
