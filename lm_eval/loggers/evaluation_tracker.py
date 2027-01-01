@@ -13,6 +13,7 @@ from datasets import load_dataset
 from datasets.utils.metadata import MetadataConfigs
 
 from lm_eval.utils import (
+    encode_file_task_name,
     get_file_datetime,
     get_file_task_name,
     get_results_filenames,
@@ -339,9 +340,9 @@ class EvaluationTracker:
                     path = path / str(self.general_config_tracker.model_name_sanitized)
                 path.mkdir(parents=True, exist_ok=True)
 
-                task_name_sanitized = sanitize_model_name(task_name)
+                task_name_encoded = encode_file_task_name(task_name)
                 file_results_samples = (
-                    path / f"samples_{task_name_sanitized}_{self.date_id}.jsonl"
+                    path / f"samples_{task_name_encoded}_{self.date_id}.jsonl"
                 )
                 info_once(eval_logger, f"Saving per-task samples to {path}/*.jsonl")
                 with open(file_results_samples, "a", encoding="utf-8") as f:

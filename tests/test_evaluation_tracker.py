@@ -1,9 +1,11 @@
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from lm_eval.loggers.evaluation_tracker import EvaluationTracker
+from lm_eval.utils import get_file_task_name
 
 
 @pytest.mark.parametrize(
@@ -61,6 +63,51 @@ def test_evaluation_tracker_sanitizes_sample_and_result_paths(
     assert len(sample_files) == 1
     for invalid_char in (":", "/", "\\", "[", "]"):
         assert invalid_char not in sample_files[0].name
+    assert get_file_task_name(sample_files[0].name) == task_name
+
+
+def test_save_results_samples_prevents_task_filename_collisions(tmp_path: Path) -> None:
+    tracker = EvaluationTracker(output_path=str(tmp_path))
+    tracker.general_config_tracker.log_experiment_args(
+        model_source="hf",
+        model_args="pretrained=org/model",
+        system_instruction=None,
+        chat_template=None,
+        fewshot_as_multiturn=False,
+    )
+
+    def _sample(answer: str) -> dict:
+        return {
+            "doc_id": 0,
+            "doc_hash": "a",
+            "prompt_hash": "b",
+            "target_hash": "c",
+            "arguments": [("prompt", answer)],
+            "resps": [[answer]],
+            "filtered_resps": [answer],
+            "target": answer,
+        }
+
+    names = ["babi:task1", "babi__task1", "babi/task1", "babi%3Atask1"]
+    tracker.save_results_aggregated({"results": {n: {"acc": 1.0} for n in names}})
+    for idx, name in enumerate(names):
+        tracker.save_results_samples(name, [_sample(f"answer-{idx}")])
+
+    model_dir = tmp_path / "org__model"
+    files = sorted(model_dir.glob("samples_*.jsonl"))
+    assert len(files) == len(names)
+    recovered = {}
+    for file_path in files:
+        rows = [
+            json.loads(line)["target"]
+            for line in file_path.read_text(encoding="utf-8").splitlines()
+        ]
+        assert len(rows) == 1
+        recovered[get_file_task_name(file_path.name)] = rows[0]
+
+    assert recovered == {
+        name: f"answer-{idx}" for idx, name in enumerate(names)
+    }
 
 
 def test_save_results_samples_standalone_and_posix_hub_path(tmp_path: Path) -> None:
@@ -88,7 +135,7 @@ def test_save_results_samples_standalone_and_posix_hub_path(tmp_path: Path) -> N
     # Calling save_results_samples before save_results_aggregated must not fail on missing date_id
     tracker.save_results_samples(task_name="babi:task1", samples=samples)
     model_dir = tmp_path / "org__model__v1"
-    assert len(list(model_dir.glob("samples_babi__task1_*.jsonl"))) == 1
+    assert len(list(model_dir.glob("samples_babi%3Atask1_*.jsonl"))) == 1
 
     mock_api = MagicMock()
     tracker.api = mock_api

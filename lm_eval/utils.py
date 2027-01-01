@@ -283,11 +283,23 @@ def general_detokenize(string) -> str:
     return string
 
 
+from urllib.parse import quote, unquote
+
+
+def encode_file_task_name(task_name: str) -> str:
+    """
+    Percent-encodes filesystem-unsafe punctuation in a task name while keeping
+    ASCII alphanumerics and `-_.~` intact so distinct task names (e.g.
+    `babi:task1` vs `babi__task1`) never collide on disk.
+    """
+    return quote(task_name, safe="-_.~")
+
+
 def get_file_task_name(filename: str) -> str:
     """
     Given the sample results filenames, extracts and returns the task name.
     """
-    return filename[filename.find("_") + 1 : filename.rfind("_")]
+    return unquote(filename[filename.find("_") + 1 : filename.rfind("_")])
 
 
 def get_file_datetime(filename: str) -> str:
