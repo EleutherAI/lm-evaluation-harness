@@ -13,6 +13,7 @@ from datasets import load_dataset
 from datasets.utils.metadata import MetadataConfigs
 
 from lm_eval.utils import (
+    encode_file_task_name,
     get_file_datetime,
     get_file_task_name,
     get_results_filenames,
@@ -173,6 +174,7 @@ class EvaluationTracker:
             gated (bool): Whether to gate the repository.
         """
         self.general_config_tracker = GeneralConfigTracker()
+        self.date_id = datetime.now().isoformat().replace(":", "-")
 
         self.output_path = output_path
         self.push_results_to_hub = push_results_to_hub
@@ -296,10 +298,7 @@ class EvaluationTracker:
                         repo_id=repo_id,
                         path_or_fileobj=str(file_results_aggregated),
                         path_in_repo=(
-                            os.path.join(
-                                str(self.general_config_tracker.model_name),
-                                file_results_aggregated.name,
-                            )
+                            f"{self.general_config_tracker.model_name_sanitized}/{file_results_aggregated.name}"
                         ),
                         repo_type="dataset",
                         commit_message=f"Adding aggregated results for {self.general_config_tracker.model_name}",
@@ -341,8 +340,9 @@ class EvaluationTracker:
                     path = path / str(self.general_config_tracker.model_name_sanitized)
                 path.mkdir(parents=True, exist_ok=True)
 
+                task_name_encoded = encode_file_task_name(task_name)
                 file_results_samples = (
-                    path / f"samples_{task_name}_{self.date_id}.jsonl"
+                    path / f"samples_{task_name_encoded}_{self.date_id}.jsonl"
                 )
                 info_once(eval_logger, f"Saving per-task samples to {path}/*.jsonl")
                 with open(file_results_samples, "a", encoding="utf-8") as f:
