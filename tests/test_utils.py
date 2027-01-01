@@ -711,3 +711,25 @@ class TestSimpleParseArgsString:
         result = simple_parse_args_string("trust_remote_code=true,temperature=0.7")
         assert result["trust_remote_code"] is True
         assert result["temperature"] == 0.7
+
+    def test_comma_inside_quoted_value(self):
+        result = simple_parse_args_string('pretrained=gpt2,revision="123,4"')
+        assert result == {"pretrained": "gpt2", "revision": "123,4"}
+
+    def test_comma_inside_single_quoted_value(self):
+        result = simple_parse_args_string("stop='a,b',temperature=0")
+        assert result == {"stop": "a,b", "temperature": 0}
+
+    def test_comma_inside_brackets(self):
+        result = simple_parse_args_string('until=["\\n\\n","<s>"],temperature=0')
+        assert result == {"until": '["\\n\\n","<s>"]', "temperature": 0}
+
+    def test_comma_inside_braces(self):
+        result = simple_parse_args_string(
+            'chat_template_args={"a":1,"b":2},dtype=float16'
+        )
+        assert result == {"chat_template_args": '{"a":1,"b":2}', "dtype": "float16"}
+
+    def test_apostrophe_in_word_does_not_swallow_later_args(self):
+        result = simple_parse_args_string("until=Bob's,temperature=0")
+        assert result == {"until": "Bob's", "temperature": 0}
