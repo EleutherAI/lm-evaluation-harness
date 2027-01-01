@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import warnings
 from collections import defaultdict
 from itertools import chain
@@ -18,6 +19,8 @@ from lm_eval.tasks._yaml_loader import load_yaml
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+
+    from lm_eval.config.group import AggMetricConfig
 
 
 class TaskDict(TypedDict):
@@ -281,17 +284,22 @@ class TaskManager:
 
     @staticmethod
     def _check_duplicates(built: list[Task | Group]) -> None:
-        """Check that no task appears in more than one top-level item.
+        """Check for conflicting duplicate groups and tasks shared across top-level items.
 
-        For each top-level item (Task or Group), collect all leaf task names.
-        If any task name appears in multiple top-level items, raise an error.
-        This catches cases like requesting ["group_a", "group_b"] where both
-        groups contain the same task, or requesting a task both standalone
-        and as part of a group.
+        Rejects distinct group definitions that reuse the same group name, while
+        allowing harmless repeated requests for an identical group. Also checks
+        that no leaf task name appears in more than one distinct top-level item.
         """
         seen: dict[str, str] = {}  # task_name -> source name
+        seen_groups: dict[str, Group] = {}  # group_name -> first Group definition
         for item in built:
             if isinstance(item, Group):
+                for grp in (item, *item.get_all_groups()):
+                    first_group = seen_groups.setdefault(grp.name, grp)
+                    if not _same_group(first_group, grp):
+                        raise ValueError(
+                            f"Duplicate group '{grp.name}': two different group definitions use this name"
+                        )
                 source = item.name
                 task_names = [t.task_name for t in item.get_all_tasks()]
             else:
@@ -365,3 +373,44 @@ class TaskManager:
         if list_subtasks:
             result += subtask_table.dumps() + "\n\n"
         return result
+
+
+def _agg_metric_key(agg: AggMetricConfig) -> tuple[Any, ...]:
+    fn = agg.aggregation
+    if callable(fn):
+        try:
+            fn = inspect.getsource(fn)
+        except (TypeError, OSError):
+            fn = getattr(fn, "__qualname__", str(fn))
+    return (agg.metric, agg.filter_list, fn, agg.weight_by_size)
+
+
+def _same_group(first: Group, second: Group) -> bool:
+    """Return True when two Group objects represent the same group definition."""
+    if first is second:
+        return True
+    if (
+        first.name != second.name
+        or first.alias != second.alias
+        or first.metadata != second.metadata
+        or (first.aggregate_metric_list is None)
+        != (second.aggregate_metric_list is None)
+        or [_agg_metric_key(m) for m in (first.aggregate_metric_list or [])]
+        != [_agg_metric_key(m) for m in (second.aggregate_metric_list or [])]
+        or list(first._children.keys()) != list(second._children.keys())
+    ):
+        return False
+    for key, child_a in first._children.items():
+        child_b = second._children[key]
+        if isinstance(child_a, Group) and isinstance(child_b, Group):
+            if not _same_group(child_a, child_b):
+                return False
+        elif isinstance(child_a, Task) and isinstance(child_b, Task):
+            if child_a is not child_b and (
+                type(child_a) is not type(child_b)
+                or child_a.dump_config() != child_b.dump_config()
+            ):
+                return False
+        else:
+            return False
+    return True
