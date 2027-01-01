@@ -8,7 +8,7 @@ from tqdm import tqdm
 from vllm import LLM, SamplingParams, TextPrompt
 from vllm.lora.request import LoRARequest  # noqa: F401
 
-from lm_eval.api.instance import Instance
+from lm_eval.api.model import MultimodalChatPrompt
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
@@ -71,7 +71,6 @@ class VLLM_VLM(VLLM):
             revision=revision,
             trust_remote_code=trust_remote_code,
         )
-        self.chat_applied: bool = False
 
     def tok_batch_multimodal_encode(
         self,
@@ -82,16 +81,17 @@ class VLLM_VLM(VLLM):
     ) -> list[TextPrompt]:
         images = [img[: self.max_images] for img in images]
         # TODO<baber>: is the default placeholder always <image>?
-        if self.chat_applied is False:
-            strings = [
-                replace_placeholders(
-                    string,
-                    DEFAULT_IMAGE_PLACEHOLDER,
-                    DEFAULT_IMAGE_PLACEHOLDER,
-                    self.max_images,
-                )
-                for string in strings
-            ]
+        strings = [
+            str(string)
+            if isinstance(string, MultimodalChatPrompt)
+            else replace_placeholders(
+                string,
+                DEFAULT_IMAGE_PLACEHOLDER,
+                DEFAULT_IMAGE_PLACEHOLDER,
+                self.max_images,
+            )
+            for string in strings
+        ]
 
         outputs = []
         for x, i in zip(strings, images, strict=True):
@@ -157,7 +157,7 @@ class VLLM_VLM(VLLM):
     def apply_chat_template(
         self, chat_history: list[dict[str, Any]], add_generation_prompt=True
     ) -> str:
-        self.chat_applied = True
+        chat_history = [dict(message) for message in chat_history]
         if not self.interleave:
             for content in chat_history:
                 c = []
@@ -205,11 +205,13 @@ class VLLM_VLM(VLLM):
                         f"Mismatch in image placeholder count. Expected: {expected_image_count}, Actual: {actual_image_count}"
                     )
 
-        return self.processor.apply_chat_template(
+        rendered = self.processor.apply_chat_template(
             chat_history,
+            tokenize=False,
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
+        return MultimodalChatPrompt(rendered)
 
     def generate_until(
         self, requests: list["Instance"], disable_tqdm: bool = False
