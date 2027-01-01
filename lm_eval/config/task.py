@@ -201,6 +201,14 @@ class TaskConfig(dict):
                                 metric_value, keep_callable=keep_callable
                             )
                 cfg_dict[k] = v
+            elif k == "filter_list" and isinstance(v, list):
+                for pipeline in v:
+                    for step in pipeline["filter"]:
+                        for key, value in step.items():
+                            if callable(value):
+                                step[key] = self.serialize_function(
+                                    value, keep_callable=keep_callable
+                                )
             elif callable(v):
                 cfg_dict[k] = self.serialize_function(v, keep_callable=keep_callable)
         return cfg_dict
