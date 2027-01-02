@@ -47,7 +47,7 @@ class WandbLogger:
                 f"{e}"
             )
 
-        self.wandb_args: Dict[str, Any] = init_args or {}
+        self.wandb_args: dict[str, Any] = dict(init_args or {})
         self.wandb_config_args: Dict[str, Any] = config_args or {}
 
         # pop the step key from the args to save for all logging calls
