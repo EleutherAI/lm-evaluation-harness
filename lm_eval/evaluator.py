@@ -535,76 +535,87 @@ def evaluate(
     # Cache the limit arg.
     limit_arg = limit
     limits = []
-    for task_name, task in eval_tasks.items():
-        limit = get_sample_size(task, limit_arg)
-        limits.append(limit)
-        task.build_all_requests(
-            limit=limit,
-            samples=samples.get(task_name, None) if samples is not None else samples,
-            rank=lm.rank,
-            world_size=lm.world_size,
-            cache_requests=cache_requests,
-            rewrite_requests_cache=rewrite_requests_cache,
-            system_instruction=system_instruction,
-            apply_chat_template=bool(apply_chat_template),
-            fewshot_as_multiturn=fewshot_as_multiturn,
-            chat_template=getattr(lm, "apply_chat_template", None)
-            if apply_chat_template
-            else None,
-            tokenizer_name=getattr(lm, "tokenizer_name", "")
-            if apply_chat_template
-            else "",
-        )
-        eval_logger.debug(
-            f"Task: {task_name}; number of requests on this rank: {len(task.instances)}"
-        )
-        if write_out:
-            print_writeout(task)
-        # aggregate Instances by LM method requested to get output.
-        for instance in task.instances:
-            reqtype = instance.request_type
-            requests[reqtype].append(instance)
-
-        if lm.world_size > 1:
-            import torch
-
-            instances_rnk = torch.tensor(
-                len(task._instances) if task._instances else 0, device=lm.device
+    has_chat_applied = isinstance(getattr(lm, "chat_applied", None), bool)
+    if has_chat_applied:
+        lm.chat_applied = False
+    try:
+        for task_name, task in eval_tasks.items():
+            limit = get_sample_size(task, limit_arg)
+            limits.append(limit)
+            task.build_all_requests(
+                limit=limit,
+                samples=samples.get(task_name, None)
+                if samples is not None
+                else samples,
+                rank=lm.rank,
+                world_size=lm.world_size,
+                cache_requests=cache_requests,
+                rewrite_requests_cache=rewrite_requests_cache,
+                system_instruction=system_instruction,
+                apply_chat_template=bool(apply_chat_template),
+                fewshot_as_multiturn=fewshot_as_multiturn,
+                chat_template=getattr(lm, "apply_chat_template", None)
+                if apply_chat_template
+                else None,
+                tokenizer_name=getattr(lm, "tokenizer_name", "")
+                if apply_chat_template
+                else "",
             )
-            gathered_item = lm.all_gather(instances_rnk).cpu().detach().numpy().tolist()
-            # "multiple_choice" task types dispatch (several) "loglikelihood" request types
-            reqtype = (
-                "loglikelihood"
-                if task.OUTPUT_TYPE == "multiple_choice"
-                else task.OUTPUT_TYPE
+            eval_logger.debug(
+                f"Task: {task_name}; number of requests on this rank: {len(task.instances)}"
             )
-            # compute number of pseudo-batches to pad with (FSDP/DDP require even batches among ranks)
-            numpad = max(gathered_item) - gathered_item[lm.rank]
-            # todo: may not account for padding in cases like SquadV2 which has multiple req types
-            padding_requests[reqtype] += numpad
+            if write_out:
+                print_writeout(task)
+            # aggregate Instances by LM method requested to get output.
+            for instance in task.instances:
+                reqtype = instance.request_type
+                requests[reqtype].append(instance)
 
-    ### Run LM on inputs, get all outputs ###
-    # execute each type of request
-    for reqtype, reqs in requests.items():
-        eval_logger.info("Running %s requests", reqtype)
-        # create `K` copies of each request `req` based off `K = req.repeats`
-        cloned_reqs = []
-        for req in reqs:
-            cloned_reqs.extend([req] * req.repeats)
+            if lm.world_size > 1:
+                import torch
 
-        if (lm.world_size > 1) and (padding_requests[reqtype] > 0):
-            for _ in range(padding_requests[reqtype]):
+                instances_rnk = torch.tensor(
+                    len(task._instances) if task._instances else 0, device=lm.device
+                )
+                gathered_item = (
+                    lm.all_gather(instances_rnk).cpu().detach().numpy().tolist()
+                )
+                # "multiple_choice" task types dispatch (several) "loglikelihood" request types
+                reqtype = (
+                    "loglikelihood"
+                    if task.OUTPUT_TYPE == "multiple_choice"
+                    else task.OUTPUT_TYPE
+                )
+                # compute number of pseudo-batches to pad with (FSDP/DDP require even batches among ranks)
+                numpad = max(gathered_item) - gathered_item[lm.rank]
+                # todo: may not account for padding in cases like SquadV2 which has multiple req types
+                padding_requests[reqtype] += numpad
+
+        ### Run LM on inputs, get all outputs ###
+        # execute each type of request
+        for reqtype, reqs in requests.items():
+            eval_logger.info("Running %s requests", reqtype)
+            # create `K` copies of each request `req` based off `K = req.repeats`
+            cloned_reqs = []
+            for req in reqs:
                 cloned_reqs.extend([req] * req.repeats)
 
-        # run requests through model
-        resps = getattr(lm, reqtype)(cloned_reqs)
+            if (lm.world_size > 1) and (padding_requests[reqtype] > 0):
+                for _ in range(padding_requests[reqtype]):
+                    cloned_reqs.extend([req] * req.repeats)
 
-        # put responses from model into a list of length K for each request.
-        for x, req in zip(resps, cloned_reqs, strict=True):
-            req.resps.append(x)
+            # run requests through model
+            resps = getattr(lm, reqtype)(cloned_reqs)
 
-        if lm.world_size > 1:
-            lm.barrier()
+            # put responses from model into a list of length K for each request.
+            for x, req in zip(resps, cloned_reqs, strict=True):
+                req.resps.append(x)
+
+            if lm.world_size > 1:
+                lm.barrier()
+    finally:
+        if has_chat_applied:
+            lm.chat_applied = False
 
     RANK = lm.rank
     WORLD_SIZE = lm.world_size
