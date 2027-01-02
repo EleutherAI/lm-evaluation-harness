@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Optional, TypeVar
 
@@ -18,6 +19,26 @@ if TYPE_CHECKING:
 
 
 eval_logger = logging.getLogger(__name__)
+
+
+_STRFTIME_NOW_CALL = re.compile(r"strftime_now\s*\(")
+
+
+def _warn_if_chat_template_can_read_clock(template: object) -> None:
+    """Warn once if the selected chat template can insert the current date or time."""
+    if not isinstance(template, str):
+        return
+    # Ignore mentions that appear only inside Jinja comments.
+    source = re.sub(r"\{#.*?#\}", "", template, flags=re.DOTALL)
+    if _STRFTIME_NOW_CALL.search(source) is None:
+        return
+    utils.warning_once(
+        eval_logger,
+        "The selected chat template can insert the current date or time. "
+        "Benchmark prompts may differ across runs with the same settings. "
+        "For reproducible comparisons, record the rendered date and pin it if the template supports an override.",
+    )
+
 
 T = TypeVar("T", bound="LM")
 
@@ -567,5 +588,7 @@ class TemplateLM(LM):
                 "point any code depending on them will stop working. We recommend setting a valid chat template before "
                 "then to ensure that this model continues working without issues."
             )
+
+        _warn_if_chat_template_can_read_clock(selected_template)
 
         return selected_template
