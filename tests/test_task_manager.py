@@ -1259,7 +1259,7 @@ class TestDuplicateGroupDefinitions:
     """Conflicting group definitions sharing a name must raise instead of overwriting."""
 
     @staticmethod
-    def _make_task(root: Path, name: str, answer: str, prompt: str = "{{q}}"):
+    def _make_task(root: Path, name: str, answer: str, prompt="{{q}}"):
         data = root / f"{name}.jsonl"
         data.write_text(f'{{"q": "{name}", "a": "{answer}"}}\n')
         config = {
@@ -1347,3 +1347,34 @@ class TestDuplicateGroupDefinitions:
 
         loaded_same_spec = tm.load(["test_group", "test_group"])
         assert list(loaded_same_spec["groups"]) == ["test_group"]
+
+    def test_group_with_functools_partial_in_fewshot_config(self, tmp_path):
+        from functools import partial
+
+        def _fmt_prompt(doc, prefix: str = "") -> str:
+            return f"{prefix}{doc['q']}"
+
+        task_same_1 = self._make_task(
+            tmp_path, "a", "lol", prompt=partial(_fmt_prompt, prefix="Q: ")
+        )
+        task_same_2 = self._make_task(
+            tmp_path, "a", "lol", prompt=partial(_fmt_prompt, prefix="Q: ")
+        )
+        task_diff = self._make_task(
+            tmp_path, "a", "lol", prompt=partial(_fmt_prompt, prefix="Question: ")
+        )
+        assert isinstance(
+            task_same_1.dump_config()["fewshot_config"]["doc_to_text"], partial
+        )
+
+        tm = TaskManager(include_defaults=False)
+        loaded = tm.load(
+            [self._make_group("g", task_same_1), self._make_group("g", task_same_2)]
+        )
+        assert list(loaded["groups"]) == ["g"]
+        assert loaded["group_map"] == {"g": ["a"]}
+
+        with pytest.raises(ValueError, match="Duplicate group 'g'"):
+            tm.load(
+                [self._make_group("g", task_same_1), self._make_group("g", task_diff)]
+            )

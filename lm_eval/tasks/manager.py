@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import warnings
 from collections import defaultdict
+from functools import partial
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -375,6 +376,24 @@ class TaskManager:
         return result
 
 
+def _comparable(value: Any) -> Any:
+    """Normalize nested values (such as ``functools.partial``) for structural equality."""
+    if isinstance(value, partial):
+        return (
+            partial,
+            value.func,
+            _comparable(value.args),
+            _comparable(value.keywords),
+        )
+    if isinstance(value, dict):
+        return {k: _comparable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_comparable(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_comparable(v) for v in value)
+    return value
+
+
 def _agg_metric_key(agg: AggMetricConfig) -> tuple[Any, ...]:
     fn = agg.aggregation
     if callable(fn):
@@ -382,7 +401,7 @@ def _agg_metric_key(agg: AggMetricConfig) -> tuple[Any, ...]:
             fn = inspect.getsource(fn)
         except (TypeError, OSError):
             fn = getattr(fn, "__qualname__", str(fn))
-    return (agg.metric, agg.filter_list, fn, agg.weight_by_size)
+    return (agg.metric, _comparable(agg.filter_list), fn, agg.weight_by_size)
 
 
 def _same_group(first: Group, second: Group) -> bool:
@@ -392,7 +411,7 @@ def _same_group(first: Group, second: Group) -> bool:
     if (
         first.name != second.name
         or first.alias != second.alias
-        or first.metadata != second.metadata
+        or _comparable(first.metadata) != _comparable(second.metadata)
         or (first.aggregate_metric_list is None)
         != (second.aggregate_metric_list is None)
         or [_agg_metric_key(m) for m in (first.aggregate_metric_list or [])]
@@ -408,7 +427,8 @@ def _same_group(first: Group, second: Group) -> bool:
         elif isinstance(child_a, Task) and isinstance(child_b, Task):
             if child_a is not child_b and (
                 type(child_a) is not type(child_b)
-                or child_a.dump_config() != child_b.dump_config()
+                or _comparable(child_a.dump_config())
+                != _comparable(child_b.dump_config())
             ):
                 return False
         else:
