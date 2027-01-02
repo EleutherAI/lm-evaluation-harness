@@ -421,3 +421,77 @@ def test_localchatcompletion_remote_tokenizer_unauthenticated(monkeypatch):
     assert captured["verify_certificate"] is False
     assert captured["ca_cert_path"] is None
     assert captured["auth_token"] is None
+
+
+@pytest.fixture(params=[1, 2], ids=["sync", "async"])
+def generation_batch_api(api, request, monkeypatch):
+    api._batch_size = 2
+    api._concurrent = request.param
+    api.max_retries = 1
+    api.cache_hook = MagicMock()
+
+    def mock_responses(*outputs):
+        api.model_call = MagicMock(side_effect=outputs)
+        responses = [
+            DummyAsyncContextManager(
+                MagicMock(ok=True, json=AsyncMock(return_value=out))
+            )
+            for out in outputs
+        ]
+        monkeypatch.setattr(
+            "lm_eval.models.api_models.ClientSession.post",
+            MagicMock(side_effect=responses),
+        )
+
+    return api, mock_responses
+
+
+@pytest.mark.parametrize("indices", [[0], [0, 1, 2], [0, 0], [-1, 0], [0, 2]])
+def test_invalid_generation_batch_does_not_reach_cache(generation_batch_api, indices):
+    api, mock_responses = generation_batch_api
+    mock_responses({"choices": [{"index": i, "text": str(i)} for i in indices]})
+    reqs = [
+        Instance("generate_until", {}, (text, {}), i)
+        for i, text in enumerate(["B", "AAAA"])
+    ]
+    with pytest.raises(ValueError, match=r"generation|choice"):
+        api.generate_until(reqs)
+    api.cache_hook.add_partial.assert_not_called()
+
+
+def test_generation_batch_restores_order_with_partial_last_batch(generation_batch_api):
+    from lm_eval.models.api_models import LMEVAL_MODEL_NONE_ANSWER_PLACEHOLDER
+
+    api, mock_responses = generation_batch_api
+    mock_responses(
+        {"choices": [{"index": 1, "text": "second"}, {"index": 0, "text": None}]},
+        {"choices": [{"index": 0, "text": "last"}]},
+    )
+    reqs = [
+        Instance("generate_until", {}, (text, {}), i)
+        for i, text in enumerate(["B", "AAAA", "CC"])
+    ]
+    assert api.generate_until(reqs) == [
+        "last",
+        LMEVAL_MODEL_NONE_ANSWER_PLACEHOLDER,
+        "second",
+    ]
+
+
+def test_generation_choices_use_indices_local_to_each_response(api):
+    outputs = [
+        {"choices": [{"index": 1, "text": "b"}, {"index": 0, "text": "a"}]},
+        {"choices": [{"index": 0, "text": "c"}]},
+    ]
+    assert api.parse_generations(outputs) == ["a", "b", "c"]
+
+
+def test_multiple_generations_rejected_before_request(api):
+    api.model_call = MagicMock()
+    reqs = [
+        Instance("generate_until", {}, ("first", {}), 0),
+        Instance("generate_until", {}, ("second", {"n": 2}), 1),
+    ]
+    with pytest.raises(ValueError, match="repeats"):
+        api.generate_until(reqs)
+    api.model_call.assert_not_called()

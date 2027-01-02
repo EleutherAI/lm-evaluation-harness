@@ -528,6 +528,7 @@ class TemplateAPI(TemplateLM):
             tmp_answers = (
                 self.parse_generations(
                     outputs=outputs,
+                    expected_batch_size=len(messages),
                 )
                 if generate
                 else self.parse_logprobs(
@@ -729,6 +730,13 @@ class TemplateAPI(TemplateLM):
             requests, all_gen_kwargs = zip(
                 *(req.args for req in requests), strict=False
             )
+        for options in all_gen_kwargs:
+            n = options.get("n")
+            if isinstance(n, int) and n > 1:
+                raise ValueError(
+                    "generate_until expects one generation per prompt. "
+                    "Use the task's repeats setting instead of n > 1."
+                )
         if self.tokenized_requests:
             encodings_list = self.tok_encode(
                 requests, add_special_tokens=self.add_bos_token
@@ -793,6 +801,7 @@ class TemplateAPI(TemplateLM):
                     self.parse_generations(
                         outputs=outputs,
                         contexts=contexts,
+                        expected_batch_size=len(contexts),
                     ),
                     contexts,
                     strict=False,
