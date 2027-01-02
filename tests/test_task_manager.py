@@ -1253,3 +1253,128 @@ class TestIrokobenchRegistration:
                 cfg = load_yaml(entry.yaml_path, resolve_func=True)
                 aggregations = [m.get("aggregation") for m in cfg["metric_list"]]
                 assert any(callable(agg) for agg in aggregations), entry.yaml_path
+
+
+class TestDuplicateGroupDefinitions:
+    """Conflicting group definitions sharing a name must raise instead of overwriting."""
+
+    @staticmethod
+    def _make_task(root: Path, name: str, answer: str, prompt="{{q}}"):
+        data = root / f"{name}.jsonl"
+        data.write_text(f'{{"q": "{name}", "a": "{answer}"}}\n')
+        config = {
+            "task": name,
+            "dataset_path": "json",
+            "dataset_kwargs": {"data_files": {"test": str(data)}},
+            "test_split": "test",
+            "output_type": "generate_until",
+            "doc_to_text": prompt,
+            "doc_to_target": "{{a}}",
+            "num_fewshot": 0,
+            "metric_list": [{"metric": "exact_match"}],
+        }
+        return TaskManager(include_defaults=False).load(config)["tasks"][name]
+
+    @staticmethod
+    def _make_group(name: str, *tasks, weight_by_size: bool = True):
+        from lm_eval.api.group import Group
+        from lm_eval.config.group import AggMetricConfig
+
+        group = Group(
+            name,
+            aggregate_metric_list=[
+                AggMetricConfig(metric="exact_match", weight_by_size=weight_by_size)
+            ],
+        )
+        for task in tasks:
+            group.add(task)
+        return group
+
+    def test_distinct_groups_with_same_name_raise_in_both_orders(self, tmp_path):
+        from lm_eval import simple_evaluate
+
+        task_a = self._make_task(tmp_path, "a", "lol")
+        task_b = self._make_task(tmp_path, "b", "wrong")
+        group_a = self._make_group("g", task_a)
+        group_b = self._make_group("g", task_b)
+
+        tm = TaskManager(include_defaults=False)
+        for order in ([group_a, group_b], [group_b, group_a]):
+            with pytest.raises(
+                ValueError,
+                match="Duplicate group 'g': two different group definitions use this name",
+            ):
+                tm.load(order)
+            with pytest.raises(
+                ValueError,
+                match="Duplicate group 'g': two different group definitions use this name",
+            ):
+                simple_evaluate(
+                    model="dummy",
+                    tasks=order,
+                    task_manager=tm,
+                    bootstrap_iters=0,
+                    log_samples=False,
+                )
+
+    def test_same_group_name_with_different_child_overrides_or_aggregation_raises(
+        self, tmp_path
+    ):
+        task_a1 = self._make_task(tmp_path, "a", "lol", prompt="Prompt 1 {{q}}")
+        task_a2 = self._make_task(tmp_path, "a", "lol", prompt="Prompt 2 {{q}}")
+        tm = TaskManager(include_defaults=False)
+
+        with pytest.raises(ValueError, match="Duplicate group 'g'"):
+            tm.load([self._make_group("g", task_a1), self._make_group("g", task_a2)])
+
+        with pytest.raises(ValueError, match="Duplicate group 'g'"):
+            tm.load(
+                [
+                    self._make_group("g", task_a1, weight_by_size=True),
+                    self._make_group("g", task_a1, weight_by_size=False),
+                ]
+            )
+
+    def test_repeated_identical_group_is_allowed(self, tmp_path):
+        test_configs_path = Path(__file__).parent / "test_configs"
+        tm = TaskManager(include_path=str(test_configs_path), include_defaults=False)
+
+        task_a = self._make_task(tmp_path, "a", "lol")
+        group_a = self._make_group("g", task_a)
+        loaded_same_obj = tm.load([group_a, group_a])
+        assert list(loaded_same_obj["groups"]) == ["g"]
+        assert loaded_same_obj["group_map"] == {"g": ["a"]}
+
+        loaded_same_spec = tm.load(["test_group", "test_group"])
+        assert list(loaded_same_spec["groups"]) == ["test_group"]
+
+    def test_group_with_functools_partial_in_fewshot_config(self, tmp_path):
+        from functools import partial
+
+        def _fmt_prompt(doc, prefix: str = "") -> str:
+            return f"{prefix}{doc['q']}"
+
+        task_same_1 = self._make_task(
+            tmp_path, "a", "lol", prompt=partial(_fmt_prompt, prefix="Q: ")
+        )
+        task_same_2 = self._make_task(
+            tmp_path, "a", "lol", prompt=partial(_fmt_prompt, prefix="Q: ")
+        )
+        task_diff = self._make_task(
+            tmp_path, "a", "lol", prompt=partial(_fmt_prompt, prefix="Question: ")
+        )
+        assert isinstance(
+            task_same_1.dump_config()["fewshot_config"]["doc_to_text"], partial
+        )
+
+        tm = TaskManager(include_defaults=False)
+        loaded = tm.load(
+            [self._make_group("g", task_same_1), self._make_group("g", task_same_2)]
+        )
+        assert list(loaded["groups"]) == ["g"]
+        assert loaded["group_map"] == {"g": ["a"]}
+
+        with pytest.raises(ValueError, match="Duplicate group 'g'"):
+            tm.load(
+                [self._make_group("g", task_same_1), self._make_group("g", task_diff)]
+            )
