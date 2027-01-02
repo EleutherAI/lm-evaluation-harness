@@ -124,15 +124,30 @@ class LocalCompletionsAPI(TemplateAPI):
         return res
 
     @staticmethod
-    def parse_generations(outputs: dict | list[dict], **kwargs) -> list[str]:
+    def parse_generations(
+        outputs: dict | list[dict], *, expected_batch_size: int | None = None, **kwargs
+    ) -> list[str]:
         res = []
         if not isinstance(outputs, list):
             outputs = [outputs]
         for out in outputs:
-            tmp = [None] * len(out["choices"])
-            for choices in out["choices"]:
-                tmp[choices["index"]] = choices["text"]
-            res = res + tmp
+            choices = out["choices"]
+            remaining = set(range(len(choices)))
+            tmp = [None] * len(choices)
+            for choice in choices:
+                index = choice.get("index")
+                if type(index) is not int or index not in remaining:
+                    raise ValueError(
+                        f"Invalid or duplicate completion choice index: {index!r}"
+                    )
+                remaining.remove(index)
+                tmp[index] = choice["text"]
+            res.extend(tmp)
+        # Check the whole batch before either request path caches partial results.
+        if expected_batch_size is not None and len(res) != expected_batch_size:
+            raise ValueError(
+                f"Expected one generation per prompt, got {len(res)} for {expected_batch_size} prompts."
+            )
         return res
 
     @property
