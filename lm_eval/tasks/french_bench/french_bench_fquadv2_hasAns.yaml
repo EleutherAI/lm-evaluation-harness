@@ -10,7 +10,8 @@ validation_split: valid_hasAns
 test_split: test_hasAns
 fewshot_split: valid_hasAns
 doc_to_text: "\nContexte: {{context}}\n\nQuestion: {{question}}\n\nRéponse:"
-doc_to_target: "{% if answers.text| length > 0 %}{{answers.text[0]}}{% else %}{{['Impossible']}}{% endif %}"
+doc_to_target: !function fquadv2.doc_to_target
+process_results: !function fquadv2.process_results_has_ans
 target_delimiter: " "
 should_decontaminate: true
 doc_to_decontamination_query: context
@@ -23,12 +24,14 @@ generation_kwargs:
 #       - function: remove_whitespace
 #       - function: take_first
 metric_list:
-  - metric: !function utils.exact
+  - metric: exact
     aggregation: mean
     higher_is_better: true
-  - metric: !function utils.f1
+  - metric: f1
     aggregation: mean
     higher_is_better: true
-  - metric: !function utils.rouge1
+  - metric: rouge1
     higher_is_better: true
     aggregation: !function utils.rouge1_agg
+metadata:
+  version: 1.0

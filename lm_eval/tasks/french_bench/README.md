@@ -61,6 +61,13 @@ The french bench also includes other tasks from various benchmarks:
 - `french_bench_opus_perplexity`: Opus Perplexity
 
 
+### FQuAD2 scoring
+
+As of version 1.0, `french_bench_fquadv2` and `french_bench_fquadv2_hasAns`
+accept any reference for exact match and take the best token F1 per question.
+Few-shot examples and the `hasAns` ROUGE-1 score still use the first reference.
+For unanswerable questions, the prompt asks for `Impossible`.
+
 ### Usage
 
 ```bash
