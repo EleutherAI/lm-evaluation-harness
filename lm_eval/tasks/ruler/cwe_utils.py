@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License
 import itertools
+import logging
 import random
 
 import datasets
@@ -24,6 +25,8 @@ from lm_eval.tasks.ruler.common_utils import (
     resolve_tokenizer_name,
 )
 
+
+eval_logger = logging.getLogger(__name__)
 
 CONFIG = {
     "tokens_to_generate": 120,
@@ -93,6 +96,9 @@ def sys_word_pair_random(
 ):
     assert tokenizer is not None, "Tokenizer is not provided."
     write_jsons = []
+    skipped = 0
+    last_skip_reason = None
+    min_words = 10
 
     # Find the perfect num_words
     num_words = incremental
@@ -125,23 +131,42 @@ def sys_word_pair_random(
             break
 
     # print("num_words:", num_words)
+    # The loop above subtracts `incremental` on overflow, which lands on 0 when
+    # even `incremental` words do not fit `max_seq_length`.
+    num_words = max(num_words, min_words)
 
     # Generate samples
     for index in tqdm(
         range(num_samples), desc=f"Generating CWE Samples | {max_seq_length}"
     ):
-        used_words = num_words
-        while True:
+        # Try progressively smaller word counts, always ending on `min_words`.
+        # This list is finite, so it always terminates -- the previous
+        # `while True` spun forever once `used_words` reached `incremental`
+        # and the bare `except:` even swallowed `KeyboardInterrupt`.
+        candidates = [
+            *range(max(num_words, min_words), min_words, -incremental),
+            min_words,
+        ]
+        sample = None
+        last_error = None
+        for used_words in candidates:
             try:
                 input_example, input_text, answer = generate_input_output(
                     used_words, max_seq_length
                 )
                 length = len(tokenizer(input_text).input_ids) + tokens_to_generate
-                assert length <= max_seq_length, f"{length} exceeds max_seq_length."
-                break
-            except:  # noqa: E722
-                if used_words > incremental:
-                    used_words -= incremental
+                if length <= max_seq_length:
+                    sample = (input_example, input_text, answer, length)
+                    break
+                last_error = f"{length} exceeds max_seq_length={max_seq_length}"
+            except Exception as e:  # noqa: BLE001 - any failure means "try smaller"
+                last_error = e
+
+        if sample is None:
+            skipped += 1
+            last_skip_reason = last_error
+            continue
+        input_example, input_text, answer, length = sample
 
         if remove_newline_tab:
             input_text = " ".join(
@@ -164,6 +189,22 @@ def sys_word_pair_random(
         }
         write_jsons.append(formatted_output)
 
+    if skipped:
+        eval_logger.warning(
+            "Skipped %s/%s CWE samples | max_seq_length=%s: could not fit them "
+            "within the sequence length. Last reason: %s",
+            skipped,
+            num_samples,
+            max_seq_length,
+            last_skip_reason,
+        )
+    if not write_jsons:
+        raise ValueError(
+            f"Could not generate any CWE sample at max_seq_length={max_seq_length}. "
+            "It leaves no room for the prompt template, word list and "
+            f"{tokens_to_generate} generated tokens. Raise `max_seq_lengths` for "
+            "this task."
+        )
     return write_jsons
 
 

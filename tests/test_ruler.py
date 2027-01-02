@@ -23,6 +23,7 @@ import pytest
 
 from lm_eval.tasks.ruler.common_utils import get_tokenizer, resolve_tokenizer_name
 from lm_eval.tasks.ruler.qa_utils import generate_samples
+from lm_eval.tasks.ruler.vt_utils import sys_vartrack_w_noise_random
 
 
 class RunawayLoop(BaseException):
@@ -123,6 +124,128 @@ def test_generate_samples_drops_only_the_oversized():
         incremental=10,
     )
     assert [s["index"] for s in samples] == [0, 1, 3, 4]
+
+
+def test_vt_rejects_impossible_seq_length():
+    """When no VT sample fits, fail with an actionable error instead of looping."""
+    with pytest.raises(ValueError, match="Could not generate any VT sample"):
+        sys_vartrack_w_noise_random(
+            tokenizer=FakeTokenizer(),
+            num_samples=2,
+            max_seq_length=50,
+            incremental=5,
+        )
+
+
+def test_vt_keeps_samples_that_fit():
+    """VT samples that fit are still produced within the sequence budget."""
+    samples = sys_vartrack_w_noise_random(
+        tokenizer=FakeTokenizer(),
+        num_samples=2,
+        max_seq_length=500,
+        incremental=5,
+    )
+    assert len(samples) == 2
+    assert all(s["length"] <= 500 for s in samples)
+    assert all(s["max_length"] == 500 for s in samples)
+
+
+def test_vt_drops_only_the_oversized(monkeypatch):
+    """If one VT sample never fits, skip it instead of looping or duplicating."""
+    from lm_eval.tasks.ruler import vt_utils
+
+    real_gen = vt_utils.generate_input_output
+    calls = 0
+
+    def fake_gen(num_noises, num_chains, num_hops, is_icl=False):
+        nonlocal calls
+        calls += 1
+        # Sizing loop: 5 noises fits, 10 noises overflows -> num_noises = 5.
+        if calls == 1:
+            return real_gen(num_noises, num_chains, num_hops, is_icl=is_icl)
+        if calls == 2:
+            return "x " * 600, ["A"]
+        # Sample 0 succeeds on call 3; sample 1 overflows at every shrink step.
+        if calls == 3:
+            return real_gen(num_noises, num_chains, num_hops, is_icl=is_icl)
+        if calls in (4, 5):
+            return "x " * 600, ["A"]
+        return real_gen(num_noises, num_chains, num_hops, is_icl=is_icl)
+
+    monkeypatch.setattr(vt_utils, "generate_input_output", fake_gen)
+    samples = sys_vartrack_w_noise_random(
+        tokenizer=FakeTokenizer(),
+        num_samples=3,
+        max_seq_length=500,
+        incremental=5,
+    )
+    assert [s["index"] for s in samples] == [0, 2]
+
+
+def test_cwe_rejects_impossible_seq_length():
+    """When no CWE sample fits, fail with an actionable error instead of looping."""
+    pytest.importorskip("wonderwords")
+    from lm_eval.tasks.ruler.cwe_utils import sys_word_pair_random
+
+    with pytest.raises(ValueError, match="Could not generate any CWE sample"):
+        sys_word_pair_random(
+            num_samples=2,
+            max_seq_length=100,
+            tokenizer=FakeTokenizer(),
+            incremental=10,
+            tokens_to_generate=120,
+        )
+
+
+def test_cwe_keeps_samples_that_fit():
+    """CWE samples that fit are still produced within the sequence budget."""
+    pytest.importorskip("wonderwords")
+    from lm_eval.tasks.ruler.cwe_utils import sys_word_pair_random
+
+    samples = sys_word_pair_random(
+        num_samples=2,
+        max_seq_length=600,
+        tokenizer=FakeTokenizer(),
+        incremental=10,
+        tokens_to_generate=20,
+    )
+    assert len(samples) == 2
+    assert all(s["length"] <= 600 for s in samples)
+    assert all(len(s["outputs"]) == 10 for s in samples)
+
+
+def test_cwe_drops_only_the_oversized(monkeypatch):
+    """If one CWE sample never fits, skip it instead of looping or duplicating."""
+    pytest.importorskip("wonderwords")
+    from lm_eval.tasks.ruler import cwe_utils
+
+    real_gen = cwe_utils.generate_input_output
+    calls = 0
+
+    def fake_gen(num_words, max_seq_length, freq_cw=30, freq_ucw=3, num_cw=10):
+        nonlocal calls
+        calls += 1
+        # Sizing loop: 10 words fits, 20 words overflows -> num_words = 10.
+        if calls == 1:
+            return real_gen(num_words, max_seq_length, freq_cw, freq_ucw, num_cw)
+        if calls == 2:
+            return "", "x " * 700, ["w"] * 10
+        # Sample 0 succeeds on call 3; sample 1 overflows at every shrink step.
+        if calls == 3:
+            return real_gen(num_words, max_seq_length, freq_cw, freq_ucw, num_cw)
+        if calls == 4:
+            return "", "x " * 700, ["w"] * 10
+        return real_gen(num_words, max_seq_length, freq_cw, freq_ucw, num_cw)
+
+    monkeypatch.setattr(cwe_utils, "generate_input_output", fake_gen)
+    samples = cwe_utils.sys_word_pair_random(
+        num_samples=3,
+        max_seq_length=600,
+        tokenizer=FakeTokenizer(),
+        incremental=10,
+        tokens_to_generate=20,
+    )
+    assert [s["index"] for s in samples] == [0, 2]
 
 
 # Every task builder reachable from a `custom_dataset: !function ...` entry in
