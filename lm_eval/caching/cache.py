@@ -32,10 +32,13 @@ CACHE_KEY_HASH_LEN = 16
 
 
 def _cache_file_path(file_name: str) -> str:
-    safe_file_name = re.sub(r"[/\\\\]+", "_", file_name)
+    safe_file_name = re.sub(r"[/\\]+", "_", file_name)
     basename = f"{safe_file_name}{FILE_SUFFIX}"
 
-    if len(basename.encode("utf-8")) <= MAX_CACHE_FILENAME_BYTES:
+    if (
+        safe_file_name == file_name
+        and len(basename.encode("utf-8")) <= MAX_CACHE_FILENAME_BYTES
+    ):
         return os.path.join(PATH, basename)
 
     file_name_hash = hashlib.sha256(file_name.encode("utf-8")).hexdigest()[
@@ -82,7 +85,17 @@ def delete_cache(key: str = ""):
         # deleting an absent cache is a no-op; do not create filesystem state
         return
 
+    if not key:
+        for file in files:
+            if file.endswith(FILE_SUFFIX):
+                os.unlink(os.path.join(PATH, file))
+        return
+
+    exact_basename = os.path.basename(_cache_file_path(key))
+    has_separator = "/" in key or "\\" in key
+
     for file in files:
-        if file.startswith(key) and file.endswith(FILE_SUFFIX):
-            file_path = f"{PATH}/{file}"
-            os.unlink(file_path)
+        if not file.endswith(FILE_SUFFIX):
+            continue
+        if file == exact_basename or (not has_separator and file.startswith(key)):
+            os.unlink(os.path.join(PATH, file))
