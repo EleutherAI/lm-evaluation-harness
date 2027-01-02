@@ -2,9 +2,10 @@
 Utility functions for CNN/DailyMail summarization task evaluation.
 """
 
+import os
 import re
-from collections import defaultdict
-from typing import Any, Dict, List
+from functools import lru_cache
+from typing import Any
 
 
 try:
@@ -16,7 +17,7 @@ except ImportError:
     print("Warning: rouge_score not installed. Install with: pip install rouge-score")
 
 try:
-    from bert_score import score as bert_score
+    from bert_score import BERTScorer
 
     BERTSCORE_AVAILABLE = True
 except ImportError:
@@ -42,8 +43,8 @@ def normalize_text(text: str) -> str:
 
 
 def calculate_rouge_scores(
-    predictions: List[str], references: List[str]
-) -> Dict[str, float]:
+    predictions: list[str], references: list[str]
+) -> dict[str, float]:
     """
     Calculate ROUGE scores for a list of predictions and references.
 
@@ -63,7 +64,7 @@ def calculate_rouge_scores(
     rouge2_scores = []
     rougeL_scores = []
 
-    for pred, ref in zip(predictions, references):
+    for pred, ref in zip(predictions, references, strict=False):
         pred = normalize_text(pred)
         ref = normalize_text(ref)
 
@@ -79,9 +80,15 @@ def calculate_rouge_scores(
     }
 
 
+@lru_cache(maxsize=1)
+def _get_bert_scorer(_pid: int):
+    # Keep the model across documents, but don't reuse a parent's scorer after fork.
+    return BERTScorer(lang="en", model_type="distilbert-base-uncased")
+
+
 def calculate_bertscore(
-    predictions: List[str], references: List[str]
-) -> Dict[str, float]:
+    predictions: list[str], references: list[str]
+) -> dict[str, float]:
     """
     Calculate BERTScore for a list of predictions and references.
 
@@ -99,20 +106,14 @@ def calculate_bertscore(
             "bertscore_f1": 0.0,
         }
 
+    if len(predictions) != len(references):
+        raise ValueError("Different number of predictions and references")
+
     # Normalize texts
     predictions = [normalize_text(p) for p in predictions]
     references = [normalize_text(r) for r in references]
 
-    # Calculate BERTScore
-    # Using distilbert-base-uncased for faster computation
-    # You can change to 'roberta-large' for better quality
-    P, R, F1 = bert_score(
-        predictions,
-        references,
-        lang="en",
-        model_type="distilbert-base-uncased",
-        verbose=False,
-    )
+    P, R, F1 = _get_bert_scorer(os.getpid()).score(predictions, references)
 
     return {
         "bertscore_precision": P.mean().item(),
@@ -121,7 +122,7 @@ def calculate_bertscore(
     }
 
 
-def process_results(doc: Dict[str, Any], results: List[str]) -> Dict[str, float]:
+def process_results(doc: dict[str, Any], results: list[str]) -> dict[str, float]:
     """
     Process results for a single document.
 
@@ -163,12 +164,8 @@ def process_results(doc: Dict[str, Any], results: List[str]) -> Dict[str, float]
     # Calculate BERTScore
     bertscore_results = {}
     if BERTSCORE_AVAILABLE:
-        P, R, F1 = bert_score(
-            [generated_summary],
-            [reference_summary],
-            lang="en",
-            model_type="distilbert-base-uncased",
-            verbose=False,
+        P, R, F1 = _get_bert_scorer(os.getpid()).score(
+            [generated_summary], [reference_summary]
         )
         bertscore_results = {
             "bertscore_precision": P[0].item(),
@@ -205,7 +202,7 @@ def postprocess_generation(generation: str) -> str:
     return generation
 
 
-def filter_long_articles(doc: Dict[str, Any]) -> bool:
+def filter_long_articles(doc: dict[str, Any]) -> bool:
     """
     Filter out articles that are too long.
 
@@ -221,7 +218,7 @@ def filter_long_articles(doc: Dict[str, Any]) -> bool:
     return word_count <= 2000
 
 
-def doc_to_choice(doc: Dict[str, Any]) -> List[str]:
+def doc_to_choice(doc: dict[str, Any]) -> list[str]:
     """
     For multiple-choice format (not used in summarization, but kept for compatibility).
 
