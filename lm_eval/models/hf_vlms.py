@@ -218,7 +218,7 @@ class HFMultimodalLM(HFLM):
     def apply_chat_template(
         self, chat_history: list[dict[str, str]], add_generation_prompt: bool = True
     ) -> str:
-        self.chat_applied = True
+        formatted_history = []
         if not self.interleave:
             for content in chat_history:
                 c = []
@@ -237,7 +237,7 @@ class HFMultimodalLM(HFLM):
                 # Add single text entry at the end
                 c.append({"type": "text", "text": text})
 
-                content["content"] = c
+                formatted_history.append({**content, "content": c})
         else:
             for content in chat_history:
                 c = []
@@ -259,28 +259,29 @@ class HFMultimodalLM(HFLM):
                         c.append({"type": "image"})
                         actual_image_count += 1
 
-                content["content"] = c
-
                 if actual_image_count != expected_image_count:
                     raise ValueError(
                         f"Mismatch in image placeholder count. Expected: {expected_image_count}, Actual: {actual_image_count}"
                     )
 
-        return self.processor.apply_chat_template(
-            chat_history,
+                formatted_history.append({**content, "content": c})
+
+        chat_templated = self.processor.apply_chat_template(
+            formatted_history,
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
+        self.chat_applied = True
+        return chat_templated
 
     def chat_template(self, chat_template: bool | str = False) -> str | None:
         if hasattr(self.processor, "apply_chat_template"):
             _tokenizer = self.tokenizer
             self.tokenizer = self.processor
-
-            selected_template = super().chat_template(chat_template)
-
-            self.tokenizer = _tokenizer
-            return selected_template
+            try:
+                return super().chat_template(chat_template)
+            finally:
+                self.tokenizer = _tokenizer
         else:
             return super().chat_template(chat_template)
 
@@ -289,7 +290,7 @@ class HFMultimodalLM(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         images: list[list],  # TODO: images are pil.Image at the moment, update typehint
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
@@ -442,7 +443,7 @@ class HFMultimodalLM(HFLM):
             tuple[tuple[None, str, str], list[int], list[int], list[int]]
         ],  # TODO: update typehint to be correct
         disable_tqdm: bool = False,
-        override_bs: int = None,
+        override_bs: int | None = None,
     ) -> list[tuple[float, bool]]:
         res = []
 
@@ -690,7 +691,7 @@ class HFMultimodalLM(HFLM):
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             if "max_gen_toks" in kwargs.keys():
