@@ -69,4 +69,4 @@ For adding novel benchmarks/datasets to the library:
 
 ### Changelog
 
-* `turblimp` v1.0 (2027-01-XX, PR #XXXX): drop the 20 pairs whose two sentences are identical. They were always scored as correct, so `turblimp_anaphor_agreement`, `turblimp_quantifiers` and `turblimp_core` scores from version 0 are not comparable with version 1.0.
+* `turblimp` v1.0 (2027-01-02, PR #5220): drop the 20 pairs whose two sentences are identical. They were always scored as correct, so `turblimp_anaphor_agreement`, `turblimp_quantifiers` and `turblimp_core` scores from version 0 are not comparable with version 1.0.
