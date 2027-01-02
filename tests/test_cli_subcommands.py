@@ -333,6 +333,32 @@ class TestRunCommand:
         mock_simple_evaluate.assert_called_once()
         mock_make_table.assert_called_once()
 
+    def test_step_only_wandb_run_logs_and_finishes(self):
+        parser = argparse.ArgumentParser()
+        command = Run.create(parser.add_subparsers())
+        args = parser.parse_args(
+            ["run", "--model", "dummy", "--tasks", "example", "--wandb_args", "step=42"]
+        )
+        results = {
+            "results": {"example": {"acc,none": 0.5}},
+            "config": {"batch_sizes": [1]},
+            "configs": {"example": {}},
+        }
+        wandb = MagicMock(__version__="0.23.1", run=None)
+        with (
+            patch("lm_eval.config.evaluate_config.EvaluatorConfig.process_tasks"),
+            patch("lm_eval.simple_evaluate", return_value=results),
+            patch("lm_eval.utils.make_table"),
+            patch.dict(sys.modules, {"wandb": wandb}),
+            patch("lm_eval.loggers.wandb_logger.get_wandb_printer"),
+        ):
+            command._execute(args)
+
+        wandb.init.assert_called_once_with()
+        run = wandb.init.return_value
+        run.log.assert_any_call({"example/acc": 0.5}, step=42)
+        run.finish.assert_called_once_with()
+
 
 class TestValidateCommand:
     """Test the Validate subcommand."""
