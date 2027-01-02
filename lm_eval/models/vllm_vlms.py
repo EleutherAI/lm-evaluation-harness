@@ -8,7 +8,6 @@ from tqdm import tqdm
 from vllm import LLM, SamplingParams, TextPrompt
 from vllm.lora.request import LoRARequest  # noqa: F401
 
-from lm_eval.api.instance import Instance
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
@@ -157,7 +156,7 @@ class VLLM_VLM(VLLM):
     def apply_chat_template(
         self, chat_history: list[dict[str, Any]], add_generation_prompt=True
     ) -> str:
-        self.chat_applied = True
+        formatted_history = []
         if not self.interleave:
             for content in chat_history:
                 c = []
@@ -176,7 +175,7 @@ class VLLM_VLM(VLLM):
                 # Add single text entry at the end
                 c.append({"type": "text", "text": text})
 
-                content["content"] = c
+                formatted_history.append({**content, "content": c})
         else:
             for content in chat_history:
                 c = []
@@ -198,18 +197,20 @@ class VLLM_VLM(VLLM):
                         c.append({"type": "image"})
                         actual_image_count += 1
 
-                content["content"] = c
-
                 if actual_image_count != expected_image_count:
                     raise ValueError(
                         f"Mismatch in image placeholder count. Expected: {expected_image_count}, Actual: {actual_image_count}"
                     )
 
-        return self.processor.apply_chat_template(
-            chat_history,
+                formatted_history.append({**content, "content": c})
+
+        chat_templated = self.processor.apply_chat_template(
+            formatted_history,
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
+        self.chat_applied = True
+        return chat_templated
 
     def generate_until(
         self, requests: list["Instance"], disable_tqdm: bool = False
