@@ -496,6 +496,7 @@ class TemplateAPI(TemplateLM):
         generate: bool = True,
         cache_keys: list | None = None,
         ctxlens: list[int] | None = None,
+        contexts: list | None = None,
         gen_kwargs: dict | None = None,
         **kwargs,
     ) -> list[str] | list[tuple[float, bool]] | None:
@@ -506,6 +507,7 @@ class TemplateAPI(TemplateLM):
             generate=generate,
             gen_kwargs=gen_kwargs,
             seed=self._seed,
+            eos=self.eos_string,
             **kwargs,
         )
         cache_method = "generate_until" if generate else "loglikelihood"
@@ -528,6 +530,7 @@ class TemplateAPI(TemplateLM):
             tmp_answers = (
                 self.parse_generations(
                     outputs=outputs,
+                    contexts=contexts,
                 )
                 if generate
                 else self.parse_logprobs(
@@ -549,8 +552,11 @@ class TemplateAPI(TemplateLM):
                     answers.append(a)
 
             if cache_keys:
-                for res, cache in zip(answers, cache_keys, strict=False):
-                    self.cache_hook.add_partial(cache_method, cache, res)
+                for raw_answer, res, cache in zip(
+                    tmp_answers, answers, cache_keys, strict=False
+                ):
+                    if raw_answer is not None and cache is not None:
+                        self.cache_hook.add_partial(cache_method, cache, res)
             return answers
         # If the retries also fail
         except BaseException as e:
@@ -592,9 +598,15 @@ class TemplateAPI(TemplateLM):
         *,
         generate: bool = True,
         ctxlens: list[int] | None = None,
+        contexts: list | None = None,
         **kwargs,
     ) -> list[list[str]] | list[list[tuple[float, bool]]]:
         ctxlens = ctxlens or [None] * len(requests)
+        context_chunks = (
+            chunks(contexts, n=self._batch_size)
+            if contexts is not None
+            else itertools.repeat(None)
+        )
         conn = TCPConnector(limit=self._concurrent, ssl=self.verify_certificate)
         sem = asyncio.Semaphore(self._concurrent)
         async with ClientSession(
@@ -618,13 +630,15 @@ class TemplateAPI(TemplateLM):
                         cache_keys=cache_key,
                         generate=generate,
                         ctxlens=ctxlen,
+                        contexts=context,
                         **kwargs,
                     )
                 )
-                for message, cache_key, ctxlen in zip(
+                for message, cache_key, ctxlen, context in zip(
                     chunks(requests, n=self._batch_size),
                     chunks(cache_keys, n=self._batch_size),
                     chunks(ctxlens, n=self._batch_size),
+                    context_chunks,
                     strict=False,
                 )
             ]
@@ -841,6 +855,7 @@ class TemplateAPI(TemplateLM):
                             req,
                             cache_keys=[(ctx, all_gen_kwargs[0]) for ctx in contexts],
                             generate=True,
+                            contexts=contexts,
                             gen_kwargs=copy.deepcopy(all_gen_kwargs[0]),
                         )
                     )

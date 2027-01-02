@@ -421,3 +421,148 @@ def test_localchatcompletion_remote_tokenizer_unauthenticated(monkeypatch):
     assert captured["verify_certificate"] is False
     assert captured["ca_cert_path"] is None
     assert captured["auth_token"] is None
+
+
+def _make_mock_async_session(response_json):
+    mock_response = AsyncMock()
+    mock_response.ok = True
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json = AsyncMock(return_value=response_json)
+
+    mock_post_ctx = AsyncMock()
+    mock_post_ctx.__aenter__ = AsyncMock(return_value=mock_response)
+    mock_post_ctx.__aexit__ = AsyncMock(return_value=None)
+
+    session = MagicMock()
+    session.post = MagicMock(return_value=mock_post_ctx)
+    return session
+
+
+def test_amodel_call_passes_eos_string():
+    model = LocalCompletionsAPI(
+        base_url="http://test-url.com",
+        tokenizer_backend=None,
+        model="gpt-3.5-turbo",
+        eos_string="<|eot_id|>",
+    )
+    session = _make_mock_async_session({"choices": [{"index": 0, "text": "ok"}]})
+
+    async def run():
+        sem = asyncio.Semaphore(1)
+        return await model.amodel_call(
+            session=session,
+            sem=sem,
+            messages=["hello"],
+            generate=True,
+            gen_kwargs={"until": ["\n\n"]},
+        )
+
+    assert asyncio.run(run()) == ["ok"]
+    sent_payload = session.post.call_args.kwargs["json"]
+    assert sent_payload["stop"] == ["\n\n", "<|eot_id|>"]
+
+
+def test_amodel_call_skips_none_cache_keys_and_null_generations():
+    model = LocalCompletionsAPI(
+        base_url="http://test-url.com",
+        tokenizer_backend=None,
+        model="gpt-3.5-turbo",
+    )
+    cache_hook = MagicMock()
+    model.set_cache_hook(cache_hook)
+
+    # loglikelihood_rolling passes cache_keys=[None]
+    ll_session = _make_mock_async_session(
+        {
+            "choices": [
+                {
+                    "index": 0,
+                    "logprobs": {
+                        "tokens": ["a", "b", "c"],
+                        "token_logprobs": [None, -0.5, -0.1],
+                        "top_logprobs": [None, {"b": -0.5}, {"c": -0.1}],
+                    },
+                }
+            ]
+        }
+    )
+
+    async def run_ll():
+        sem = asyncio.Semaphore(1)
+        return await model.amodel_call(
+            session=ll_session,
+            sem=sem,
+            messages=["ab"],
+            generate=False,
+            cache_keys=[None],
+            ctxlens=[1],
+        )
+
+    assert asyncio.run(run_ll()) == [(-0.5, True)]
+    cache_hook.add_partial.assert_not_called()
+
+    # Null generation should return placeholder without polluting partial cache
+    gen_session = _make_mock_async_session(
+        {
+            "choices": [
+                {"index": 0, "text": None},
+                {"index": 1, "text": "valid"},
+            ]
+        }
+    )
+
+    async def run_gen():
+        sem = asyncio.Semaphore(1)
+        return await model.amodel_call(
+            session=gen_session,
+            sem=sem,
+            messages=["q1", "q2"],
+            generate=True,
+            cache_keys=[("q1", {}), ("q2", {})],
+            gen_kwargs={},
+        )
+
+    assert asyncio.run(run_gen()) == ["", "valid"]
+    cache_hook.add_partial.assert_called_once_with(
+        "generate_until", ("q2", {}), "valid"
+    )
+
+
+def test_generate_until_async_passes_chunked_contexts_to_parse_generations():
+    seen_contexts = []
+
+    class ContextCapturingAPI(LocalCompletionsAPI):
+        def parse_generations(self, outputs, **kwargs):
+            seen_contexts.append(kwargs.get("contexts"))
+            return super().parse_generations(outputs, **kwargs)
+
+    model = ContextCapturingAPI(
+        base_url="http://test-url.com",
+        tokenizer_backend=None,
+        model="gpt-3.5-turbo",
+        num_concurrent=2,
+        batch_size=2,
+    )
+    mock_session = _make_mock_async_session(
+        {"choices": [{"index": 0, "text": "a"}, {"index": 1, "text": "b"}]}
+    )
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=None)
+
+    requests = [
+        Instance(
+            request_type="generate_until",
+            doc={},
+            arguments=(ctx, {"until": ["\n"]}),
+            idx=i,
+        )
+        for i, ctx in enumerate(["ctx-1", "ctx-22", "ctx-333", "ctx-4444"])
+    ]
+
+    with patch("lm_eval.models.api_models.ClientSession", return_value=mock_session):
+        results = model.generate_until(requests)
+
+    assert len(results) == 4
+    flattened = [ctx for batch in seen_contexts for ctx in batch]
+    assert sorted(flattened) == ["ctx-1", "ctx-22", "ctx-333", "ctx-4444"]
+    assert all(len(batch) == 2 for batch in seen_contexts)
