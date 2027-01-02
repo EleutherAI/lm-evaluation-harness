@@ -62,4 +62,11 @@ For adding novel benchmarks/datasets to the library:
   * [x] If yes, does the original paper provide a reference implementation? If so, have you checked against the reference implementation and documented how to run such a test?
 
 
+### Notes on the data
+
+* 20 of the 16,000 pairs use the same sentence as both the grammatical and the ungrammatical version (10 in `anaphor_agreement`, 10 in `quantifiers`). Both choices then get the same log-likelihood, the tie goes to the first choice (the gold one), and these pairs were always scored as correct. Since version 1.0 they are dropped, so these two subtasks have 990 pairs each.
+* In 9,440 of the remaining 15,980 pairs the two sentences differ in length. In six phenomena every pair does, always in the same direction: the grammatical sentence is always shorter in `island_effects`, `passives` and `quantifiers`, and always longer in `binding`, `determiners` and `suspended_affixation` (counted in characters). Sentence length can therefore decide a subtask on its own. Compare scores with a model with random weights and the same tokenizer before reading a single subtask as grammatical knowledge.
+
 ### Changelog
+
+* `turblimp` v1.0 (2027-01-02, PR #5220): drop the 20 pairs whose two sentences are identical. They were always scored as correct, so `turblimp_anaphor_agreement`, `turblimp_quantifiers` and `turblimp_core` scores from version 0 are not comparable with version 1.0.
