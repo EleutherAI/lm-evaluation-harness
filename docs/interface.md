@@ -149,15 +149,13 @@ Models like Qwen3 or DeepSeek-R1 can produce a chain-of-thought reasoning trace 
 - `enable_thinking`: Activates thinking mode in the chat template (passed as a kwarg to `apply_chat_template`).
 - `think_end_token`: The delimiter marking the end of the thinking section. Everything up to and including the last occurrence of this token is discarded from the output. **This option is required when using `enable_thinking=True`.**
 
-With the `vllm` or `sglang` backends, `think_end_token` must be a **string** (e.g. `</think>`):
+With the `sglang` backend, `think_end_token` must be a **string** (e.g. `</think>`). With the `hf` or `vllm` backends, `think_end_token` can be either a **string** (e.g. `</think>`) or a **token ID** (integer). Using the token ID avoids edge cases where the token string appears in normal text:
 
 ```bash
 lm-eval run --model vllm \
   --model_args pretrained=Qwen/Qwen3-32B,enable_thinking=True,think_end_token="</think>" \
   --tasks gsm8k --apply_chat_template
 ```
-
-With the `hf` backend, `think_end_token` can be either a **string** or a **token ID** (integer). Using the token ID avoids edge cases where the token string appears in normal text:
 
 ```bash
 lm-eval run --model hf \

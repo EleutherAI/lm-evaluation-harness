@@ -84,8 +84,9 @@ class VLLM(TemplateLM):
         # VLLM: enable thinking tags in the prompt.
         enable_thinking: bool | None = None,
         chat_template_args: dict | None = None,
-        # End marker for thinking tags - splits to get response after this token (if provided).
-        think_end_token: str | None = None,
+        # End marker for thinking tags, either a string or int token id.
+        # Splits to get response after this token (if provided).
+        think_end_token: str | int | None = None,
         max_lora_rank: int = 16,
         truncation_side: Literal["left", "right", "middle"] = "left",
         **kwargs,
@@ -111,7 +112,11 @@ class VLLM(TemplateLM):
                 "environment variable before running lm-eval."
             )
             kwargs.pop("device")
-        self.think_end_token = think_end_token
+        self.think_end_token: str | int | None = (
+            int(think_end_token)
+            if (isinstance(think_end_token, str) and think_end_token.isdigit())
+            else think_end_token
+        )
         self._max_length = max_model_len if max_model_len is not None else max_length
         self.tensor_parallel_size = int(tensor_parallel_size)
         # truncation strategy for inputs exceeding max length
@@ -587,6 +592,9 @@ class VLLM(TemplateLM):
         # eos_token (e.g. "</s>") is correct — prefer the string when decode is empty.
         if not eos and getattr(self.tokenizer, "eos_token", None):
             eos = self.tokenizer.eos_token
+        is_int_think_end = isinstance(self.think_end_token, int) and not isinstance(
+            self.think_end_token, bool
+        )
         for chunk in chunks:
             context_and_encoding, all_gen_kwargs = zip(*chunk, strict=True)
             context, context_encoding = zip(*context_and_encoding, strict=True)
@@ -619,7 +627,7 @@ class VLLM(TemplateLM):
                 # before any response is produced.  Only EOS should be passed
                 # to vLLM; task stops are applied in postprocess_generated_text
                 # after thinking content is stripped.
-                if self.think_end_token:
+                if is_int_think_end or bool(self.think_end_token):
                     eos_only = [s for s in until if s == eos]
                     sampling_params.append(
                         SamplingParams(max_tokens=max_gen_toks, stop=eos_only, **kwargs)
@@ -643,10 +651,32 @@ class VLLM(TemplateLM):
             for output, _context, _gen_kwargs in zip(
                 cont, context, _cache_gen_kwargs, strict=True
             ):
-                generated_text: str = output.outputs[0].text
+                if is_int_think_end:
+                    token_ids = list(output.outputs[0].token_ids)
+                    think_token_indices = [
+                        i
+                        for i, token in enumerate(token_ids)
+                        if token == self.think_end_token
+                    ]
+                    if think_token_indices:
+                        cont_toks = token_ids[think_token_indices[-1] + 1 :]
+                        generated_text = self.tokenizer.decode(
+                            cont_toks,
+                            skip_special_tokens=_gen_kwargs.get(
+                                "skip_special_tokens", False
+                            ),
+                        ).lstrip()
+                    else:
+                        generated_text = output.outputs[0].text.lstrip()
+                else:
+                    generated_text = output.outputs[0].text
                 # use secondary stop seqs to cut off should-have-been-stopped content post-hoc
                 generated_text = postprocess_generated_text(
-                    generated_text, _gen_kwargs.get("until"), self.think_end_token
+                    generated_text,
+                    _gen_kwargs.get("until"),
+                    self.think_end_token
+                    if isinstance(self.think_end_token, str)
+                    else None,
                 )
                 res.append(generated_text)
                 self.cache_hook.add_partial(
