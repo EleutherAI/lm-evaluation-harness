@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: adversarial_mwp_m3_gsm8k
+dataset_name: gsm8k

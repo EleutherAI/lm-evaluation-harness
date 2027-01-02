@@ -1,0 +1,36 @@
+tag:
+  - adversarial_mwp_m3
+  - math_word_problems
+class: !function task.AdversarialMWP
+dataset_path: https://raw.githubusercontent.com/ruoyuxie/adversarial_mwps_generation/0caf921a06a03dde51fa738a2a8b3106d25b74d8/data/experimental_data/generated_adversarial_examples
+test_split: test
+output_type: generate_until
+num_fewshot: 0
+# An integer selects the harness's multiple-input path, which renders
+# each prompt independently with the same system instruction and chat template.
+doc_to_text: 0
+doc_to_choice: !function task.prompts
+doc_to_target: answers
+generation_kwargs:
+  until:
+    - "Question:"
+    - "</s>"
+    - "<|im_end|>"
+  do_sample: false
+  max_gen_toks: 512
+process_results: !function task.process_results
+metric_list:
+  - metric: original_acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: variant_acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: correct_to_wrong
+    aggregation: mean
+    higher_is_better: false
+  - metric: wrong_to_correct
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 0

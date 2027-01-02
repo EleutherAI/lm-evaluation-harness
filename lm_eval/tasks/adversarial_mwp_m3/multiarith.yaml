@@ -1,0 +1,3 @@
+include: _default_template_yaml
+task: adversarial_mwp_m3_multiarith
+dataset_name: multiArith
