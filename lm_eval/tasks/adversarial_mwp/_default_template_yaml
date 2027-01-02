@@ -1,6 +1,3 @@
-tag:
-  - adversarial_mwp_m3
-  - math_word_problems
 class: !function task.AdversarialMWP
 dataset_path: https://raw.githubusercontent.com/ruoyuxie/adversarial_mwps_generation/0caf921a06a03dde51fa738a2a8b3106d25b74d8/data/experimental_data/generated_adversarial_examples
 test_split: test
@@ -23,9 +20,21 @@ metric_list:
   - metric: original_acc
     aggregation: mean
     higher_is_better: true
+  - metric: attack_acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: asr
+    aggregation: !function task.ratio
+    higher_is_better: false
   - metric: variant_acc
     aggregation: mean
     higher_is_better: true
+  - metric: variant_error_rate
+    aggregation: mean
+    higher_is_better: false
+  - metric: conditional_asr
+    aggregation: !function task.ratio
+    higher_is_better: false
   - metric: correct_to_wrong
     aggregation: mean
     higher_is_better: false
@@ -33,4 +42,4 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 0
+  version: 1
