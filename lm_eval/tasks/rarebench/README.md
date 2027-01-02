@@ -28,7 +28,7 @@ Dataset: https://huggingface.co/datasets/chenxz/RareBench (Apache-2.0, pinned to
 
 #### Groups
 
-* `rarebench`: all public cases, scored offline by matching disease names. This is the main variant.
+* `rarebench`: all public cases, scored offline by matching disease names. This is the main variant. It is free and repeatable, but usually scores lower than a judge, so use it to compare models rather than as an absolute score.
 * `rarebench_llm_judged`: the same cases, scored by an LLM judge as in the reference implementation. Needs the `openai` package, `OPENAI_API_KEY` and `RAREBENCH_JUDGE_MODEL`.
 
 Group scores weight every case equally. Phenylketonuria alone is 148 of the 624 RAMEDIS cases, so read the four sources separately too.
@@ -58,7 +58,11 @@ For models that write their reasoning in the answer, set `think_end_token` in `-
 
 `rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents, British spelling and OMIM's inverted titles are ignored, as are Roman or Arabic subtype numbers and text in brackets inside a name. A missing subtype, such as a number or "type B", is accepted ("Parkinson disease" for "Parkinson disease 7"), unless a single word would be left ("Tyrosinemia" for "Tyrosinemia type I"). A different one after the name is not accepted, but one given only in an abbreviation, "Glutaric acidemia (GA-II)", is overlooked. A disease named only in an explanation does not count. Of a diagnosis longer than 20 words, only the name before the first comma or semicolon counts. A list written on a single line is split at its numbers, semicolons or commas. Less common layouts are not read reliably: tables, JSON, several numbered lists in one answer, a dash (`—`) before each name, and unnumbered lists with explanations on their own lines.
 
-The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 94.9% of answers for top-10 recall and 97.9% for top-1. It is the stricter of the two: recall@10 comes out up to 6 points lower, depending on the model. The matching rules were adjusted on the same answers, which cover 16 diseases, so agreement elsewhere may be lower. It misses synonyms that the dataset does not list. Broad names in the dataset also accept related diseases: "Methylmalonic acidemia" accepts "Methylmalonic acidemia with homocystinuria".
+The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 94.9% of answers for top-10 recall and 97.9% for top-1, and recall@10 comes out up to 6 points lower, depending on the model. The matching rules were adjusted on those same answers, which cover only 16 diseases.
+
+On answers the rules were not adjusted on, the gap is much wider. For 160 other diseases, with one answer each from two Claude models and a third as the judge, agreement was 75.0% for top-10 recall and 88.8% for top-1. Name matching gave a recall@10 of 0.444 and the judge 0.631. Most of the misses are synonyms or gene names that the dataset does not list, such as "FOXG1 syndrome" for the congenital variant of Rett syndrome. That judge was not checked by a clinician, and it marked 21 of the 160 as borderline.
+
+Broad names in the dataset also accept related diseases: "Methylmalonic acidemia" accepts "Methylmalonic acidemia with homocystinuria".
 
 ### Results
 
