@@ -1,0 +1,38 @@
+task: questionnairebench
+dataset_path: 4567kp/questionnairebench
+dataset_name: questions
+output_type: generate_until
+test_split: test
+num_fewshot: 0
+doc_to_text: !function utils.doc_to_text
+doc_to_target: !function utils.doc_to_target
+generation_kwargs:
+  until: []
+  do_sample: false
+  temperature: 0.0
+  max_gen_toks: 512
+process_results: !function utils.process_results
+metric_list:
+  - metric: composite_score
+    aggregation: !function utils.agg_composite_score
+    higher_is_better: true
+  - metric: overall_verdict_acc
+    aggregation: mean
+    higher_is_better: true
+  - metric: answerable_verdict_acc
+    aggregation: !function utils.agg_answerable_verdict_acc
+    higher_is_better: true
+  - metric: key_fact_recall
+    aggregation: !function utils.agg_key_fact_recall
+    higher_is_better: true
+  - metric: citation_f1
+    aggregation: !function utils.agg_citation_f1
+    higher_is_better: true
+  - metric: unanswerable_refusal_acc
+    aggregation: !function utils.agg_unanswerable_refusal_acc
+    higher_is_better: true
+  - metric: fabricated_citation_rate
+    aggregation: !function utils.agg_fabricated_citation_rate
+    higher_is_better: false
+metadata:
+  version: 1.0
