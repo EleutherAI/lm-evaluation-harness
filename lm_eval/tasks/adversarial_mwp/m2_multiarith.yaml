@@ -1,0 +1,9 @@
+include: _default_template_yaml
+task: adversarial_mwp_m2_multiarith
+tag:
+  - adversarial_mwp
+  - adversarial_mwp_m2
+  - math_word_problems
+dataset_name: multiArith
+dataset_kwargs:
+  regime: M2
