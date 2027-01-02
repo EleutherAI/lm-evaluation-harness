@@ -1,6 +1,7 @@
 dataset_path: juletxara/turblimp
 output_type: multiple_choice
 test_split: train
+process_docs: !function utils.process_docs
 doc_to_text: ""
 target_delimiter: ""
 doc_to_target: 0
@@ -14,4 +15,4 @@ metric_list:
     aggregation: mean
     higher_is_better: true
 metadata:
-  version: 0
+  version: 1.0
