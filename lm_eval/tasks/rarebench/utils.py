@@ -149,8 +149,8 @@ _QUALIFIER = re.compile(
 # "PCD" for primary carnitine deficiency nearly always means primary ciliary dyskinesia,
 # and "IVA" for isovaleric acidemia is also a subtype number.
 _GENERIC = {"familial", "cardiomyopathy", "beta", "nail type", "pcd", "iva"}
-# The number of a genetic subtype, e.g. "Parkinson disease 7".
-_SUBTYPE = re.compile(r"\s\d+[a-z]*$")
+# The subtype in "Parkinson disease 7" or "Niemann-Pick disease type B".
+_SUBTYPE = re.compile(r"\s(?:\d+[a-z]*|type [a-z]\d?)$")
 # Words that turn the name after them into another diagnosis, e.g. "eosinophilic
 # granulomatosis with polyangiitis", or that rule it out.
 _OTHER_DISEASE = ("eosinophilic", "marinesco", "maternal", "non", "not", "unlike")
@@ -192,7 +192,17 @@ def _aliases(disease_names):
         alias.replace("acidemia", "aciduria") for alias in aliases
     }
     aliases |= {alias for alias in without_subtype if " " in alias}
+    aliases |= _numbered_starts(disease_names)
+    # "Cockayne syndrome B" for "Cockayne syndrome, type B".
+    aliases |= {re.sub(r" type (?=[a-z]\d?$)", " ", alias) for alias in aliases}
     return {alias for alias in aliases if len(alias) >= 3 and alias not in _GENERIC}
+
+
+def _numbered_starts(disease_names):
+    """The start of titles such as "Spastic paraplegia 4, autosomal dominant"."""
+    parts = [part for name in disease_names for part in re.split(r"[/;]", name)]
+    starts = {_normalize(part.split(", ")[0]) for part in parts if ", " in part}
+    return {start for start in starts if _SUBTYPE.search(start)}
 
 
 # "Here are the top 10 diagnoses:"
@@ -239,13 +249,17 @@ def _ranked_answers(response):
             r", (?:type\b|\d+[a-z]?(?:,|$))", answers[0], re.IGNORECASE
         )
         answers = parts if len(parts) > 2 and not one_name else answers
-    # Longer text is a sentence or a list of symptoms, not a diagnosis.
-    return [
-        answer
-        if len(answer) <= MAX_ANSWER_CHARS and len(answer.split()) <= MAX_ANSWER_WORDS
-        else ""
-        for answer in answers[:MAX_RANK]
-    ]
+    return [_shorten(answer) for answer in answers[:MAX_RANK]]
+
+
+def _shorten(answer):
+    """Keep the diagnosis of a long line: "Multiple system atrophy, particularly ..."."""
+    # The comma in "Cockayne syndrome, type A" is part of the name.
+    for text in (answer, re.split(r"[,;](?!\s*(?:type\b|\d))", answer)[0]):
+        if len(text) <= MAX_ANSWER_CHARS and len(text.split()) <= MAX_ANSWER_WORDS:
+            return text
+    # Text that is still long is a sentence or a list of symptoms, not a diagnosis.
+    return ""
 
 
 def _spellings(answer):
@@ -254,6 +268,8 @@ def _spellings(answer):
     Brackets can split a name, "ornithine transcarbamylase (OTC) deficiency", or hold
     a likelihood, "phenylketonuria (60%)". A subtype, "(type 2)", is part of the name.
     """
+    # The article in "Niemann-Pick disease, a lipid storage disorder" is not a subtype.
+    answer = re.sub(r", an? ", ", ", answer)
     answer = re.sub(r"[(\[](type\b[^)\]]*)[)\]]", r"\1", answer, flags=re.IGNORECASE)
     brackets = r"[(\[]([^)\]]*)[)\]]"
     # "Glutaric acidemia (GA) type II" must keep its number next to the name.
@@ -270,17 +286,24 @@ def _spellings(answer):
 
 def _find_rank(response, disease_names):
     """Rank of the first answer that names the reference disease, or None."""
-    names = "|".join(
-        re.escape(a) for a in sorted(_aliases(disease_names), key=len, reverse=True)
-    )
+    aliases = _aliases(disease_names)
+    names = "|".join(re.escape(a) for a in sorted(aliases, key=len, reverse=True))
     if not names:
         return None
     # "spastic paraplegia" must not match the answer "spastic paraplegia type 4":
-    # a number the reference does not have means a different subtype.
+    # a number the reference does not have means a different subtype. So does a letter,
+    # if the reference has one: "multiple system atrophy" still accepts "MSA-C".
+    other = r" \d"
+    if any(re.search(r" type [a-z]\d?$", alias) for alias in aliases):
+        other += r"| (?:type )?[a-z]\d?\b"
     not_after = "".join(rf"(?<!\b{word} )" for word in _OTHER_DISEASE)
-    pattern = re.compile(rf"{not_after}\b(?:{names})\b(?! \d)")
+    pattern = re.compile(rf"{not_after}\b(?:{names})\b(?!{other})")
+    # "Spastic ataxia" is accepted for "Spastic ataxia 8, autosomal recessive", but only
+    # as the whole answer: "spastic ataxia of Charlevoix-Saguenay" is another disease.
+    unnumbered = {_SUBTYPE.sub("", name) for name in _numbered_starts(disease_names)}
+    unnumbered = {name for name in unnumbered if " " in name}
     for rank, answer in enumerate(_ranked_answers(response), start=1):
-        if any(pattern.search(spelling) for spelling in _spellings(answer)):
+        if any(x in unnumbered or pattern.search(x) for x in _spellings(answer)):
             return rank
     return None
 

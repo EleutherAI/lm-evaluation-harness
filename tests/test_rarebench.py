@@ -11,6 +11,9 @@ OTC = ["Ornithine transcarbamylase deficiency; OTCD"]
 CDG = ["PMM2-CDG/Congenital disorder of glycosylation, type Ia"]
 PCD = ["Primary carnitine deficiency; PCD"]
 FANCI = ["Fanconi anemia, complementation group I"]
+SPAX8 = ["Spastic ataxia 8, autosomal recessive, with leukodystrophy"]
+NPB = ["Niemann-Pick disease type B; NPD-B"]
+CSB = ["Cockayne syndrome, type B"]
 GPA = ["Granulomatosis with polyangiitis"]
 TEN = ["Gout", "Galactosemia", "Phenylketonuria"] + ["Cystinuria"] * 7
 
@@ -29,6 +32,23 @@ TEN = ["Gout", "Galactosemia", "Phenylketonuria"] + ["Cystinuria"] * 7
         ("1. Autosomal dominant spastic paraplegia", SPG4, 1),
         ("1. Autosomal dominant spastic paraplegia 4", SPG4, 1),
         ("1. Parkinson disease type 2", ["Parkinson disease 7"], None),
+        ("1. Spastic paraplegia type 4", SPG4, 1),
+        ("1. Spastic paraplegia 7", SPG4, None),
+        ("1. Hereditary spastic paraplegia 4", SPG4, 1),
+        ("1. Niemann-Pick disease", NPB, 1),
+        ("1. Niemann-Pick disease type B", NPB, 1),
+        ("1. Niemann-Pick disease type C", NPB, None),
+        ("1. Niemann-Pick disease type C1", NPB, None),
+        ("1. Cockayne syndrome A", CSB, None),
+        ("1. Cockayne syndrome A (CSA)", CSB, None),
+        ("1. Cockayne syndrome B", CSB, 1),
+        ("1. Cockayne syndrome type B, a DNA repair disorder", CSB, 1),
+        ("1. Cockayne syndrome type A, a DNA repair disorder", CSB, None),
+        ("1. MSA-C", ["Multiple system atrophy; MSA"], 1),
+        # without the number, the start of a title must be the whole answer
+        ("1. Spastic ataxia", SPAX8, 1),
+        ("1. Spastic ataxia of Charlevoix-Saguenay", SPAX8, None),
+        ("1. Diarrhea", ["Diarrhea 3, secretory sodium, congenital"], None),
         # a subtype number is not dropped when only a symptom would be left
         ("1. Thrombocytopenia", ["Thrombocytopenia 3"], None),
         # a disease named only in the explanation does not count
@@ -45,6 +65,10 @@ TEN = ["Gout", "Galactosemia", "Phenylketonuria"] + ["Cystinuria"] * 7
             PKU,
             None,
         ),
+        ("1. Phenylketonuria, " + "given the symptoms " * 10, PKU, 1),
+        ("1. Gout, " + "unlike the symptoms of phenylketonuria " * 5, PKU, None),
+        ("1. Cockayne syndrome, type A, " + "given the symptoms " * 10, CSB, None),
+        ("1. Cockayne syndrome, type B, " + "given the symptoms " * 10, CSB, 1),
         # only the first ten answers count
         ("\n".join([f"{i}. Gout" for i in range(1, 11)] + ["11. PKU"]), PKU, None),
         ("\n".join([f"{i}. Gout" for i in range(1, 10)] + ["10. PKU"]), PKU, 10),

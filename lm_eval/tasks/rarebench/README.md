@@ -56,9 +56,9 @@ For models that write their reasoning in the answer, set `think_end_token` in `-
 
 ### Scoring
 
-`rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents, British spelling and OMIM's inverted titles are ignored, as are Roman or Arabic subtype numbers and text in brackets inside a name. A missing genetic subtype number is accepted ("Parkinson disease" for "Parkinson disease 7"), unless a single word would be left ("Tyrosinemia" for "Tyrosinemia type I"). A different number after the name is not accepted, but one given only in an abbreviation, "Glutaric acidemia (GA-II)", is overlooked. A disease named only in an explanation does not count. A list written on a single line is split at its numbers, semicolons or commas. Less common layouts are not read reliably: tables, JSON, a dash (`—`) before each name, and unnumbered lists with an explanation on its own line.
+`rarebench` reads the first 10 numbered lines of the answer and looks for a name of the confirmed disease, using the names that ship with the dataset. Case, punctuation, accents, British spelling and OMIM's inverted titles are ignored, as are Roman or Arabic subtype numbers and text in brackets inside a name. A missing subtype, such as a number or "type B", is accepted ("Parkinson disease" for "Parkinson disease 7"), unless a single word would be left ("Tyrosinemia" for "Tyrosinemia type I"). A different one after the name is not accepted, but one given only in an abbreviation, "Glutaric acidemia (GA-II)", is overlooked. A disease named only in an explanation does not count. Of a diagnosis longer than 20 words, only the name before the first comma or semicolon counts. A list written on a single line is split at its numbers, semicolons or commas. Less common layouts are not read reliably: tables, JSON, several numbered lists in one answer, a dash (`—`) before each name, and unnumbered lists with explanations on their own lines.
 
-The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 93.7% of answers for top-10 recall and 97.5% for top-1. It is the stricter of the two: recall@10 comes out 3 to 6 points lower, depending on the model. The matching rules were adjusted on the same answers, which cover 16 diseases, so agreement elsewhere may be lower. It misses synonyms that the dataset does not list. Broad names in the dataset also accept related diseases: "Methylmalonic acidemia" accepts "Methylmalonic acidemia with homocystinuria".
+The authors published 2,250 answers from six models, for 75 cases, with the judge's verdicts. On those, the name matching agrees with the judge on 94.9% of answers for top-10 recall and 97.9% for top-1. It is the stricter of the two: recall@10 comes out up to 6 points lower, depending on the model. The matching rules were adjusted on the same answers, which cover 16 diseases, so agreement elsewhere may be lower. It misses synonyms that the dataset does not list. Broad names in the dataset also accept related diseases: "Methylmalonic acidemia" accepts "Methylmalonic acidemia with homocystinuria".
 
 ### Results
 
@@ -66,13 +66,13 @@ Greedy decoding, zero-shot, `--apply_chat_template`:
 
 | Model                      | Task                | recall@1 | recall@3 | recall@10 |
 |----------------------------|---------------------|---------:|---------:|----------:|
-| Qwen/Qwen2.5-0.5B-Instruct | `rarebench`         |    0.023 |    0.045 |     0.053 |
+| Qwen/Qwen2.5-0.5B-Instruct | `rarebench`         |    0.025 |    0.048 |     0.055 |
 |                            | `rarebench_ramedis` |    0.032 |    0.069 |     0.077 |
-|                            | `rarebench_lirical` |    0.011 |    0.014 |     0.022 |
+|                            | `rarebench_lirical` |    0.016 |    0.022 |     0.030 |
 |                            | `rarebench_hms`     |    0.023 |    0.034 |     0.034 |
 |                            | `rarebench_mme`     |    0.000 |    0.000 |     0.000 |
 
-In 55 of the 1,121 cases (51 in RAMEDIS), one of the listed symptoms is itself a name of the disease, such as "Methylmalonic aciduria". Repeating the symptoms can score there.
+In 60 of the 1,121 cases (51 in RAMEDIS), one of the listed symptoms is itself a name of the disease, such as "Methylmalonic aciduria". Repeating the symptoms can score there.
 
 ### Differences from the paper
 
