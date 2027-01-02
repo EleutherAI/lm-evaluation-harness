@@ -268,6 +268,7 @@ class HFMultimodalLM(HFLM):
 
         return self.processor.apply_chat_template(
             chat_history,
+            tokenize=False,
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
@@ -289,7 +290,7 @@ class HFMultimodalLM(HFLM):
         strings: list[str],  # note that input signature of this fn is different
         images: list[list],  # TODO: images are pil.Image at the moment, update typehint
         padding_side: str = "left",
-        left_truncate_len: int = None,
+        left_truncate_len: int | None = None,
         truncation: bool = False,
     ) -> (
         BatchEncoding | dict[str, torch.Tensor]
@@ -442,7 +443,7 @@ class HFMultimodalLM(HFLM):
             tuple[tuple[None, str, str], list[int], list[int], list[int]]
         ],  # TODO: update typehint to be correct
         disable_tqdm: bool = False,
-        override_bs: int = None,
+        override_bs: int | None = None,
     ) -> list[tuple[float, bool]]:
         res = []
 
@@ -690,7 +691,7 @@ class HFMultimodalLM(HFLM):
                 # add EOS token to stop sequences
                 until = handle_stop_sequences(kwargs.pop("until", None), eos=eos)
             else:
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004
                     f"Expected `kwargs` to be of type `dict` but got {type(gen_kwargs)}"
                 )
             if "max_gen_toks" in kwargs.keys():

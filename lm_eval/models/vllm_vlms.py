@@ -8,7 +8,6 @@ from tqdm import tqdm
 from vllm import LLM, SamplingParams, TextPrompt
 from vllm.lora.request import LoRARequest  # noqa: F401
 
-from lm_eval.api.instance import Instance
 from lm_eval.api.registry import register_model
 from lm_eval.models.utils import (
     Collator,
@@ -207,6 +206,7 @@ class VLLM_VLM(VLLM):
 
         return self.processor.apply_chat_template(
             chat_history,
+            tokenize=False,
             add_generation_prompt=add_generation_prompt,
             continue_final_message=not add_generation_prompt,
         )
