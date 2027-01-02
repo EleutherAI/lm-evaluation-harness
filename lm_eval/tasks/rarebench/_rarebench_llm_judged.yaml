@@ -1,0 +1,18 @@
+group: rarebench_llm_judged
+task:
+  - rarebench_ramedis_llm_judged
+  - rarebench_lirical_llm_judged
+  - rarebench_hms_llm_judged
+  - rarebench_mme_llm_judged
+aggregate_metric_list:
+  - metric: recall_at_1
+    aggregation: mean
+    weight_by_size: true
+  - metric: recall_at_3
+    aggregation: mean
+    weight_by_size: true
+  - metric: recall_at_10
+    aggregation: mean
+    weight_by_size: true
+metadata:
+  version: 1.0

@@ -1,0 +1,3 @@
+include: rarebench_lirical.yaml
+task: rarebench_lirical_llm_judged
+process_results: !function utils.process_results_llm_judged

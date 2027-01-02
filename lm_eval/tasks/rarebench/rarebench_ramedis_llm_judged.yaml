@@ -1,0 +1,3 @@
+include: rarebench_ramedis.yaml
+task: rarebench_ramedis_llm_judged
+process_results: !function utils.process_results_llm_judged
